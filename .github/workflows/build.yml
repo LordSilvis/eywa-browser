@@ -1,0 +1,83 @@
+# builds the windows installer on github's windows machines.
+#
+# every push to main: the installer is attached to the run (Actions → the run → Artifacts → eywa-setup).
+# when the version in src-tauri/tauri.conf.json is new (no tag v<version> yet), it also publishes a release
+# v<version>. eywa.lol hands that release to everyone's eywa as an update.
+#
+# repo secrets (Settings → Secrets and variables → Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           the text of eywa-updater.key (made with `npx tauri signer generate`)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#   TAURI_UPDATER_PUBKEY                the text of eywa-updater.key.pub
+# without them it still builds, just without updates.
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+
+      - name: version + update signing
+        id: v
+        shell: bash
+        env:
+          PRIV: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PUB: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$PRIV" ] && [ -n "$PUB" ]; then
+            node -e "require('fs').writeFileSync('src-tauri/tauri.release.json', JSON.stringify({plugins:{updater:{pubkey:process.env.PUB}}}))"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo '{"bundle":{"createUpdaterArtifacts":false}}' > src-tauri/tauri.release.json
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::no signing secrets: building without updates"
+          fi
+
+      - name: build installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --config src-tauri/tauri.release.json
+
+      - name: tests
+        working-directory: src-tauri
+        run: cargo test --lib
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eywa-setup
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.sig
+          if-no-files-found: error
+
+      - name: publish release
+        if: steps.v.outputs.new == 'true' && steps.v.outputs.signed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=${{ steps.v.outputs.version }}
+          gh release create "v$ver" src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/nsis/*-setup.exe.sig \
+            --title "eywa $ver" --notes "eywa $ver" --target "$GITHUB_SHA"

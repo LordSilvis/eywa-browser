@@ -1,0 +1,360 @@
+@import "@fontsource/silkscreen/400.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* the colours come from the theme (src/lib/themes.ts), these are just the eywa defaults */
+:root {
+  color-scheme: dark;
+  --strip: #090b11;
+  --toolbar: #141821;
+  --field: #0b0e15;
+  --page: #0b0d13;
+  --panel: #171b25;
+  --fg: 236 238 242;
+  --accent: #a5c8ff;
+  --line: rgb(var(--fg) / 0.09);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--strip);
+  color: rgb(var(--fg));
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  overflow: hidden;
+  user-select: none;
+}
+body.overlay-body {
+  background: transparent;
+}
+body.page-body {
+  overflow: auto;
+  background: var(--page);
+}
+input,
+textarea,
+.selectable,
+.selectable * {
+  user-select: text;
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--fg) / 0.18) transparent;
+}
+button {
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* ───── toolbar buttons ───── */
+.ib {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: rgb(var(--fg) / 0.78);
+  transition: background 0.12s;
+}
+.ib:hover {
+  background: rgb(var(--fg) / 0.08);
+  color: rgb(var(--fg));
+}
+.ib:active {
+  background: rgb(var(--fg) / 0.13);
+}
+.ib:disabled {
+  opacity: 0.32;
+  pointer-events: none;
+}
+
+/* ───── tabs in a row (top layout) ───── */
+.htab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 11px;
+  border-radius: 8px 8px 0 0;
+  color: rgb(var(--fg) / 0.7);
+  min-width: 0;
+}
+.htab:hover {
+  background: rgb(var(--fg) / 0.055);
+}
+.htab.on {
+  background: var(--toolbar);
+  color: rgb(var(--fg));
+}
+/* the little curves where the active tab meets the toolbar */
+.htab.on::before,
+.htab.on::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+.htab.on::before {
+  left: -8px;
+  background: radial-gradient(circle at 0 0, transparent 8px, var(--toolbar) 8.5px);
+}
+.htab.on::after {
+  right: -8px;
+  background: radial-gradient(circle at 100% 0, transparent 8px, var(--toolbar) 8.5px);
+}
+/* separators between inactive tabs */
+.htab:not(.on):not(:hover) + .htab:not(.on):not(:hover)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 1px;
+  background: rgb(var(--fg) / 0.12);
+}
+.htab .x {
+  opacity: 0;
+}
+.htab:hover .x,
+.htab.on .x {
+  opacity: 1;
+}
+.htab.private {
+  color: #d8b4ff;
+}
+
+/* ───── tabs on the left (side layout) ───── */
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 6px 0 10px;
+  border-radius: 8px;
+  color: rgb(var(--fg) / 0.72);
+}
+.tab:hover {
+  background: rgb(var(--fg) / 0.06);
+}
+.tab.on {
+  background: var(--toolbar);
+  color: rgb(var(--fg));
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.25);
+}
+.tab .x {
+  opacity: 0;
+}
+.tab:hover .x,
+.tab.on .x {
+  opacity: 1;
+}
+.tab.private {
+  color: #d8b4ff;
+}
+
+/* page loading: a thin line under the tab */
+.tab-load {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.tab-load::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: var(--accent);
+  animation: load-run 1s linear infinite;
+}
+@keyframes load-run {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+/* address bar */
+.omni {
+  height: 34px;
+  border-radius: 17px;
+  background: var(--field);
+  border: 1px solid transparent;
+}
+.omni:hover {
+  border-color: var(--line);
+}
+.omni.focus {
+  border-color: var(--accent);
+  background: var(--field);
+}
+
+/* popups */
+.pop {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  border-radius: 10px;
+  animation: pop-in 0.12s ease-out;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: rgb(var(--fg) / 0.88);
+}
+.row:hover,
+.row.sel {
+  background: rgb(var(--fg) / 0.08);
+  color: rgb(var(--fg));
+}
+
+/* switches */
+.sw {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: rgb(var(--fg) / 0.2);
+  transition: background 0.15s;
+  flex: none;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(var(--fg));
+  transition: transform 0.18s var(--ease);
+}
+.sw.on {
+  background: var(--accent);
+}
+.sw.on::after {
+  transform: translateX(16px);
+  background: var(--page);
+}
+
+/* boxes on our own pages */
+.card {
+  border-radius: 12px;
+  background: rgb(var(--fg) / 0.035);
+  border: 1px solid var(--line);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: rgb(var(--fg) / 0.07);
+  border: 1px solid var(--line);
+  color: rgb(var(--fg));
+}
+.btn:hover {
+  background: rgb(var(--fg) / 0.12);
+}
+.btn.primary {
+  background: var(--accent);
+  color: var(--page);
+  border-color: transparent;
+  font-weight: 600;
+}
+.btn.primary:hover {
+  filter: brightness(1.08);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.field {
+  height: 36px;
+  border-radius: 8px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: rgb(var(--fg));
+  outline: none;
+  font-size: 13px;
+}
+.field:focus {
+  border-color: var(--accent);
+}
+
+/* new tab: things on top of a picture */
+.glass {
+  background: rgb(0 0 0 / 0.38);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  backdrop-filter: blur(14px);
+  color: rgb(var(--fg));
+}
+.tile:hover .glass {
+  background: rgb(0 0 0 / 0.5);
+}
+.nt-shadow {
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.6);
+}
+.nt-light .nt-shadow,
+.nt-light [class*="text-shadow"] {
+  text-shadow: none !important;
+}
+.nt-light .glass {
+  background: rgb(255 255 255 / 0.75);
+  border-color: rgb(0 0 0 / 0.08);
+  color: rgb(var(--fg));
+  backdrop-filter: none;
+}
+.nt-light .tile:hover .glass {
+  background: #fff;
+}
+.pixelated {
+  image-rendering: pixelated;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

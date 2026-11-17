@@ -1,0 +1,190 @@
+//! everything the browser keeps on disk: history + bookmarks (sqlite), settings and the last session (json).
+use parking_lot::Mutex;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashSet, fs, path::PathBuf};
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// "eywa" | "google" | "duckduckgo" | "brave" | "bing"
+    pub search: String,
+    pub shields: bool,
+    /// sites (host names) where the shields are switched off
+    pub shields_off: HashSet<String>,
+    pub sidebar_collapsed: bool,
+    pub show_bookmarks_bar: bool,
+    pub restore_session: bool,
+    pub block_trackers: bool,
+    /// look of the browser (see src/lib/themes.ts)
+    pub theme: String,
+    /// "top" = tabs in a row above the address bar, "side" = tabs on the left
+    pub tabs: String,
+    /// stats (ads blocked …) on the new tab page
+    pub show_stats: bool,
+    /// a home button next to reload
+    pub show_home: bool,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self { search: "eywa".into(), shields: true, shields_off: HashSet::new(), sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: "eywa".into(), tabs: "top".into(), show_stats: true, show_home: false }
+    }
+}
+impl Settings {
+    /// the search url for some text typed in the address bar
+    pub fn search_url(&self, q: &str) -> String {
+        let q = url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>();
+        match self.search.as_str() {
+            "google" => format!("https://www.google.com/search?q={q}"),
+            "duckduckgo" => format!("https://duckduckgo.com/?q={q}"),
+            "brave" => format!("https://search.brave.com/search?q={q}"),
+            "bing" => format!("https://www.bing.com/search?q={q}"),
+            _ => format!("https://eywa.lol/search?q={q}"),
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+pub struct Session {
+    pub tabs: Vec<String>,
+    pub active: usize,
+}
+
+#[derive(Serialize, Clone)]
+pub struct HistoryItem {
+    pub id: i64,
+    pub url: String,
+    pub title: String,
+    pub at: i64,
+}
+#[derive(Serialize, Clone)]
+pub struct Bookmark {
+    pub id: i64,
+    pub url: String,
+    pub title: String,
+    pub pos: i64,
+}
+
+/// what shields did since install (new tab page)
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Stats {
+    pub blocked: u64,
+    pub since: i64,
+}
+
+pub struct Store {
+    pub dir: PathBuf,
+    db: Mutex<Connection>,
+    pub settings: Mutex<Settings>,
+    pub stats: Mutex<Stats>,
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+impl Store {
+    pub fn open(dir: PathBuf) -> Self {
+        let _ = fs::create_dir_all(&dir);
+        let db = Connection::open(dir.join("eywa.db")).expect("open db");
+        db.execute_batch(
+            "PRAGMA journal_mode=WAL;
+             CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS history_at ON history(at);
+             CREATE INDEX IF NOT EXISTS history_url ON history(url);
+             CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);",
+        )
+        .expect("db schema");
+        let settings = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut stats: Stats = fs::read(dir.join("stats.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if stats.since == 0 {
+            stats.since = now();
+        }
+        Self { dir, db: Mutex::new(db), settings: Mutex::new(settings), stats: Mutex::new(stats) }
+    }
+
+    pub fn save_settings(&self) {
+        let s = self.settings.lock().clone();
+        let _ = fs::write(self.dir.join("settings.json"), serde_json::to_vec_pretty(&s).unwrap_or_default());
+    }
+
+    pub fn save_stats(&self) {
+        let s = self.stats.lock().clone();
+        let _ = fs::write(self.dir.join("stats.json"), serde_json::to_vec(&s).unwrap_or_default());
+    }
+
+    pub fn load_session(&self) -> Session {
+        fs::read(self.dir.join("session.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    pub fn save_session(&self, s: &Session) {
+        let _ = fs::write(self.dir.join("session.json"), serde_json::to_vec(s).unwrap_or_default());
+    }
+
+    /// a visit. the same page again within 30 minutes only bumps the time (no wall of duplicates)
+    pub fn visit(&self, url: &str, title: &str) {
+        let db = self.db.lock();
+        let t = now();
+        let recent: Option<i64> = db.query_row("SELECT id FROM history WHERE url = ?1 AND at > ?2 ORDER BY at DESC LIMIT 1", params![url, t - 30 * 60_000], |r| r.get(0)).ok();
+        match recent {
+            Some(id) => {
+                let _ = db.execute("UPDATE history SET at = ?1, title = CASE WHEN ?2 = '' THEN title ELSE ?2 END WHERE id = ?3", params![t, title, id]);
+            }
+            None => {
+                let _ = db.execute("INSERT INTO history (url, title, at) VALUES (?1, ?2, ?3)", params![url, title, t]);
+            }
+        }
+    }
+    /// the title shows up after the page loaded: put it on the newest visit of that page
+    pub fn set_title(&self, url: &str, title: &str) {
+        let db = self.db.lock();
+        let _ = db.execute("UPDATE history SET title = ?1 WHERE id = (SELECT id FROM history WHERE url = ?2 ORDER BY at DESC LIMIT 1)", params![title, url]);
+        let _ = db.execute("UPDATE bookmarks SET title = ?1 WHERE url = ?2 AND title = ''", params![title, url]);
+    }
+    pub fn history(&self, q: &str, limit: i64) -> Vec<HistoryItem> {
+        let db = self.db.lock();
+        let like = format!("%{}%", q.replace('%', "").replace('_', ""));
+        let mut st = db.prepare("SELECT id, url, title, at FROM history WHERE url LIKE ?1 OR title LIKE ?1 ORDER BY at DESC LIMIT ?2").unwrap();
+        st.query_map(params![like, limit], |r| Ok(HistoryItem { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, at: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
+    }
+    pub fn delete_history(&self, id: Option<i64>) {
+        let db = self.db.lock();
+        let _ = match id {
+            Some(id) => db.execute("DELETE FROM history WHERE id = ?1", params![id]),
+            None => db.execute("DELETE FROM history", []),
+        };
+    }
+    /// most visited pages of the last 30 days (new tab shortcuts)
+    pub fn top_sites(&self, limit: i64) -> Vec<HistoryItem> {
+        let db = self.db.lock();
+        let mut st = db
+            .prepare("SELECT MIN(id), url, MAX(title), MAX(at), COUNT(*) c FROM history WHERE at > ?1 AND url NOT LIKE '%eywa.lol/search%' GROUP BY url ORDER BY c DESC, MAX(at) DESC LIMIT ?2")
+            .unwrap();
+        st.query_map(params![now() - 30 * 86_400_000, limit], |r| Ok(HistoryItem { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, at: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
+    }
+
+    pub fn bookmarks(&self) -> Vec<Bookmark> {
+        let db = self.db.lock();
+        let mut st = db.prepare("SELECT id, url, title, pos FROM bookmarks ORDER BY pos, id").unwrap();
+        st.query_map([], |r| Ok(Bookmark { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, pos: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
+    }
+    pub fn is_bookmarked(&self, url: &str) -> bool {
+        self.db.lock().query_row("SELECT 1 FROM bookmarks WHERE url = ?1", params![url], |_| Ok(())).is_ok()
+    }
+    /// star / unstar a page. returns whether it's bookmarked now
+    pub fn toggle_bookmark(&self, url: &str, title: &str) -> bool {
+        let db = self.db.lock();
+        if db.execute("DELETE FROM bookmarks WHERE url = ?1", params![url]).unwrap_or(0) > 0 {
+            return false;
+        }
+        let pos: i64 = db.query_row("SELECT COALESCE(MAX(pos), 0) + 1 FROM bookmarks", [], |r| r.get(0)).unwrap_or(0);
+        let _ = db.execute("INSERT INTO bookmarks (url, title, pos) VALUES (?1, ?2, ?3)", params![url, title, pos]);
+        true
+    }
+    pub fn edit_bookmark(&self, id: i64, title: &str, url: &str) {
+        let _ = self.db.lock().execute("UPDATE bookmarks SET title = ?1, url = ?2 WHERE id = ?3", params![title, url, id]);
+    }
+    pub fn delete_bookmark(&self, id: i64) {
+        let _ = self.db.lock().execute("DELETE FROM bookmarks WHERE id = ?1", params![id]);
+    }
+}

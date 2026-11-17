@@ -1,0 +1,214 @@
+// the address bar. typing shows suggestions (history, bookmarks, search) in the popup layer under it
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { Detective, LockSimple, MagnifyingGlass, Warning } from "@phosphor-icons/react";
+import { invoke, on, type Suggestions, type Tab } from "@/lib/api";
+import { closePanel, openPanel } from "@/lib/panel";
+import { CometMark } from "@/lib/ui";
+
+export type Item = { kind: "go" | "search" | "history" | "bookmark"; label: string; sub?: string; input: string };
+
+function looksLikeUrl(s: string) {
+  return /^[a-z]+:\/\//i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s) && !s.includes(" ")) || /^localhost(:\d+)?/.test(s);
+}
+
+function shown(url: string) {
+  if (url === "eywa://newtab") return "";
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
+
+export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; right?: React.ReactNode }>(function Omnibox({ tab, right }, ref) {
+  const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [focused, setFocused] = useState(false);
+  const [text, setText] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [sel, setSel] = useState(0);
+  const typed = useRef(false);
+  const open = useRef(false);
+  const seq = useRef(0);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      input.current?.focus();
+      input.current?.select();
+    },
+  }));
+
+  // follow the tab while not typing
+  useEffect(() => {
+    if (!focused) setText(tab ? (tab.url === "eywa://newtab" ? "" : tab.url) : "");
+  }, [tab?.url, tab?.id, focused]);
+
+  // a new tab: straight into the address bar
+  useEffect(() => {
+    if (tab?.url === "eywa://newtab" && !tab.loading) {
+      const t = setTimeout(() => input.current?.focus(), 60);
+      return () => clearTimeout(t);
+    }
+  }, [tab?.id]);
+
+  const show = (list: Item[], s: number) => {
+    if (!box.current || !list.length) return hide();
+    open.current = true;
+    openPanel({ kind: "suggest", items: list, sel: s }, box.current, box.current.offsetWidth, Math.min(list.length, 9) * 42 + 14, "left");
+  };
+
+  const hide = () => {
+    if (!open.current) return;
+    open.current = false;
+    closePanel();
+  };
+
+  const lookup = async (q: string) => {
+    const my = ++seq.current;
+    const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: "search", input: q };
+    let list: Item[] = [first];
+    show(list, 0);
+    setItems(list);
+    setSel(0);
+    try {
+      const s = await invoke<Suggestions>("suggest", { q });
+      if (my !== seq.current) return;
+      list = [
+        first,
+        ...s.local.map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, ""), input: l.url })),
+        ...s.search.filter((x) => x !== q).map((x): Item => ({ kind: "search", label: x, input: x })),
+      ].slice(0, 9);
+      setItems(list);
+      show(list, 0);
+    } catch {
+      /* suggestions are optional */
+    }
+  };
+
+  useEffect(() => {
+    if (!focused || !typed.current) return;
+    const q = text.trim();
+    if (!q) {
+      seq.current++;
+      setItems([]);
+      hide();
+      return;
+    }
+    const t = setTimeout(() => lookup(q), 70);
+    return () => clearTimeout(t);
+  }, [text, focused]);
+
+  const go = (value: string) => {
+    if (!value.trim()) return;
+    typed.current = false;
+    seq.current++;
+    hide();
+    invoke("go", { input: value.trim() });
+    input.current?.blur();
+  };
+
+  // a click on a suggestion in the popup layer
+  useEffect(
+    () =>
+      on<{ type: string; index: number }>("overlay-msg", (m) => {
+        if (m.type === "pick" && items[m.index]) go(items[m.index].input);
+      }),
+    [items],
+  );
+
+  const move = (d: number) => {
+    if (!items.length) return;
+    const n = (sel + d + items.length) % items.length;
+    setSel(n);
+    show(items, n);
+  };
+
+  const secure = tab?.url.startsWith("https://");
+  const internal = tab?.url.startsWith("eywa://");
+
+  return (
+    <div ref={box} className={`omni flex items-center gap-2 pl-3 pr-1 ${focused ? "focus" : ""}`} onMouseDown={(e) => !focused && e.target === e.currentTarget && input.current?.focus()}>
+      {tab?.private && !focused && (
+        <span className="flex shrink-0 items-center gap-1 rounded-md bg-[#8b5cf6]/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#d8b4ff]">
+          <Detective size={12} weight="fill" /> Private
+        </span>
+      )}
+      <span className="grid w-4 shrink-0 place-items-center text-fg/45">
+        {focused || !tab || tab.url === "eywa://newtab" ? (
+          <MagnifyingGlass size={15} />
+        ) : internal ? (
+          <CometMark size={15} />
+        ) : secure ? (
+          <LockSimple size={14} />
+        ) : (
+          <Warning size={15} className="text-amber-300/80" />
+        )}
+      </span>
+      <div className="relative h-full min-w-0 flex-1">
+        <input
+          ref={input}
+          value={focused ? text : ""}
+          spellCheck={false}
+          placeholder={focused || !tab || tab.url === "eywa://newtab" ? "Search or type a web address" : ""}
+          onChange={(e) => {
+            typed.current = true;
+            setText(e.target.value);
+          }}
+          onFocus={(e) => {
+            setFocused(true);
+            typed.current = false;
+            requestAnimationFrame(() => e.target.select());
+          }}
+          onBlur={() => {
+            setFocused(false);
+            typed.current = false;
+            // a click on a suggestion lands a moment after the blur
+            // (and only close our own suggestions, not a menu that was just opened)
+            setTimeout(hide, 180);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              move(1);
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              move(-1);
+            } else if (e.key === "Enter") {
+              e.preventDefault();
+              const it = items[sel];
+              go(typed.current && it ? it.input : text);
+            } else if (e.key === "Escape") {
+              setText(tab?.url ?? "");
+              typed.current = false;
+              hide();
+              invoke("nav", { id: tab?.id, action: "focus" });
+            }
+          }}
+          className="h-full w-full bg-transparent text-[13.5px] text-fg outline-none placeholder:text-fg/45"
+        />
+        {/* not focused: host bright, the rest dim */}
+        {!focused && tab && tab.url !== "eywa://newtab" && (
+          <div className="pointer-events-none absolute inset-0 flex items-center truncate text-[13.5px]">
+            <Pretty url={tab.url} />
+          </div>
+        )}
+      </div>
+      {!focused && right && <div className="flex shrink-0 items-center gap-0.5">{right}</div>}
+    </div>
+  );
+});
+
+function Pretty({ url }: { url: string }) {
+  const s = shown(url);
+  try {
+    const u = new URL(url);
+    if (!u.protocol.startsWith("http")) return <span className="text-fg/80">{s}</span>;
+    const host = u.host;
+    const i = s.indexOf(host);
+    return (
+      <span className="truncate">
+        <span className="text-fg/40">{s.slice(0, i)}</span>
+        <span className="text-fg/90">{host}</span>
+        <span className="text-fg/40">{s.slice(i + host.length)}</span>
+      </span>
+    );
+  } catch {
+    return <span className="text-fg/80">{s}</span>;
+  }
+}

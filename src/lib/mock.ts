@@ -1,0 +1,155 @@
+// a pretend backend for working on the ui in a normal browser (npm run dev, no tauri).
+// the real thing is src-tauri/src/lib.rs
+import type { Bookmark, Extension, HistoryItem, Settings, Tab } from "./api";
+import { fakeEmit } from "./api";
+
+const now = Date.now();
+// dev preview: ?theme=overworld&tabs=side
+function qs(k: string) {
+  return new URLSearchParams(location.search).get(k);
+}
+const settings: Settings = { search: "eywa", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false };
+const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, ...extra });
+const tabs: Tab[] = [
+  mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
+  mk(2, "https://www.youtube.com/watch?v=x", "lofi beats to code to - YouTube", { blocked: 37, audible: true }),
+  mk(3, "https://github.com/lordsilvis", "GitHub", { blocked: 4 }),
+  mk(4, "eywa://newtab", ""),
+];
+let active = 4;
+let next = 5;
+const history: HistoryItem[] = [
+  { id: 1, url: "https://eywa.lol/", title: "eywa.lol", at: now - 60_000 },
+  { id: 2, url: "https://www.youtube.com/", title: "YouTube", at: now - 3_600_000 },
+  { id: 3, url: "https://github.com/", title: "GitHub", at: now - 7_200_000 },
+  { id: 4, url: "https://discord.com/app", title: "Discord", at: now - 86_400_000 },
+  { id: 5, url: "https://www.reddit.com/", title: "reddit", at: now - 90_000_000 },
+  { id: 6, url: "https://open.spotify.com/", title: "Spotify", at: now - 100_000_000 },
+];
+const bookmarks: Bookmark[] = [
+  { id: 1, url: "https://eywa.lol/", title: "eywa", pos: 1 },
+  { id: 2, url: "https://github.com/", title: "GitHub", pos: 2 },
+  { id: 3, url: "https://www.youtube.com/", title: "YouTube", pos: 3 },
+];
+const extensions: Extension[] = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "Example extension", version: "1.0.0", description: "an installed extension shows up like this", icon: null, enabled: true }];
+
+const snap = () => ({ tabs: [...tabs], active, fullscreen: false });
+const push = () => fakeEmit("tabs", snap());
+
+export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<T> {
+  const r = ((): unknown => {
+    switch (cmd) {
+      case "state":
+        return snap();
+      case "tab_new": {
+        const t = mk(next++, (a.url as string) || "eywa://newtab", "", { private: !!a.private });
+        tabs.push(t);
+        if (!a.background) active = t.id;
+        push();
+        return t.id;
+      }
+      case "tab_close": {
+        const id = (a.id as number) ?? active;
+        const i = tabs.findIndex((t) => t.id === id);
+        if (i >= 0) tabs.splice(i, 1);
+        if (active === id) active = (tabs[i] ?? tabs[i - 1])?.id ?? 0;
+        push();
+        return null;
+      }
+      case "tab_activate":
+        active = a.id as number;
+        push();
+        return null;
+      case "tab_pin": {
+        const t = tabs.find((x) => x.id === a.id);
+        if (t) t.pinned = !t.pinned;
+        push();
+        return null;
+      }
+      case "tab_mute": {
+        const t = tabs.find((x) => x.id === a.id);
+        if (t) t.muted = a.muted as boolean;
+        push();
+        return null;
+      }
+      case "tab_move": {
+        const i = tabs.findIndex((t) => t.id === a.id);
+        const [t] = tabs.splice(i, 1);
+        tabs.splice(a.to as number, 0, t);
+        push();
+        return null;
+      }
+      case "go": {
+        const t = tabs.find((x) => x.id === active);
+        if (t) {
+          const s = String(a.input);
+          t.url = s.includes("://") ? s : s.includes(".") && !s.includes(" ") ? `https://${s}` : `https://eywa.lol/search?q=${encodeURIComponent(s)}`;
+          t.title = "";
+        }
+        push();
+        return null;
+      }
+      case "settings_get":
+        return { ...settings };
+      case "settings_set":
+        Object.assign(settings, a.settings);
+        fakeEmit("settings", { ...settings });
+        return null;
+      case "suggest": {
+        const q = String(a.q).toLowerCase();
+        return {
+          local: history.filter((h) => h.url.includes(q) || h.title.toLowerCase().includes(q)).slice(0, 4).map((h) => ({ url: h.url, title: h.title, kind: bookmarks.some((b) => b.url === h.url) ? "bookmark" : "history" })),
+          search: q ? [`${q}`, `${q} meaning`, `${q} download`, `${q} reddit`].slice(1) : [],
+        };
+      }
+      case "shields_info":
+        return { enabled: settings.shields, site: a.url ? new URL(String(a.url)).hostname.replace(/^www\./, "") : null, siteOn: true, filters: 148213, updated: now - 3_600_000, ready: true, blocked: tabs.find((t) => t.id === active)?.blocked ?? 0, offSites: settings.shields_off };
+      case "shields_update":
+        return { filters: 148213, updated: Date.now() / 1000 };
+      case "history":
+        return history.filter((h) => !a.q || h.url.includes(String(a.q)) || h.title.toLowerCase().includes(String(a.q).toLowerCase()));
+      case "top_sites":
+        return history;
+      case "bookmarks":
+        return bookmarks;
+      case "bookmark_state":
+        return bookmarks.some((b) => b.url === a.url);
+      case "bookmark_toggle": {
+        const i = bookmarks.findIndex((b) => b.url === a.url);
+        if (i >= 0) bookmarks.splice(i, 1);
+        else bookmarks.push({ id: Date.now(), url: String(a.url), title: String(a.title), pos: 99 });
+        fakeEmit("bookmarks", bookmarks);
+        return i < 0;
+      }
+      case "downloads":
+        return [
+          { id: 1, url: "https://example.com/setup.exe", name: "setup.exe", path: "C:\\Users\\you\\Downloads\\setup.exe", state: "done", at: now - 300_000 },
+          { id: 2, url: "https://example.com/video.mp4", name: "video.mp4", path: "C:\\Users\\you\\Downloads\\video.mp4", state: "running", at: now - 10_000 },
+        ];
+      case "ext_list":
+        return extensions;
+      case "stats":
+        return { blocked: 18342, since: now - 20 * 86_400_000, bytes: 18342 * 48000, seconds: 917 };
+      case "whoami":
+        return tabs.find((t) => t.id === active) ?? null;
+      case "app_info":
+        return { version: "0.1.0", os: "windows" };
+      case "overlay_panel":
+        return null;
+      case "overlay_open":
+        fakeEmit("panel", { ...(a.panel as object), __rect: { x: a.x, y: a.y, w: a.w, h: a.h } });
+        return null;
+      case "overlay_close":
+        fakeEmit("overlay-closed", null);
+        return null;
+      case "overlay_msg":
+        fakeEmit("overlay-msg", a.msg);
+        return null;
+      case "window_action":
+        return false;
+      default:
+        return null;
+    }
+  })();
+  return r as T;
+}

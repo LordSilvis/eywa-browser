@@ -1,0 +1,905 @@
+//! eywa browser.
+//!
+//! one window ("main"), no system title bar. inside it:
+//!   "ui"       our browser chrome (tab sidebar, toolbar), a local page that covers the whole window
+//!   "tab-<id>" one webview per tab, placed over the content area the ui measures; only the active one is shown
+//!   "overlay"  a small local webview for popups that must sit above the page (address suggestions, shields, menu)
+//! commands below only answer our own pages (ui, overlay, eywa:// tabs). websites can't call them.
+mod browser;
+mod ext;
+mod shields;
+mod store;
+mod win;
+
+use browser::{internal_page, label, resolve_input, Bounds, Browser};
+use once_cell::sync::Lazy;
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use std::{sync::Arc, time::Duration};
+use store::{Settings, Store};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State, Url, Webview, WebviewBuilder, WebviewUrl, WindowEvent};
+use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_updater::UpdaterExt;
+
+type B<'a> = State<'a, Arc<Browser>>;
+type R<T> = Result<T, String>;
+
+/// what the popup layer is showing right now
+static PANEL: Lazy<Mutex<Value>> = Lazy::new(|| Mutex::new(Value::Null));
+static HTTP: Lazy<reqwest::Client> = Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_millis(1800)).user_agent("eywa-browser").build().unwrap());
+
+/// only our own pages may use the browser's commands
+fn guard(wv: &Webview) -> R<()> {
+    let l = wv.label();
+    let url = wv.url().map_err(|e| e.to_string())?;
+    let ours = internal_page(&url).is_some();
+    if (l == "ui" || l == "overlay" || l.starts_with("tab-")) && ours {
+        Ok(())
+    } else {
+        Err("not allowed".into())
+    }
+}
+
+fn tab_or_active(b: &Browser, id: Option<u32>) -> R<u32> {
+    id.or(b.inner.lock().active).ok_or_else(|| "no tab".to_string())
+}
+fn tab_view(app: &AppHandle, id: u32) -> R<Webview> {
+    app.get_webview(&label(id)).ok_or_else(|| "tab gone".to_string())
+}
+/// run something that may create a webview off the main thread
+fn off_main<F: FnOnce() + Send + 'static>(f: F) {
+    std::thread::spawn(f);
+}
+
+// ───────────── tabs ─────────────
+
+/// a tab showing one of our pages asks which tab it is (e.g. the new tab page of a private tab)
+#[tauri::command]
+async fn whoami(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let id = browser::tab_id(wv.label());
+    let g = b.inner.lock();
+    Ok(id.and_then(|id| g.tabs.iter().find(|t| t.id == id)).map(|t| json!(t)).unwrap_or(Value::Null))
+}
+
+#[tauri::command]
+async fn state(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(b.snapshot())
+}
+
+/// the ui measured the content area (window coordinates, css pixels)
+#[tauri::command]
+async fn layout(wv: Webview, app: AppHandle, b: B<'_>, x: f64, y: f64, w: f64, h: f64) -> R<()> {
+    guard(&wv)?;
+    b.inner.lock().bounds = Bounds { x, y, w, h };
+    b.apply_layout(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_new(wv: Webview, app: AppHandle, b: B<'_>, url: Option<String>, background: Option<bool>, private: Option<bool>) -> R<u32> {
+    guard(&wv)?;
+    let target = match url {
+        Some(u) if !u.trim().is_empty() => resolve_input(&u, &b.store)?,
+        _ => Url::parse("eywa://newtab").unwrap(),
+    };
+    close_overlay(&app, &b);
+    b.inner().open_with(&app, target, !background.unwrap_or(false), private.unwrap_or(false))
+}
+
+#[tauri::command]
+async fn tab_close(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>) -> R<()> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, id)?;
+    b.inner().close(&app, id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_close_others(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    let others: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect();
+    for o in others {
+        b.inner().close(&app, o);
+    }
+    b.activate(&app, id);
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_activate(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    b.activate(&app, id);
+    Ok(())
+}
+
+/// ctrl+tab, ctrl+1…9
+#[tauri::command]
+async fn tab_cycle(wv: Webview, app: AppHandle, b: B<'_>, step: Option<i32>, index: Option<i32>) -> R<()> {
+    guard(&wv)?;
+    let target = {
+        let g = b.inner.lock();
+        let n = g.tabs.len() as i32;
+        if n == 0 {
+            return Ok(());
+        }
+        let cur = g.active.and_then(|a| g.tabs.iter().position(|t| t.id == a)).unwrap_or(0) as i32;
+        let i = match (step, index) {
+            (_, Some(i)) if i < 0 => n - 1,
+            (_, Some(i)) => i.min(n - 1),
+            (Some(s), _) => (cur + s).rem_euclid(n),
+            _ => cur,
+        };
+        g.tabs[i as usize].id
+    };
+    b.activate(&app, target);
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_reopen(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    let last = b.inner.lock().closed.pop();
+    if let Some(u) = last {
+        let u = Url::parse(&u).map_err(|e| e.to_string())?;
+        b.inner().open(&app, u, true)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_duplicate(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    let url = b.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).ok_or("tab gone")?;
+    b.inner().open(&app, Url::parse(&url).map_err(|e| e.to_string())?, true)?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_pin(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    {
+        let mut g = b.inner.lock();
+        let Some(i) = g.tabs.iter().position(|t| t.id == id) else { return Ok(()) };
+        let mut t = g.tabs.remove(i);
+        t.pinned = !t.pinned;
+        // pinned tabs sit together at the top
+        let at = g.tabs.iter().position(|x| !x.pinned).unwrap_or(g.tabs.len());
+        g.tabs.insert(at, t);
+    }
+    b.changed(&app);
+    Ok(())
+}
+
+/// drag and drop in the tab list
+#[tauri::command]
+async fn tab_move(wv: Webview, app: AppHandle, b: B<'_>, id: u32, to: usize) -> R<()> {
+    guard(&wv)?;
+    {
+        let mut g = b.inner.lock();
+        let Some(i) = g.tabs.iter().position(|t| t.id == id) else { return Ok(()) };
+        let t = g.tabs.remove(i);
+        let to = to.min(g.tabs.len());
+        g.tabs.insert(to, t);
+    }
+    b.changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_mute(wv: Webview, app: AppHandle, b: B<'_>, id: u32, muted: bool) -> R<()> {
+    guard(&wv)?;
+    win::set_muted(&tab_view(&app, id)?, muted);
+    b.update(id, |t| t.muted = muted);
+    b.changed(&app);
+    Ok(())
+}
+
+// ───────────── navigation ─────────────
+
+#[tauri::command]
+async fn go(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, input: String) -> R<()> {
+    guard(&wv)?;
+    close_overlay(&app, &b);
+    b.inner().go(&app, id, &input)
+}
+
+#[tauri::command]
+async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: String) -> R<()> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, id)?;
+    let t = tab_view(&app, id)?;
+    match action.as_str() {
+        "back" => win::go_back(&t),
+        "forward" => win::go_forward(&t),
+        "reload" => {
+            let _ = t.reload();
+        }
+        "stop" => {
+            let _ = t.eval("window.stop()");
+            b.update(id, |x| x.loading = false);
+            b.changed(&app);
+        }
+        "home" => b.inner().go(&app, Some(id), "eywa://newtab")?,
+        "print" => {
+            let _ = t.print();
+        }
+        "devtools" => t.open_devtools(),
+        "focus" => {
+            let _ = t.set_focus();
+        }
+        _ => return Err("unknown".into()),
+    }
+    Ok(())
+}
+
+const ZOOMS: &[f64] = &[0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
+
+/// step: 1 bigger, -1 smaller, 0 back to 100%
+#[tauri::command]
+async fn zoom(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, step: i32) -> R<f64> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, id)?;
+    let cur = b.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.zoom).unwrap_or(1.0);
+    let i = ZOOMS.iter().position(|z| (*z - cur).abs() < 0.001).unwrap_or(7) as i32;
+    let next = if step == 0 { 1.0 } else { ZOOMS[(i + step).clamp(0, ZOOMS.len() as i32 - 1) as usize] };
+    tab_view(&app, id)?.set_zoom(next).map_err(|e| e.to_string())?;
+    b.update(id, |t| t.zoom = next);
+    b.changed(&app);
+    Ok(next)
+}
+
+/// find in page (the find bar in the toolbar). returns whether something was found
+#[tauri::command]
+async fn find(wv: Webview, app: AppHandle, b: B<'_>, text: String, backwards: bool) -> R<()> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, None)?;
+    let t = tab_view(&app, id)?;
+    if text.is_empty() {
+        let _ = t.eval("window.getSelection&&window.getSelection().removeAllRanges()");
+        return Ok(());
+    }
+    let q = serde_json::to_string(&text).unwrap();
+    let _ = t.eval(format!("window.find({q},false,{backwards},true,false,false,false)"));
+    Ok(())
+}
+
+// ───────────── popup layer ─────────────
+
+fn close_overlay(app: &AppHandle, b: &Browser) {
+    let was = std::mem::replace(&mut b.inner.lock().overlay, false);
+    if was {
+        *PANEL.lock() = Value::Null;
+        b.apply_layout(app);
+        b.emit_all(app, "overlay-closed", ());
+    }
+}
+
+/// show a popup above the page. panel = what to draw ({kind:"shields"|"menu"|"suggest"|…, …}),
+/// x/y/w/h = where, in window coordinates
+#[tauri::command]
+async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f64, y: f64, w: f64, h: f64) -> R<()> {
+    guard(&wv)?;
+    *PANEL.lock() = panel.clone();
+    let takes_focus = panel["kind"] != "suggest";
+    {
+        let mut g = b.inner.lock();
+        g.overlay = true;
+        g.overlay_rect = Bounds { x, y, w, h };
+    }
+    b.apply_layout(&app);
+    b.emit_all(&app, "panel", panel);
+    // menus take the keyboard (esc closes, a click elsewhere closes). suggestions leave it in the address bar
+    if takes_focus {
+        if let Some(ov) = app.get_webview("overlay") {
+            let _ = ov.set_focus();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn overlay_panel(wv: Webview) -> R<Value> {
+    guard(&wv)?;
+    Ok(PANEL.lock().clone())
+}
+
+#[tauri::command]
+async fn overlay_close(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    close_overlay(&app, &b);
+    Ok(())
+}
+
+/// a message between the popup layer and the ui (e.g. "this suggestion was clicked")
+#[tauri::command]
+async fn overlay_msg(wv: Webview, app: AppHandle, b: B<'_>, msg: Value) -> R<()> {
+    guard(&wv)?;
+    b.emit_all(&app, "overlay-msg", msg);
+    Ok(())
+}
+
+// ───────────── address bar suggestions ─────────────
+
+#[tauri::command]
+async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
+    guard(&wv)?;
+    let q = q.trim().to_string();
+    if q.is_empty() {
+        return Ok(json!({ "local": [], "search": [] }));
+    }
+    let lower = q.to_lowercase();
+    let mut local: Vec<Value> = vec![];
+    for bm in b.store.bookmarks() {
+        if local.len() >= 3 {
+            break;
+        }
+        if bm.url.to_lowercase().contains(&lower) || bm.title.to_lowercase().contains(&lower) {
+            local.push(json!({ "url": bm.url, "title": bm.title, "kind": "bookmark" }));
+        }
+    }
+    for h in b.store.history(&q, 8) {
+        if local.len() >= 6 {
+            break;
+        }
+        if local.iter().any(|x| x["url"] == h.url.as_str()) {
+            continue;
+        }
+        local.push(json!({ "url": h.url, "title": h.title, "kind": "history" }));
+    }
+    // search suggestions (duckduckgo's public endpoint, nothing but the typed text is sent)
+    let mut search: Vec<String> = vec![];
+    if q.len() < 120 && !q.contains("://") {
+        let url = format!("https://duckduckgo.com/ac/?q={}&type=list", urlencode(&q));
+        if let Ok(r) = HTTP.get(url).send().await {
+            if let Ok(v) = r.json::<Value>().await {
+                if let Some(arr) = v.get(1).and_then(|a| a.as_array()) {
+                    search = arr.iter().filter_map(|s| s.as_str().map(String::from)).filter(|s| s.to_lowercase() != lower).take(6).collect();
+                }
+            }
+        }
+    }
+    Ok(json!({ "local": local, "search": search }))
+}
+
+fn urlencode(s: &str) -> String {
+    url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
+}
+
+// ───────────── settings ─────────────
+
+#[tauri::command]
+async fn settings_get(wv: Webview, b: B<'_>) -> R<Settings> {
+    guard(&wv)?;
+    Ok(b.store.settings.lock().clone())
+}
+
+#[tauri::command]
+async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings) -> R<()> {
+    guard(&wv)?;
+    *b.store.settings.lock() = settings.clone();
+    b.store.save_settings();
+    b.emit_all(&app, "settings", settings);
+    Ok(())
+}
+
+// ───────────── shields ─────────────
+
+#[tauri::command]
+async fn shields_info(wv: Webview, b: B<'_>, url: Option<String>) -> R<Value> {
+    guard(&wv)?;
+    let (filters, updated) = *shields::INFO.read();
+    let s = b.store.settings.lock().clone();
+    let site = url.as_deref().filter(|u| u.starts_with("http")).and_then(shields::site_of);
+    let site_on = site.as_ref().map(|h| !s.shields_off.contains(h)).unwrap_or(true);
+    let blocked = {
+        let g = b.inner.lock();
+        g.active.and_then(|a| g.tabs.iter().find(|t| t.id == a).map(|t| t.blocked)).unwrap_or(0)
+    };
+    Ok(json!({
+        "enabled": s.shields,
+        "site": site,
+        "siteOn": site_on,
+        "filters": filters,
+        "updated": updated,
+        "ready": shields::ENGINE.read().is_some(),
+        "blocked": blocked,
+        "offSites": s.shields_off,
+    }))
+}
+
+/// shields on/off for one site, then reload that tab so it takes effect
+#[tauri::command]
+async fn shields_site(wv: Webview, app: AppHandle, b: B<'_>, site: String, on: bool) -> R<()> {
+    guard(&wv)?;
+    {
+        let mut s = b.store.settings.lock();
+        if on {
+            s.shields_off.remove(&site);
+        } else {
+            s.shields_off.insert(site.clone());
+        }
+    }
+    b.store.save_settings();
+    let settings = b.store.settings.lock().clone();
+    b.emit_all(&app, "settings", settings);
+    let ids: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| shields::site_of(&t.url).as_deref() == Some(site.as_str())).map(|t| t.id).collect();
+    for id in ids {
+        if let Some(t) = app.get_webview(&label(id)) {
+            let _ = t.reload();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn shields_update(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let dir = b.store.dir.clone();
+    // the download runs on its own thread (tokio runtime of its own, the lists are big)
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+        rt.block_on(shields::refresh(&dir))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    res?;
+    let (filters, updated) = *shields::INFO.read();
+    Ok(json!({ "filters": filters, "updated": updated }))
+}
+
+// ───────────── history / bookmarks ─────────────
+
+#[tauri::command]
+async fn history(wv: Webview, b: B<'_>, q: Option<String>, limit: Option<i64>) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!(b.store.history(q.as_deref().unwrap_or(""), limit.unwrap_or(300))))
+}
+#[tauri::command]
+async fn history_delete(wv: Webview, b: B<'_>, id: Option<i64>) -> R<()> {
+    guard(&wv)?;
+    b.store.delete_history(id);
+    Ok(())
+}
+#[tauri::command]
+async fn top_sites(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!(b.store.top_sites(8)))
+}
+#[tauri::command]
+async fn bookmarks(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!(b.store.bookmarks()))
+}
+#[tauri::command]
+async fn bookmark_state(wv: Webview, b: B<'_>, url: String) -> R<bool> {
+    guard(&wv)?;
+    Ok(b.store.is_bookmarked(&url))
+}
+#[tauri::command]
+async fn bookmark_toggle(wv: Webview, app: AppHandle, b: B<'_>, url: String, title: String) -> R<bool> {
+    guard(&wv)?;
+    let on = b.store.toggle_bookmark(&url, &title);
+    b.emit_all(&app, "bookmarks", b.store.bookmarks());
+    Ok(on)
+}
+#[tauri::command]
+async fn bookmark_edit(wv: Webview, app: AppHandle, b: B<'_>, id: i64, title: String, url: String) -> R<()> {
+    guard(&wv)?;
+    b.store.edit_bookmark(id, &title, &url);
+    b.emit_all(&app, "bookmarks", b.store.bookmarks());
+    Ok(())
+}
+#[tauri::command]
+async fn bookmark_delete(wv: Webview, app: AppHandle, b: B<'_>, id: i64) -> R<()> {
+    guard(&wv)?;
+    b.store.delete_bookmark(id);
+    b.emit_all(&app, "bookmarks", b.store.bookmarks());
+    Ok(())
+}
+
+// ───────────── downloads ─────────────
+
+#[tauri::command]
+async fn downloads(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!(*b.download_log.lock()))
+}
+
+/// open a finished download, or show it in explorer. only paths from this run's download list
+#[tauri::command]
+async fn download_open(wv: Webview, app: AppHandle, b: B<'_>, path: String, reveal: bool) -> R<()> {
+    guard(&wv)?;
+    let known = b.download_log.lock().iter().any(|e| e["path"] == path.as_str());
+    if !known {
+        return Err("unknown file".into());
+    }
+    if reveal {
+        app.opener().reveal_item_in_dir(&path).map_err(|e| e.to_string())
+    } else {
+        app.opener().open_path(&path, None::<&str>).map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+async fn downloads_clear(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    b.download_log.lock().retain(|e| e["state"] == "running");
+    b.emit_all(&app, "downloads", b.download_log.lock().clone());
+    Ok(())
+}
+
+// ───────────── extensions ─────────────
+
+#[tauri::command]
+async fn ext_list(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!(ext::installed(&b.store.dir)))
+}
+
+fn any_tab(app: &AppHandle, b: &Browser) -> Option<Webview> {
+    let id = b.inner.lock().tabs.first().map(|t| t.id)?;
+    app.get_webview(&label(id))
+}
+
+#[tauri::command]
+async fn ext_install(wv: Webview, app: AppHandle, b: B<'_>, input: String) -> R<Value> {
+    guard(&wv)?;
+    let folder = ext::install(&b.store.dir, &input).await?;
+    // load it right away (tabs opened later pick up the whole folder by themselves)
+    let mut live = Value::Null;
+    if let Some(t) = any_tab(&app, &b) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        win::ext_add(&t, folder.clone(), move |r| {
+            let _ = tx.send(r);
+        });
+        live = match rx.recv_timeout(Duration::from_secs(15)) {
+            Ok(Ok(id)) => json!({ "ok": true, "id": id }),
+            Ok(Err(e)) => json!({ "ok": false, "error": e }),
+            Err(_) => json!({ "ok": false, "error": "timeout" }),
+        };
+    }
+    let list = ext::installed(&b.store.dir);
+    b.emit_all(&app, "extensions", &list);
+    Ok(json!({ "installed": list, "live": live, "name": ext::display_name(&folder) }))
+}
+
+/// on = Some(bool) switch, None = remove
+#[tauri::command]
+async fn ext_set(wv: Webview, app: AppHandle, b: B<'_>, id: String, on: Option<bool>) -> R<Value> {
+    guard(&wv)?;
+    let base = b.store.dir.clone();
+    let name = [ext::dir(&base).join(&id), base.join("extensions-off").join(&id)].iter().find_map(|f| ext::display_name(f));
+    // tell WebView2 first (it keeps its own list), then move / delete the folder
+    if let (Some(t), Some(name)) = (any_tab(&app, &b), name.clone()) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        win::ext_set(&t, name, on, move |ok| {
+            let _ = tx.send(ok);
+        });
+        let _ = rx.recv_timeout(Duration::from_secs(10));
+    }
+    match on {
+        Some(v) => {
+            ext::set_enabled(&base, &id, v)?;
+        }
+        None => ext::remove(&base, &id)?,
+    }
+    let list = ext::installed(&base);
+    b.emit_all(&app, "extensions", &list);
+    Ok(json!(list))
+}
+
+// ───────────── stats, privacy, default browser ─────────────
+
+/// what shields did since eywa was installed. time + data saved are rough estimates (like other browsers show them)
+#[tauri::command]
+async fn stats(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let s = b.store.stats.lock().clone();
+    Ok(json!({ "blocked": s.blocked, "since": s.since, "bytes": s.blocked * 48_000, "seconds": s.blocked / 20 }))
+}
+
+/// delete cookies + site data and/or the cache (history has its own command)
+#[tauri::command]
+async fn clear_data(wv: Webview, app: AppHandle, b: B<'_>, cookies: bool, cache: bool) -> R<bool> {
+    guard(&wv)?;
+    let Some(t) = any_tab(&app, &b) else { return Ok(false) };
+    let (tx, rx) = std::sync::mpsc::channel();
+    win::clear_data(&t, cookies, cache, move |ok| {
+        let _ = tx.send(ok);
+    });
+    Ok(rx.recv_timeout(Duration::from_secs(30)).unwrap_or(false))
+}
+
+/// windows doesn't let apps make themselves the default browser: this opens the right page in windows settings
+#[tauri::command]
+async fn make_default(wv: Webview, app: AppHandle) -> R<()> {
+    guard(&wv)?;
+    app.opener().open_url("ms-settings:defaultapps?registeredAppUser=eywa", None::<&str>).map_err(|e| e.to_string())
+}
+
+// ───────────── updates ─────────────
+
+static UPDATE: Lazy<Mutex<Option<Value>>> = Lazy::new(|| Mutex::new(None));
+
+async fn check_update(app: &AppHandle) -> R<Option<Value>> {
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let info = up.map(|u| json!({ "version": u.version, "notes": u.body }));
+    *UPDATE.lock() = info.clone();
+    if let (Some(i), Some(b)) = (&info, app.try_state::<Arc<Browser>>()) {
+        b.emit_all(app, "update", i.clone());
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+async fn update_check(wv: Webview, app: AppHandle) -> R<Option<Value>> {
+    guard(&wv)?;
+    if let Some(v) = UPDATE.lock().clone() {
+        return Ok(Some(v));
+    }
+    check_update(&app).await
+}
+
+/// download the new version and install it (eywa closes, the installer runs, eywa opens again)
+#[tauri::command]
+async fn update_install(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("no update")?;
+    let app2 = app.clone();
+    let b2 = b.inner().clone();
+    let mut got = 0usize;
+    up.download_and_install(
+        move |n, total| {
+            got += n;
+            if let Some(t) = total {
+                b2.emit_all(&app2, "update-progress", (got as f64 / t as f64 * 100.0).round());
+            }
+        },
+        || {},
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    app.restart();
+}
+
+// ───────────── window ─────────────
+
+#[tauri::command]
+async fn window_action(wv: Webview, app: AppHandle, action: String) -> R<bool> {
+    guard(&wv)?;
+    let w = app.get_window("main").ok_or("no window")?;
+    match action.as_str() {
+        "minimize" => w.minimize().map_err(|e| e.to_string())?,
+        "maximize" => {
+            if w.is_maximized().unwrap_or(false) {
+                w.unmaximize().map_err(|e| e.to_string())?
+            } else {
+                w.maximize().map_err(|e| e.to_string())?
+            }
+        }
+        "fullscreen" => {
+            let f = w.is_fullscreen().unwrap_or(false);
+            w.set_fullscreen(!f).map_err(|e| e.to_string())?
+        }
+        "close" => w.close().map_err(|e| e.to_string())?,
+        "drag" => w.start_dragging().map_err(|e| e.to_string())?,
+        _ => {}
+    }
+    Ok(w.is_maximized().unwrap_or(false))
+}
+
+#[tauri::command]
+async fn app_info(wv: Webview, app: AppHandle) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS }))
+}
+
+/// open urls given on the command line (a link clicked in another app, an .html file double-clicked)
+fn urls_from_args(args: &[String]) -> Vec<Url> {
+    args.iter()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .filter_map(|a| {
+            if let Ok(u) = Url::parse(a) {
+                if matches!(u.scheme(), "http" | "https") {
+                    return Some(u);
+                }
+            }
+            let p = std::path::Path::new(a);
+            if p.is_absolute() && p.is_file() {
+                return Url::from_file_path(p).ok();
+            }
+            None
+        })
+        .collect()
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(w) = app.get_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            let b = app.state::<Arc<Browser>>().inner().clone();
+            let app = app.clone();
+            let urls = urls_from_args(&args);
+            off_main(move || {
+                for u in urls {
+                    let _ = b.open(&app, u, true);
+                }
+            });
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let data = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data)?;
+            let downloads = dirs::download_dir().unwrap_or_else(|| data.join("downloads"));
+            let _ = std::fs::create_dir_all(&downloads);
+            let store = Arc::new(Store::open(data.clone()));
+            shields::start(data.clone());
+            let browser = Arc::new(Browser::new(store.clone(), downloads));
+            app.manage(browser.clone());
+
+            let window = tauri::window::WindowBuilder::new(app, "main")
+                .title("eywa")
+                .inner_size(1320.0, 840.0)
+                .min_inner_size(720.0, 480.0)
+                .decorations(false)
+                .center()
+                .build()?;
+            let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+            browser.inner.lock().window_size = (size.width, size.height);
+
+            // every webview must use the same WebView2 settings, or they can't share one browser process
+            let ui = WebviewBuilder::new("ui", WebviewUrl::App("index.html#/shell".into()))
+                .browser_extensions_enabled(true)
+                .zoom_hotkeys_enabled(false)
+                .background_color(tauri::webview::Color(10, 10, 14, 255))
+                .auto_resize();
+            window.add_child(ui, LogicalPosition::new(0.0, 0.0), size)?;
+            let overlay = WebviewBuilder::new("overlay", WebviewUrl::App("index.html#/overlay".into()))
+                .browser_extensions_enabled(true)
+                .zoom_hotkeys_enabled(false)
+                .transparent(true)
+                .background_color(tauri::webview::Color(0, 0, 0, 0));
+            let ov = window.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
+            let _ = ov.hide();
+
+            // tabs from last time (or a new tab)
+            let first_urls = urls_from_args(&std::env::args().collect::<Vec<_>>());
+            let b = browser.clone();
+            let h = handle.clone();
+            off_main(move || {
+                // give the ui a moment to report the content area first
+                std::thread::sleep(Duration::from_millis(250));
+                let session = b.store.load_session();
+                let restore = b.store.settings.lock().restore_session;
+                let mut opened = 0;
+                if restore {
+                    for (i, u) in session.tabs.iter().take(30).enumerate() {
+                        if let Ok(u) = Url::parse(u) {
+                            if b.open(&h, u, i == session.active).is_ok() {
+                                opened += 1;
+                            }
+                        }
+                    }
+                }
+                for u in first_urls {
+                    let _ = b.open(&h, u, true);
+                    opened += 1;
+                }
+                if opened == 0 {
+                    let _ = b.open(&h, Url::parse("eywa://newtab").unwrap(), true);
+                }
+            });
+
+            // blocked-counters are sent in batches, a few times a second
+            let b = browser.clone();
+            let h = handle.clone();
+            std::thread::spawn(move || {
+                let mut n = 0u32;
+                let mut last = b.store.stats.lock().blocked;
+                loop {
+                    std::thread::sleep(Duration::from_millis(400));
+                    b.flush_dirty(&h);
+                    n += 1;
+                    // the all-time counter is written to disk every ~15 s when it changed
+                    if n % 38 == 0 {
+                        let now = b.store.stats.lock().blocked;
+                        if now != last {
+                            last = now;
+                            b.store.save_stats();
+                        }
+                    }
+                }
+            });
+
+            // updates: shortly after start, then every 6 hours. the ui shows an "update" button when there is one
+            if !cfg!(debug_assertions) {
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_secs(20)).await;
+                    loop {
+                        if let Err(e) = check_update(&h).await {
+                            eprintln!("update check: {e}");
+                        }
+                        tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                    }
+                });
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let WindowEvent::Resized(size) = event {
+                let app = window.app_handle();
+                let Some(b) = app.try_state::<Arc<Browser>>() else { return };
+                let sf = window.scale_factor().unwrap_or(1.0);
+                let l = size.to_logical::<f64>(sf);
+                b.inner.lock().window_size = (l.width, l.height);
+                b.apply_layout(app);
+                let max = window.is_maximized().unwrap_or(false);
+                b.emit_all(app, "maximized", max);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            state,
+            whoami,
+            layout,
+            tab_new,
+            tab_close,
+            tab_close_others,
+            tab_activate,
+            tab_cycle,
+            tab_reopen,
+            tab_duplicate,
+            tab_pin,
+            tab_move,
+            tab_mute,
+            go,
+            nav,
+            zoom,
+            find,
+            overlay_open,
+            overlay_panel,
+            overlay_close,
+            overlay_msg,
+            suggest,
+            settings_get,
+            settings_set,
+            shields_info,
+            shields_site,
+            shields_update,
+            history,
+            history_delete,
+            top_sites,
+            bookmarks,
+            bookmark_state,
+            bookmark_toggle,
+            bookmark_edit,
+            bookmark_delete,
+            downloads,
+            download_open,
+            downloads_clear,
+            ext_list,
+            ext_install,
+            ext_set,
+            window_action,
+            app_info,
+            stats,
+            clear_data,
+            make_default,
+            update_check,
+            update_install,
+        ])
+        .run(tauri::generate_context!())
+        .expect("eywa failed to start");
+}

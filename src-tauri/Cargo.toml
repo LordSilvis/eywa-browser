@@ -1,0 +1,51 @@
+[package]
+name = "eywa-browser"
+version = "0.1.0"
+description = "eywa browser"
+authors = ["eywa"]
+edition = "2021"
+
+[lib]
+name = "eywa_browser_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["unstable", "devtools"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+adblock = { version = "0.10", default-features = false, features = ["full-regex-handling", "embedded-domain-resolver"] }
+tokio = { version = "1", features = ["rt", "macros", "fs", "time"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+dirs = "5"
+once_cell = "1"
+# adblock 0.10 needs rmp-serde 0.15, which breaks with the newest rmp
+rmp = "=0.8.14"
+parking_lot = "0.12"
+
+[target.'cfg(not(windows))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "gzip"] }
+
+[target.'cfg(windows)'.dependencies]
+# windows' own tls (schannel)
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "gzip"] }
+# must be the same versions tauri/wry use, so the WebView2 types line up
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-core = "*"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

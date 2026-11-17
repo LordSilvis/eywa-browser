@@ -1,0 +1,455 @@
+// the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
+// the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
+import { useEffect, useState } from "react";
+import {
+  ArrowCounterClockwise,
+  BookmarkSimple,
+  Broom,
+  ClockCounterClockwise,
+  Copy,
+  DownloadSimple,
+  GearSix,
+  Globe,
+  MagnifyingGlass,
+  MagnifyingGlassPlus,
+  Plus,
+  Printer,
+  PushPin,
+  PushPinSlash,
+  PuzzlePiece,
+  ShieldCheck,
+  SpeakerHigh,
+  SpeakerSlash,
+  Star,
+  Code,
+  X,
+  ArrowSquareOut,
+  ClockClockwise,
+  Detective,
+  PaintBrush,
+  FolderOpen,
+  CheckCircle,
+  CircleNotch,
+  WarningCircle,
+  ArrowCircleUp,
+} from "@phosphor-icons/react";
+import { inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type ShieldsInfo, type Tab, type TabState } from "@/lib/api";
+import { TabIcon } from "@/shell/TabStrip";
+import { Switch } from "@/lib/ui";
+import type { Item } from "@/shell/Omnibox";
+
+type Panel = { kind: string; tab?: Tab | null; items?: Item[]; sel?: number; __rect?: { x: number; y: number; w: number; h: number } } | null;
+
+const close = () => invoke("overlay_close");
+
+export function Overlay() {
+  const [p, setP] = useState<Panel>(null);
+  useEffect(() => {
+    if (inTauri) invoke<Panel>("overlay_panel").then(setP).catch(() => {});
+    const a = on<Panel>("panel", setP);
+    const b = on("overlay-closed", () => setP(null));
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+  // clicking anywhere else (the page, the frame) closes popups that took the focus
+  useEffect(() => {
+    if (!inTauri || !p || p.kind === "suggest") return;
+    const f = () => close();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("blur", f);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("blur", f);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [p]);
+  if (!p) return null;
+
+  const body = (() => {
+    switch (p.kind) {
+      case "suggest":
+        return <Suggest items={p.items ?? []} sel={p.sel ?? 0} />;
+      case "shields":
+        return <Shields tab={p.tab ?? null} />;
+      case "menu":
+        return <Menu tab={p.tab ?? null} />;
+      case "extensions":
+        return <Extensions />;
+      case "tabmenu":
+        return p.tab ? <TabMenu tab={p.tab} /> : null;
+      case "tabsearch":
+        return <TabSearch />;
+      case "downloads":
+        return <DownloadsPanel />;
+      case "update":
+        return <UpdatePanel version={(p as { update?: { version: string } }).update?.version ?? ""} />;
+      default:
+        return null;
+    }
+  })();
+
+  // in tauri this view is exactly the popup's size. in the dev preview it's drawn at the spot instead
+  const style = !inTauri && p.__rect ? { position: "fixed" as const, left: p.__rect.x, top: p.__rect.y, width: p.__rect.w, height: p.__rect.h, zIndex: 60 } : { position: "fixed" as const, inset: 0 };
+  return (
+    <div style={style}>
+      <div key={p.kind} className="pop h-full overflow-hidden">
+        {body}
+      </div>
+    </div>
+  );
+}
+
+function Suggest({ items, sel }: { items: Item[]; sel: number }) {
+  return (
+    <div className="p-1.5">
+      {items.map((it, i) => (
+        <button
+          key={i}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => invoke("overlay_msg", { msg: { type: "pick", index: i } })}
+          className={`row h-[42px] w-full text-left ${i === sel ? "sel" : ""}`}
+        >
+          <span className="grid w-5 shrink-0 place-items-center text-fg/45">
+            {it.kind === "search" ? <MagnifyingGlass size={15} /> : it.kind === "history" ? <ClockCounterClockwise size={15} /> : it.kind === "bookmark" ? <Star size={15} /> : <Globe size={15} />}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[13.5px]">
+            {it.label}
+            {it.sub && it.kind !== "search" && <span className="ml-2 text-fg/35">{it.sub}</span>}
+          </span>
+          {i === 0 && (
+            <span className="shrink-0 text-[11.5px] text-fg/35">{it.kind === "go" ? "open" : "search"}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Shields({ tab }: { tab: Tab | null }) {
+  const [info, setInfo] = useState<ShieldsInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => invoke<ShieldsInfo>("shields_info", { url: tab?.url }).then(setInfo).catch(() => {});
+  useEffect(() => {
+    load();
+    const a = on("tabs", load);
+    const b = on("settings", load);
+    return () => {
+      a();
+      b();
+    };
+  }, [tab?.url]);
+  if (!info) return null;
+  const site = info.site;
+  const on_ = info.enabled && info.siteOn;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="px-4 pb-4 pt-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck size={18} weight="fill" style={{ color: on_ ? "var(--accent)" : undefined }} className={on_ ? "" : "text-fg/30"} />
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{site ?? "Shields"}</span>
+          {site && <Switch on={info.siteOn} label="Shields for this site" onChange={(v) => invoke("shields_site", { site, on: v })} />}
+        </div>
+        <p className="mt-0.5 text-[12px] text-fg/50">{site ? (info.siteOn ? "Shields are up for this site" : "Shields are down for this site") : "Nothing to block on this page"}</p>
+        <div className="mt-4 flex items-baseline gap-2 rounded-lg bg-fg/[0.05] px-3 py-2.5">
+          <span className="text-[26px] font-semibold tabular-nums leading-none">{on_ ? info.blocked : 0}</span>
+          <span className="text-[12px] text-fg/55">ads & trackers blocked on this page</span>
+        </div>
+        {site && !info.siteOn && <p className="mt-2 text-[12px] text-fg/50">Site broken with shields up? Keeping them down here only affects {site}.</p>}
+      </div>
+      <div className="mx-4 h-px bg-fg/[0.07]" />
+      <div className="space-y-0.5 p-2">
+        <div className="row !cursor-default">
+          <span className="flex-1 text-[13px]">Shields everywhere</span>
+          <Switch
+            on={info.enabled}
+            label="Shields everywhere"
+            onChange={async (v) => {
+              const s = await invoke<Record<string, unknown>>("settings_get");
+              await invoke("settings_set", { settings: { ...s, shields: v } });
+            }}
+          />
+        </div>
+        <button
+          className="row w-full text-left"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await invoke("shields_update").catch(() => {});
+            setBusy(false);
+            load();
+          }}
+        >
+          <ClockClockwise size={15} className={`text-fg/55 ${busy ? "animate-spin" : ""}`} />
+          <span className="flex-1 text-[13px]">{busy ? "Updating filter lists…" : "Update filter lists"}</span>
+          <span className="text-[11.5px] text-fg/35">{info.updated ? timeAgo(info.updated * 1000) : info.ready ? "" : "loading"}</span>
+        </button>
+        <button
+          className="row w-full text-left"
+          onClick={() => {
+            invoke("tab_new", { url: "eywa://shields" });
+            close();
+          }}
+        >
+          <GearSix size={15} className="text-fg/55" />
+          <span className="flex-1 text-[13px]">Shields settings</span>
+          <span className="text-[11.5px] tabular-nums text-fg/35">{info.filters ? `${Math.round(info.filters / 1000)}k rules` : ""}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Menu({ tab }: { tab: Tab | null }) {
+  const go = (fn: () => unknown) => () => {
+    fn();
+    close();
+  };
+  const row = (icon: React.ReactNode, label: string, keys: string, fn: () => unknown) => (
+    <button className="row w-full text-left" onClick={go(fn)}>
+      <span className="text-fg/55">{icon}</span>
+      <span className="flex-1 text-[13px]">{label}</span>
+      <span className="text-[11px] text-fg/30">{keys}</span>
+    </button>
+  );
+  const id = tab?.id;
+  return (
+    <div className="p-1.5">
+      {row(<Plus size={15} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
+      {row(<Detective size={15} />, "New private tab", "Ctrl+Shift+N", () => invoke("tab_new", { private: true }))}
+      {row(<ArrowCounterClockwise size={15} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
+      <div className="my-1 h-px bg-fg/[0.07]" />
+      {row(<ClockCounterClockwise size={15} />, "History", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
+      {row(<BookmarkSimple size={15} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
+      {row(<DownloadSimple size={15} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
+      {row(<PuzzlePiece size={15} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
+      <div className="my-1 h-px bg-fg/[0.07]" />
+      <div className="row !cursor-default">
+        <MagnifyingGlassPlus size={15} className="text-fg/55" />
+        <span className="flex-1 text-[13px]">Zoom</span>
+        <button className="ib !h-6 !w-7 text-[15px]" onClick={() => invoke("zoom", { id, step: -1 })}>
+          −
+        </button>
+        <span className="w-10 text-center text-[12px] tabular-nums text-fg/70">{Math.round((tab?.zoom ?? 1) * 100)}%</span>
+        <button className="ib !h-6 !w-7 text-[15px]" onClick={() => invoke("zoom", { id, step: 1 })}>
+          +
+        </button>
+      </div>
+      {row(<Printer size={15} />, "Print", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
+      {row(<Code size={15} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
+      <div className="my-1 h-px bg-fg/[0.07]" />
+      {row(<PaintBrush size={15} />, "Themes", "", () => invoke("tab_new", { url: "eywa://settings/appearance" }))}
+      {row(<Broom size={15} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+      {row(<GearSix size={15} />, "Settings", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+    </div>
+  );
+}
+
+function Extensions() {
+  const [list, setList] = useState<Extension[] | null>(null);
+  useEffect(() => {
+    invoke<Extension[]>("ext_list").then(setList).catch(() => setList([]));
+  }, []);
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 px-4 pb-2 pt-4">
+        <PuzzlePiece size={17} className="text-fg/70" />
+        <span className="text-[14px] font-semibold">Extensions</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5">
+        {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/40">No extensions yet. Add one from the Chrome Web Store.</p>}
+        {list?.map((e) => (
+          <div key={e.id} className="row">
+            {e.icon ? <img src={e.icon} className="h-5 w-5 rounded" alt="" /> : <PuzzlePiece size={18} className="text-fg/40" />}
+            <span className={`min-w-0 flex-1 truncate text-[13px] ${e.enabled ? "" : "text-fg/40"}`}>{e.name}</span>
+            <Switch on={e.enabled} label={`${e.name} on`} onChange={(v) => invoke<Extension[]>("ext_set", { id: e.id, on: v }).then(setList)} />
+          </div>
+        ))}
+      </div>
+      <div className="border-t border-fg/[0.07] p-1.5">
+        <button
+          className="row w-full text-left"
+          onClick={() => {
+            invoke("tab_new", { url: "eywa://extensions" });
+            close();
+          }}
+        >
+          <GearSix size={15} className="text-fg/55" />
+          <span className="flex-1 text-[13px]">Manage extensions</span>
+        </button>
+        <button
+          className="row w-full text-left"
+          onClick={() => {
+            invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions" });
+            close();
+          }}
+        >
+          <ArrowSquareOut size={15} className="text-fg/55" />
+          <span className="flex-1 text-[13px]">Chrome Web Store</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function TabMenu({ tab }: { tab: Tab }) {
+  const item = (icon: React.ReactNode, label: string, fn: () => unknown) => (
+    <button
+      className="row w-full text-left text-[13px]"
+      onClick={() => {
+        fn();
+        close();
+      }}
+    >
+      <span className="text-fg/55">{icon}</span>
+      {label}
+    </button>
+  );
+  return (
+    <div className="p-1.5">
+      {item(<Plus size={15} />, "New tab", () => invoke("tab_new", {}))}
+      {item(<ArrowCounterClockwise size={15} />, "Reload", () => invoke("nav", { id: tab.id, action: "reload" }))}
+      {item(<Copy size={15} />, "Duplicate", () => invoke("tab_duplicate", { id: tab.id }))}
+      {item(tab.pinned ? <PushPinSlash size={15} /> : <PushPin size={15} />, tab.pinned ? "Unpin" : "Pin", () => invoke("tab_pin", { id: tab.id }))}
+      {item(tab.muted ? <SpeakerHigh size={15} /> : <SpeakerSlash size={15} />, tab.muted ? "Unmute" : "Mute", () => invoke("tab_mute", { id: tab.id, muted: !tab.muted }))}
+      <div className="my-1 h-px bg-fg/[0.07]" />
+      {item(<Broom size={15} />, "Close other tabs", () => invoke("tab_close_others", { id: tab.id }))}
+      {item(<X size={15} />, "Close", () => invoke("tab_close", { id: tab.id }))}
+    </div>
+  );
+}
+
+
+function TabSearch() {
+  const [q, setQ] = useState("");
+  const [st, setSt] = useState<TabState | null>(null);
+  const [sel, setSel] = useState(0);
+  useEffect(() => {
+    invoke<TabState>("state").then(setSt).catch(() => {});
+    return on<TabState>("tabs", setSt);
+  }, []);
+  const list = (st?.tabs ?? []).filter((t) => !q || tabTitle(t).toLowerCase().includes(q.toLowerCase()) || t.url.toLowerCase().includes(q.toLowerCase()));
+  const pick = (t: Tab) => {
+    invoke("tab_activate", { id: t.id });
+    close();
+  };
+  return (
+    <div className="flex h-full flex-col">
+      <div className="border-b p-2" style={{ borderColor: "var(--line)" }}>
+        <input
+          autoFocus
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setSel(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, list.length - 1));
+            if (e.key === "ArrowUp") setSel((s) => Math.max(s - 1, 0));
+            if (e.key === "Enter" && list[sel]) pick(list[sel]);
+          }}
+          placeholder="Search tabs"
+          className="field w-full"
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+        <p className="px-2 pb-1 pt-1 text-[11.5px] font-semibold text-fg/45">Open tabs · {list.length}</p>
+        {list.map((t, i) => (
+          <div key={t.id} className={`row group cursor-default ${i === sel ? "sel" : ""}`} onClick={() => pick(t)}>
+            <TabIcon t={t} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px]">{tabTitle(t)}</span>
+              <span className="block truncate text-[11.5px] text-fg/40">{t.url.replace(/^https?:\/\//, "")}</span>
+            </span>
+            <button
+              className="ib !h-6 !w-6 opacity-0 group-hover:opacity-100"
+              title="Close tab"
+              onClick={(e) => {
+                e.stopPropagation();
+                invoke("tab_close", { id: t.id });
+              }}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DownloadsPanel() {
+  const [list, setList] = useState<Download[]>([]);
+  useEffect(() => {
+    invoke<Download[]>("downloads").then(setList).catch(() => {});
+    return on<Download[]>("downloads", setList);
+  }, []);
+  return (
+    <div className="flex h-full flex-col">
+      <p className="px-4 pb-1 pt-3 text-[13px] font-semibold">Recent downloads</p>
+      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+        {list.slice(0, 6).map((d) => (
+          <div key={d.id} className="row">
+            {d.state === "running" ? <CircleNotch size={16} className="animate-spin" style={{ color: "var(--accent)" }} /> : d.state === "done" ? <CheckCircle size={16} className="text-fg/60" /> : <WarningCircle size={16} className="text-red-400" />}
+            <button className="min-w-0 flex-1 truncate text-left text-[13px] disabled:text-fg/50" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
+              {d.name}
+            </button>
+            {d.state === "done" && (
+              <button className="ib !h-7 !w-7" title="Show in folder" onClick={() => invoke("download_open", { path: d.path, reveal: true })}>
+                <FolderOpen size={14} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <button
+        className="row m-1.5 mt-0 text-[13px]"
+        onClick={() => {
+          invoke("tab_new", { url: "eywa://downloads" });
+          close();
+        }}
+      >
+        <DownloadSimple size={15} className="text-fg/55" /> All downloads
+      </button>
+    </div>
+  );
+}
+
+function UpdatePanel({ version }: { version: string }) {
+  const [busy, setBusy] = useState(false);
+  const [pct, setPct] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => on<number>("update-progress", setPct), []);
+  return (
+    <div className="p-4">
+      <div className="flex items-center gap-2">
+        <ArrowCircleUp size={18} weight="fill" style={{ color: "var(--accent)" }} />
+        <span className="text-[13.5px] font-semibold">eywa {version} is ready</span>
+      </div>
+      <p className="mt-1 text-[12.5px] text-fg/55">eywa closes for a moment, updates and opens your tabs again.</p>
+      {err && <p className="mt-2 text-[12px] text-red-400">{err}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <button className="btn" onClick={close}>
+          Later
+        </button>
+        <button
+          className="btn primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setErr(null);
+            try {
+              await invoke("update_install");
+            } catch (e) {
+              setErr(String(e));
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? (pct != null ? `Downloading ${pct}%` : "Starting…") : "Restart and update"}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,135 @@
+// browser themes. colours for the frame + a picture for the new tab page.
+// `art` is a picture made in art.ts, "comet" is eywa's sky photo, anything else is a css background
+import { useEffect, useState } from "react";
+import { art } from "./art";
+import { invoke, on, type Settings } from "./api";
+
+export type Theme = {
+  id: string;
+  name: string;
+  group: "eywa" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  /** tab strip, toolbar (+ active tab), address field, page background, popups */
+  strip: string;
+  toolbar: string;
+  field: string;
+  page: string;
+  panel: string;
+  /** text colour as "r g b" */
+  fg: string;
+  accent: string;
+  art: string;
+  /** blocky font for the new tab clock */
+  pixel?: boolean;
+};
+
+const dark = { fg: "236 238 242" };
+const light = { fg: "24 26 32" };
+
+export const THEMES: Theme[] = [
+  { id: "eywa", name: "eywa", group: "eywa", strip: "#090b11", toolbar: "#141821", field: "#0b0e15", page: "#0b0d13", panel: "#171b25", accent: "#a5c8ff", art: "comet", ...dark },
+  { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
+  { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
+  { id: "paper", name: "Paper", group: "Plain", strip: "#e4e6ea", toolbar: "#fbfbfc", field: "#eef0f3", page: "#f6f7f9", panel: "#ffffff", accent: "#3b6fd8", art: "linear-gradient(180deg,#f6f7f9,#e8ebf0)", ...light },
+  { id: "sand", name: "Sand", group: "Plain", strip: "#e8e0d2", toolbar: "#f7f2ea", field: "#efe7da", page: "#f4eee4", panel: "#fffaf2", accent: "#b86b2e", art: "linear-gradient(180deg,#f4eee4,#e6dac6)", ...light },
+  { id: "aurora", name: "Aurora", group: "Colour", strip: "#05110f", toolbar: "#0b1d1a", field: "#061412", page: "#07130f", panel: "#0f2420", accent: "#5ef0b4", art: "radial-gradient(80% 60% at 30% 10%,rgba(94,240,180,.35),transparent 60%),radial-gradient(70% 60% at 80% 20%,rgba(150,90,255,.35),transparent 60%),#04100d", ...dark },
+  { id: "sunset", name: "Sunset", group: "Colour", strip: "#1a0b10", toolbar: "#2a121a", field: "#1d0c12", page: "#170a0e", panel: "#2f1520", accent: "#ff9a6a", art: "linear-gradient(180deg,#2b0f2e 0%,#7a2a3c 45%,#e0784a 80%,#f6b26b 100%)", ...dark },
+  { id: "ocean", name: "Deep sea", group: "Colour", strip: "#03101c", toolbar: "#0a1b2c", field: "#04121f", page: "#05111c", panel: "#0d2135", accent: "#56c2ff", art: "radial-gradient(90% 70% at 50% 0%,rgba(86,194,255,.28),transparent 65%),linear-gradient(180deg,#06243a,#020a12)", ...dark },
+  { id: "sakura", name: "Sakura", group: "Colour", strip: "#f3dde4", toolbar: "#fff4f7", field: "#f8e6ec", page: "#fdf0f4", panel: "#ffffff", accent: "#d6457a", art: "radial-gradient(60% 50% at 20% 20%,#ffd1df,transparent 70%),radial-gradient(60% 50% at 85% 70%,#ffe4ec,transparent 70%),#fdf0f4", ...light },
+  { id: "forest", name: "Forest", group: "Colour", strip: "#0b130c", toolbar: "#152017", field: "#0d150e", page: "#0c140d", panel: "#18251a", accent: "#9bd77a", art: "linear-gradient(180deg,#1a2e1c,#0a120b)", ...dark },
+  { id: "overworld", name: "Overworld", group: "Block worlds", strip: "#2f5a22", toolbar: "#3d6e2d", field: "#2a4e1e", page: "#1d2a17", panel: "#2e4a24", accent: "#b6f07a", art: "overworld", pixel: true, ...dark },
+  { id: "caves", name: "Deep caves", group: "Block worlds", strip: "#2b2b2e", toolbar: "#3a3a3e", field: "#242427", page: "#1c1c1f", panel: "#36363b", accent: "#5fe3ef", art: "caves", pixel: true, ...dark },
+  { id: "nether", name: "Nether", group: "Block worlds", strip: "#2a0909", toolbar: "#3d0f0f", field: "#260808", page: "#1a0606", panel: "#3a1010", accent: "#ff8a3d", art: "nether", pixel: true, ...dark },
+  { id: "end", name: "The End", group: "Block worlds", strip: "#0b0712", toolbar: "#17111f", field: "#0d0915", page: "#0b0812", panel: "#1d1528", accent: "#e7a6ff", art: "end", pixel: true, ...dark },
+  { id: "baseplate", name: "Baseplate", group: "Brick worlds", strip: "#2f6f2b", toolbar: "#3d8a38", field: "#2c6528", page: "#1d3a1b", panel: "#2f5f2c", accent: "#f5cd30", art: "baseplate", pixel: true, ...dark },
+  { id: "obby", name: "Night obby", group: "Brick worlds", strip: "#070b1d", toolbar: "#10163a", field: "#080d24", page: "#080c1d", panel: "#141b44", accent: "#f5cd30", art: "obby", pixel: true, ...dark },
+  { id: "retro", name: "Retro gray", group: "Brick worlds", strip: "#202124", toolbar: "#34363b", field: "#26282c", page: "#1f2023", panel: "#383a40", accent: "#e0e0e0", art: "retroGray", pixel: true, ...dark },
+];
+
+export function themeById(id: string | undefined): Theme {
+  return THEMES.find((t) => t.id === id) ?? THEMES[0];
+}
+
+const WALL_KEY = "eywa.wallpaper";
+/** your own new tab picture (kept in this computer's browser storage) */
+export function getWallpaper(): string | null {
+  try {
+    return localStorage.getItem(WALL_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setWallpaper(dataUrl: string | null) {
+  try {
+    if (dataUrl) localStorage.setItem(WALL_KEY, dataUrl);
+    else localStorage.removeItem(WALL_KEY);
+    window.dispatchEvent(new Event("eywa-wallpaper"));
+  } catch {
+    /* storage full: the picture just isn't kept */
+  }
+}
+
+/** the css background of the new tab page */
+export function background(t: Theme, wallpaper: string | null): { css: string; pixelated: boolean } {
+  if (wallpaper) return { css: `url("${wallpaper}") center / cover no-repeat`, pixelated: false };
+  if (t.art === "comet") return { css: `url("/comet-sky.jpg") center 35% / cover no-repeat`, pixelated: false };
+  const a = art(t.art);
+  if (a) return { css: `url("${a}") center bottom / cover no-repeat`, pixelated: true };
+  return { css: t.art, pixelated: false };
+}
+
+function apply(t: Theme) {
+  const r = document.documentElement;
+  r.dataset.theme = t.id;
+  r.style.setProperty("--strip", t.strip);
+  r.style.setProperty("--toolbar", t.toolbar);
+  r.style.setProperty("--field", t.field);
+  r.style.setProperty("--page", t.page);
+  r.style.setProperty("--panel", t.panel);
+  r.style.setProperty("--fg", t.fg);
+  r.style.setProperty("--accent", t.accent);
+  r.style.colorScheme = t.fg === light.fg ? "light" : "dark";
+}
+
+/** follows the theme setting in every eywa window / page */
+export function useTheme(): Theme {
+  const [t, setT] = useState<Theme>(() => {
+    let id: string | undefined;
+    try {
+      id = localStorage.getItem("eywa.theme") ?? undefined;
+    } catch {
+      /* no storage */
+    }
+    const th = themeById(id);
+    apply(th);
+    return th;
+  });
+  useEffect(() => {
+    const use = (s: Settings) => {
+      const th = themeById(s.theme);
+      apply(th);
+      setT(th);
+      try {
+        localStorage.setItem("eywa.theme", th.id);
+      } catch {
+        /* no storage */
+      }
+    };
+    invoke<Settings>("settings_get").then(use).catch(() => {});
+    return on<Settings>("settings", use);
+  }, []);
+  return t;
+}
+
+export function useWallpaper(): string | null {
+  const [w, setW] = useState(getWallpaper);
+  useEffect(() => {
+    const f = () => setW(getWallpaper());
+    window.addEventListener("eywa-wallpaper", f);
+    window.addEventListener("storage", f);
+    return () => {
+      window.removeEventListener("eywa-wallpaper", f);
+      window.removeEventListener("storage", f);
+    };
+  }, []);
+  return w;
+}

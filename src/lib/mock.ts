@@ -8,7 +8,7 @@ const now = Date.now();
 function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
-const settings: Settings = { search: "eywa", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false };
+const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false };
 const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),

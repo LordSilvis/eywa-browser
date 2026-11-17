@@ -78,7 +78,7 @@ function NormalTab() {
   const bg = background(theme, wall);
   // light themes without an own picture: dark text, no shading
   const light = theme.fg.startsWith("24 ") && !wall;
-  const engine = SEARCH_ENGINES.find((e) => e.id === (settings as Settings | null)?.search)?.name ?? "eywa search";
+  const engine = SEARCH_ENGINES.find((e) => e.id === (settings as Settings | null)?.search)?.name ?? "Google";
   const [bv, bu] = bytes(stats?.bytes ?? 0);
   const [tv, tu] = duration(stats?.seconds ?? 0);
 

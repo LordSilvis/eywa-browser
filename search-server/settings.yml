@@ -1,0 +1,62 @@
+# eywa search server: SearXNG asks other search engines and hands eywa.lol the results as json.
+# the secret key comes from the SEARXNG_SECRET environment variable (set it on the host, never here)
+use_default_settings:
+  engines:
+    keep_only:
+      - duckduckgo
+      - brave
+      - bing
+      - qwant
+      - google
+      - wikipedia
+      - wikidata
+      # pictures
+      - bing images
+      - duckduckgo images
+      - brave.images
+      - google images
+      # videos
+      - youtube
+      - bing videos
+      - duckduckgo videos
+      - brave.videos
+      # news
+      - bing news
+      - duckduckgo news
+      - brave.news
+
+general:
+  instance_name: "eywa search"
+  enable_metrics: false
+  # wikipedia asks every client for a contact address
+  contact_url: "https://eywa.lol/support"
+
+search:
+  safe_search: 1
+  autocomplete: ""
+  formats:
+    - json
+
+server:
+  secret_key: "set-on-the-host"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+outgoing:
+  request_timeout: 3.0
+  max_request_timeout: 6.0
+  pool_connections: 50
+  pool_maxsize: 20
+
+# some engines are off by default in SearXNG, these get switched on
+engines:
+  - name: bing
+    disabled: false
+  - name: qwant
+    disabled: false
+  - name: google
+    disabled: false
+  - name: google images
+    disabled: false

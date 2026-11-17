@@ -69,8 +69,8 @@ export function on<T>(ev: string, cb: (payload: T) => void): () => void {
 }
 
 export const SEARCH_ENGINES: { id: string; name: string; url: string }[] = [
-  { id: "eywa", name: "eywa search", url: "https://eywa.lol/search?q=" },
   { id: "google", name: "Google", url: "https://www.google.com/search?q=" },
+  { id: "eywa", name: "eywa search", url: "https://eywa.lol/search?q=" },
   { id: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
   { id: "brave", name: "Brave Search", url: "https://search.brave.com/search?q=" },
   { id: "bing", name: "Bing", url: "https://www.bing.com/search?q=" },

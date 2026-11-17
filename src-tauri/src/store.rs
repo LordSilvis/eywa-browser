@@ -7,7 +7,7 @@ use std::{collections::HashSet, fs, path::PathBuf};
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// "eywa" | "google" | "duckduckgo" | "brave" | "bing"
+    /// "google" | "eywa" | "duckduckgo" | "brave" | "bing"
     pub search: String,
     pub shields: bool,
     /// sites (host names) where the shields are switched off
@@ -27,7 +27,7 @@ pub struct Settings {
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { search: "eywa".into(), shields: true, shields_off: HashSet::new(), sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: "eywa".into(), tabs: "top".into(), show_stats: true, show_home: false }
+        Self { search: "google".into(), shields: true, shields_off: HashSet::new(), sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: "eywa".into(), tabs: "top".into(), show_stats: true, show_home: false }
     }
 }
 impl Settings {
@@ -35,11 +35,11 @@ impl Settings {
     pub fn search_url(&self, q: &str) -> String {
         let q = url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>();
         match self.search.as_str() {
-            "google" => format!("https://www.google.com/search?q={q}"),
             "duckduckgo" => format!("https://duckduckgo.com/?q={q}"),
             "brave" => format!("https://search.brave.com/search?q={q}"),
             "bing" => format!("https://www.bing.com/search?q={q}"),
-            _ => format!("https://eywa.lol/search?q={q}"),
+            "eywa" => format!("https://eywa.lol/search?q={q}"),
+            _ => format!("https://www.google.com/search?q={q}"),
         }
     }
 }

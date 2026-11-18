@@ -4,8 +4,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Segoe UI Variable Text"', '"Segoe UI"', "system-ui", "sans-serif"],
-        display: ['"Segoe UI Variable Display"', '"Segoe UI"', "system-ui", "sans-serif"],
+        sans: ["Inter", '"Segoe UI Variable Text"', '"Segoe UI"', "system-ui", "sans-serif"],
+        display: ["Inter", '"Segoe UI Variable Display"', '"Segoe UI"', "system-ui", "sans-serif"],
+        serif: ['"Instrument Serif"', "Georgia", "serif"],
         pixel: ["Silkscreen", "monospace"],
       },
       colors: {

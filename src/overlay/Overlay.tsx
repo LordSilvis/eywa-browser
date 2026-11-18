@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   ArrowCounterClockwise,
+  ArrowLineRight,
   BookmarkSimple,
   Broom,
   ClockCounterClockwise,
@@ -409,6 +410,7 @@ function TabMenu({ tab }: { tab: Tab }) {
       ))}
       <div className="my-1 h-px bg-fg/[0.07]" />
       {item(<Broom size={15} />, "Close other tabs", () => invoke("tab_close_others", { id: tab.id }))}
+      {item(<ArrowLineRight size={15} />, "Close tabs to the right", () => invoke("tab_close_right", { id: tab.id }))}
       {item(<X size={15} />, "Close", () => invoke("tab_close", { id: tab.id }))}
     </div>
   );

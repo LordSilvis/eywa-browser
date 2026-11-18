@@ -47,7 +47,7 @@ export function Welcome() {
         <section className="min-w-0 flex-1">
           {step === 0 && (
             <>
-              <h1 className="text-[34px] font-semibold leading-tight tracking-[-0.01em]">Hey, welcome to eywa.</h1>
+              <h1 className="serif text-[64px] leading-[0.95]">Hey, welcome to <em className="text-[var(--accent)]">eywa.</em></h1>
               <p className="mt-3 max-w-[440px] text-[15px] leading-relaxed text-fg/60">Let's set a few things up. Takes about a minute, and you can change all of it later in Settings.</p>
               <p className="mt-6 max-w-[440px] text-[13.5px] leading-relaxed text-fg/50">Shields are already on, so ads and trackers are blocked from the first page you open.</p>
             </>
@@ -55,7 +55,7 @@ export function Welcome() {
 
           {step === 1 && (
             <>
-              <h1 className="text-[28px] font-semibold leading-tight">Coming from another browser?</h1>
+              <h1 className="serif text-[48px] leading-[0.95]">Coming from another browser?</h1>
               <p className="mb-6 mt-2 text-[14.5px] text-fg/60">Bring your bookmarks, history and extensions with you.</p>
               <ImportFrom compact onDone={() => setImported(true)} />
             </>
@@ -63,7 +63,7 @@ export function Welcome() {
 
           {step === 2 && (
             <>
-              <h1 className="text-[28px] font-semibold leading-tight">Make it yours</h1>
+              <h1 className="serif text-[48px] leading-[0.95]">Make it yours</h1>
               <p className="mb-5 mt-2 text-[14.5px] text-fg/60">Where should your tabs go?</p>
               <div className="grid grid-cols-2 gap-2.5">
                 {LAYOUTS.map((l) => (
@@ -92,7 +92,7 @@ export function Welcome() {
 
           {step === 3 && (
             <>
-              <h1 className="text-[28px] font-semibold leading-tight">Open links with eywa?</h1>
+              <h1 className="serif text-[48px] leading-[0.95]">Open links with eywa?</h1>
               <p className="mt-2 max-w-[440px] text-[14.5px] leading-relaxed text-fg/60">Then links from Discord, mails and other apps open here. Windows will show its Default apps page, just pick eywa under Web browser.</p>
               <button
                 className="btn primary mt-6"

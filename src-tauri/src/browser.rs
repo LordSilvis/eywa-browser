@@ -88,6 +88,8 @@ pub struct Browser {
     /// when each tab was last looked at (memory saver)
     pub last_seen: Mutex<HashMap<u32, std::time::Instant>>,
     dirty: AtomicBool,
+    /// the open tabs changed and session.json needs writing (done every 400 ms at most, not on every change)
+    session_dirty: AtomicBool,
 }
 
 pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome"];
@@ -166,7 +168,7 @@ pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
 
 impl Browser {
     pub fn new(store: Arc<Store>, downloads: PathBuf) -> Self {
-        Self { inner: Mutex::new(Inner { next_id: 1, workspace: 1, ..Default::default() }), store, downloads, allow_internal: Mutex::new(HashMap::new()), pending: Arc::new(Mutex::new(HashMap::new())), download_log: Mutex::new(vec![]), error_pages: Mutex::new(HashMap::new()), last_seen: Mutex::new(HashMap::new()), dirty: AtomicBool::new(false) }
+        Self { inner: Mutex::new(Inner { next_id: 1, workspace: 1, ..Default::default() }), store, downloads, allow_internal: Mutex::new(HashMap::new()), pending: Arc::new(Mutex::new(HashMap::new())), download_log: Mutex::new(vec![]), error_pages: Mutex::new(HashMap::new()), last_seen: Mutex::new(HashMap::new()), dirty: AtomicBool::new(false), session_dirty: AtomicBool::new(false) }
     }
 
     /// everything the ui needs to draw the tab list
@@ -180,7 +182,13 @@ impl Browser {
         let snap = self.snapshot();
         let _ = app.emit_to(EventTarget::webview("ui"), "tabs", snap.clone());
         let _ = app.emit_to(EventTarget::webview("overlay"), "tabs", snap);
-        self.save_session();
+        self.session_dirty.store(true, Ordering::Relaxed);
+    }
+    /// write session.json if the tabs changed since last time
+    pub fn flush_session(&self) {
+        if self.session_dirty.swap(false, Ordering::Relaxed) {
+            self.save_session();
+        }
     }
     /// send an event to our own pages only (ui, popup layer, tabs showing eywa:// pages). websites never get these
     pub fn emit_all<S: Serialize + Clone>(&self, app: &AppHandle, ev: &str, payload: S) {

@@ -46,6 +46,8 @@ pub struct Settings {
     pub show_sidebar: bool,
     /// the welcome page was shown
     pub welcomed: bool,
+    /// forget history, cookies and cache when eywa closes (brave's "clear on exit")
+    pub clear_on_exit: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -79,6 +81,7 @@ impl Default for Settings {
             panels: vec![],
             show_sidebar: true,
             welcomed: false,
+            clear_on_exit: false,
         }
     }
 }

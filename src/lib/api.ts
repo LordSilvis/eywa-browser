@@ -44,6 +44,7 @@ export type Settings = {
   panels: string[];
   show_sidebar: boolean;
   welcomed: boolean;
+  clear_on_exit: boolean;
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
 export type Bookmark = { id: number; url: string; title: string; pos: number };

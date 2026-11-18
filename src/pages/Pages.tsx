@@ -42,7 +42,7 @@ export function PageShell({ title, sub, icon, right, children }: { title: string
         <header className="mb-7 flex items-center gap-3">
           <span className="text-fg/70">{icon}</span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[22px] font-semibold">{title}</h1>
+            <h1 className="serif text-[34px] leading-none">{title}</h1>
             {sub && <p className="text-[13px] text-fg/50">{sub}</p>}
           </div>
           {right}

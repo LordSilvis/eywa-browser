@@ -19,7 +19,7 @@ export function TabIcon({ t, size = 16 }: { t: Tab; size?: number }) {
 /** right-click on a tab (the menu lives in the popup layer so it can reach over the page) */
 export function tabMenu(e: React.MouseEvent, t: Tab, workspaces = 1) {
   e.preventDefault();
-  openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 230, 352 + Math.max(0, workspaces - 1) * 34, "left");
+  openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 230, 386 + Math.max(0, workspaces - 1) * 34, "left");
 }
 
 export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number }) {

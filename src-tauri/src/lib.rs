@@ -113,11 +113,32 @@ async fn tab_close(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>) -> R<
 #[tauri::command]
 async fn tab_close_others(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
     guard(&wv)?;
-    let others: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect();
+    // only the tabs of the same workspace (the others aren't on screen)
+    let others: Vec<u32> = {
+        let g = b.inner.lock();
+        let ws = g.tabs.iter().find(|t| t.id == id).map(|t| t.workspace);
+        g.tabs.iter().filter(|t| t.id != id && !t.pinned && Some(t.workspace) == ws).map(|t| t.id).collect()
+    };
     for o in others {
         b.inner().close(&app, o);
     }
     b.activate(&app, id);
+    Ok(())
+}
+
+/// "close tabs to the right" (same workspace, pinned ones stay)
+#[tauri::command]
+async fn tab_close_right(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    let right: Vec<u32> = {
+        let g = b.inner.lock();
+        let Some(pos) = g.tabs.iter().position(|t| t.id == id) else { return Ok(()) };
+        let ws = g.tabs[pos].workspace;
+        g.tabs[pos + 1..].iter().filter(|t| !t.pinned && t.workspace == ws).map(|t| t.id).collect()
+    };
+    for o in right {
+        b.inner().close(&app, o);
+    }
     Ok(())
 }
 
@@ -1225,6 +1246,7 @@ pub fn run() {
                 loop {
                     std::thread::sleep(Duration::from_millis(400));
                     b.flush_dirty(&h);
+                    b.flush_session();
                     n += 1;
                     // the all-time counter is written to disk every ~15 s when it changed
                     if n % 38 == 0 {
@@ -1236,6 +1258,24 @@ pub fn run() {
                     }
                 }
             });
+
+            // "clear on exit" from last time: cookies and cache go once a tab is up
+            if browser.store.dir.join("clear-pending").exists() {
+                let b = browser.clone();
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(2));
+                    if let Some(t) = any_tab(&h, &b) {
+                        let (tx, rx) = std::sync::mpsc::channel();
+                        win::clear_data(&t, true, true, move |ok| {
+                            let _ = tx.send(ok);
+                        });
+                        if rx.recv_timeout(Duration::from_secs(30)).unwrap_or(false) {
+                            let _ = std::fs::remove_file(b.store.dir.join("clear-pending"));
+                        }
+                    }
+                });
+            }
 
             // memory saver: tabs nobody looked at for 15 minutes go to sleep (not playing sound, not on screen)
             let b = browser.clone();
@@ -1287,6 +1327,18 @@ pub fn run() {
             if window.label() != "main" {
                 return;
             }
+            if let WindowEvent::CloseRequested { .. } = event {
+                let app = window.app_handle();
+                if let Some(b) = app.try_state::<Arc<Browser>>() {
+                    b.save_session();
+                    // clear on exit: history now, cookies + cache right after the next start (they need a running webview)
+                    if b.store.settings.lock().clear_on_exit {
+                        b.store.delete_history(None);
+                        let _ = std::fs::write(b.store.dir.join("clear-pending"), b"1");
+                    }
+                }
+                return;
+            }
             if let WindowEvent::Resized(size) = event {
                 let app = window.app_handle();
                 let Some(b) = app.try_state::<Arc<Browser>>() else { return };
@@ -1306,6 +1358,7 @@ pub fn run() {
             tab_close,
             tab_close_others,
             tab_activate,
+            tab_close_right,
             tab_cycle,
             tab_reopen,
             tab_duplicate,

@@ -117,9 +117,8 @@ function NormalTab() {
       </div>
 
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[10vh]">
-        <div className="mb-6 flex items-center gap-2.5 [filter:drop-shadow(0_2px_10px_rgba(0,0,0,0.5))]">
-          <CometMark size={30} />
-          <span className={`${theme.pixel ? "font-pixel text-[28px]" : "text-[30px] font-semibold"} tracking-tight`}>eywa</span>
+        <div className="mb-7 flex items-center gap-3 [filter:drop-shadow(0_2px_14px_rgba(0,0,0,0.45))]">
+          {theme.pixel ? <span className="font-pixel text-[30px] tracking-tight">eywa</span> : <span className="serif text-[72px] leading-none">eywa</span>}
         </div>
         <SearchBox placeholder={`Search with ${engine} or type a web address`} />
         {sites.length > 0 && (
@@ -170,7 +169,7 @@ function PrivateTab() {
           <span className="grid h-12 w-12 place-items-center rounded-full bg-[#8b5cf6]/30">
             <Detective size={26} weight="fill" className="text-[#d8b4ff]" />
           </span>
-          <h1 className="text-[24px] font-semibold">Private tab</h1>
+          <h1 className="serif text-[44px] leading-none">Private tab</h1>
         </div>
         <p className="mt-4 text-[14px] leading-relaxed text-white/75">
           eywa doesn't keep this tab's history, cookies or site data. When you close it, it's gone. Downloads and bookmarks you make stay.

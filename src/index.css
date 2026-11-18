@@ -2,6 +2,24 @@
 @import "@fontsource/pixelify-sans/400.css";
 @import "@fontsource/pixelify-sans/600.css";
 
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  font-style: italic;
+  font-display: swap;
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -28,7 +46,8 @@ body {
   margin: 0;
   background: var(--strip);
   color: rgb(var(--fg));
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "cv11", "ss01";
   font-size: 13px;
   overflow: hidden;
   user-select: none;
@@ -1314,4 +1333,25 @@ textarea:focus-visible {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* eywa's big serif (the same as on eywa.lol) */
+.serif {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+/* settings search: cards whose rows all got filtered out disappear */
+.card:not(:has(> *)) {
+  display: none;
+}
+[data-searching] .hint {
+  display: none;
+}
+/* plain themes: a soft wash of the accent colour in the frame's corner (zen style) */
+html:not([data-skin]) .strip-bg {
+  background:
+    radial-gradient(900px 320px at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
+    radial-gradient(700px 300px at 100% 100%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%),
+    var(--strip);
 }

@@ -98,6 +98,7 @@ function NormalTab() {
   if (layout === "xp" || layout === "seven" || layout === "w98") return wrap(layout, <DesktopTab skin={layout} {...props} />);
   if (layout === "classic06") return wrap("classic06", <ClassicTab {...props} />);
   if (layout === "focus") return <FocusTab {...props} pixelated={bg.pixelated} />;
+  if (layout === "launch") return <LaunchTab {...props} pixelated={bg.pixelated} google={(settings as Settings | null)?.search === "google"} />;
 
   return (
     <div className={`relative h-screen overflow-hidden text-fg ${light ? "nt-light" : ""}`} style={light ? undefined : ({ "--fg": "255 255 255" } as React.CSSProperties)}>
@@ -199,6 +200,94 @@ function MenuButton({ children, onClick, wide }: { children: React.ReactNode; on
     <button className={`btn !h-10 justify-center !text-[16px] ${wide ? "w-[404px]" : "w-[200px]"}`} onClick={onClick}>
       {children}
     </button>
+  );
+}
+
+const MODES = [
+  { k: "all", l: "All", icon: "search" },
+  { k: "isch", l: "Images", icon: "image" },
+  { k: "vid", l: "Videos", icon: "video" },
+  { k: "nws", l: "News", icon: "news" },
+] as const;
+
+/** a launch pad: the wordmark, one big search card with modes, your sites as pills underneath */
+function LaunchTab({ sites, engine, bgCss, pixelated, google }: SkinProps & { pixelated: boolean; google: boolean }) {
+  const [q, setQ] = useState("");
+  const [mode, setMode] = useState<(typeof MODES)[number]["k"]>("all");
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const go = () => {
+    const t = q.trim();
+    if (!t) return;
+    if (google && mode !== "all") invoke("go", { input: `https://www.google.com/search?tbm=${mode}&q=${encodeURIComponent(t)}` });
+    else invoke("go", { input: t });
+  };
+  return (
+    <div className="relative h-screen overflow-hidden text-fg">
+      <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <div className="absolute inset-0 bg-black/25" />
+      <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
+        <div className="welcome-rise mb-8 flex items-center gap-3">
+          <CometMark size={40} />
+          <span className="serif text-[58px] leading-none">eywa</span>
+        </div>
+        <form
+          className="welcome-rise w-full max-w-[680px] rounded-[22px] border p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)] backdrop-blur-xl"
+          style={{ animationDelay: "0.08s", background: "color-mix(in srgb, var(--panel) 82%, transparent)", borderColor: "rgb(var(--fg) / 0.12)" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            go();
+          }}
+        >
+          <textarea
+            ref={input}
+            value={q}
+            rows={2}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                go();
+              }
+            }}
+            placeholder={`Search with ${engine} or type a web address`}
+            spellCheck={false}
+            className="w-full resize-none bg-transparent px-2 pt-1 text-[16px] text-fg outline-none placeholder:text-fg/45"
+          />
+          <div className="mt-1 flex items-center gap-1">
+            {google &&
+              MODES.map((m) => (
+                <button key={m.k} type="button" onClick={() => setMode(m.k)} className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${mode === m.k ? "font-semibold" : "text-fg/55 hover:bg-fg/[0.06]"}`} style={mode === m.k ? { background: "color-mix(in srgb, var(--accent) 22%, transparent)", color: "var(--accent)" } : undefined}>
+                  {m.l}
+                </button>
+              ))}
+            <div className="flex-1" />
+            <button type="submit" disabled={!q.trim()} className="grid h-9 w-9 place-items-center rounded-full transition-opacity disabled:opacity-40" style={{ background: "var(--accent)", color: "var(--page)" }} title="Search">
+              <MagnifyingGlass size={17} weight="bold" />
+            </button>
+          </div>
+        </form>
+        {sites.length > 0 && (
+          <div className="welcome-rise mt-7 flex max-w-[760px] flex-wrap justify-center gap-2" style={{ animationDelay: "0.16s" }}>
+            {sites.map((s) => (
+              <button
+                key={s.url}
+                title={s.url}
+                onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: s.url, background: true }) : invoke("go", { input: s.url }))}
+                className="tile flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] backdrop-blur-md"
+                style={{ background: "color-mix(in srgb, var(--panel) 70%, transparent)", borderColor: "rgb(var(--fg) / 0.1)" }}
+              >
+                <Favicon url={s.url} size={16} />
+                <span className="max-w-[120px] truncate">{s.title || hostOf(s.url)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <button className="absolute bottom-5 left-1/2 -translate-x-1/2 text-[12.5px] text-fg/50 hover:text-fg/80" onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>
+        Customize this page
+      </button>
+    </div>
   );
 }
 

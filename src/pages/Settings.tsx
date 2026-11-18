@@ -1085,6 +1085,9 @@ function Customize({ s, set }: P) {
         <Row icon={<L.Rows3 size={18} strokeWidth={1.75} />} title="Density" sub="How tall the tab and address bars are.">
           <Seg value={c.density ?? "normal"} options={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} onChange={(v) => put({ density: v })} />
         </Row>
+        <Row icon={<L.Sun size={18} strokeWidth={1.75} />} title="Ambient mode" sub="The frame around the page glows in the site's own colour.">
+          <Switch on={!!c.ambient} onChange={(v) => put({ ambient: v })} />
+        </Row>
         <Row icon={<L.PanelTop size={18} strokeWidth={1.75} />} title="Tab style" sub="For tabs on top and the one-row layout.">
           <Seg value={c.tabStyle ?? "chrome"} options={[["chrome", "Classic"], ["pills", "Pills"], ["floating", "Floating"], ["line", "Line"]]} onChange={(v) => put({ tabStyle: v })} />
         </Row>

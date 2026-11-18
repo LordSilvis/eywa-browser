@@ -17,6 +17,7 @@ import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
 import { CORNER_PX, customOf, showTool } from "@/lib/custom";
+import * as L from "lucide-react";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 import { IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
@@ -355,6 +356,11 @@ export function Shell() {
 
   const omniRight = (
     <>
+      {tab?.url.startsWith("http") && (
+        <button className="ib !h-7 !w-7" title="Share this page" onClick={toggle("share", 300, 404, { url: tab.url, title: tab.title })}>
+          <L.Share2 size={15} strokeWidth={1.75} />
+        </button>
+      )}
       {storeId && (
         <button
           className="add-ext mr-1 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold"
@@ -507,7 +513,8 @@ export function Shell() {
 
   if (side)
     return (
-      <div className={`strip-bg flex h-full ${right ? "flex-row-reverse" : ""}`}>
+      <div className={`strip-bg relative isolate flex h-full ${right ? "flex-row-reverse" : ""}`}>
+        {custom.ambient && !theme.skin && <div aria-hidden className="ambient-glow" style={{ background: `radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 55%, transparent), transparent 75%), radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 30%, transparent), transparent 75%), var(--strip)` }} />}
         {(!compact || revealed) && (
           <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
             <div className={`flex h-[44px] shrink-0 items-center gap-2 ${right && !collapsed ? "pl-3" : "px-4"}`} onMouseDown={drag}>
@@ -560,7 +567,8 @@ export function Shell() {
   // one row: address bar, then the tabs as pills (safari / comet compact style)
   if (single)
     return (
-      <div className="strip-bg single flex h-full flex-col">
+      <div className="strip-bg single relative isolate flex h-full flex-col">
+        {custom.ambient && !theme.skin && <div aria-hidden className="ambient-glow" style={{ background: `radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 55%, transparent), transparent 75%), radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 30%, transparent), transparent 75%), var(--strip)` }} />}
         {compact && !revealed ? (
           <div className="h-2 shrink-0" onMouseEnter={reveal} />
         ) : (
@@ -607,7 +615,8 @@ export function Shell() {
     );
 
   return (
-    <div className="strip-bg flex h-full flex-col">
+    <div className="strip-bg relative isolate flex h-full flex-col">
+      {custom.ambient && !theme.skin && <div aria-hidden className="ambient-glow" style={{ background: `radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 55%, transparent), transparent 75%), radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 30%, transparent), transparent 75%), var(--strip)` }} />}
       {compact && !revealed ? (
         <div className="h-2 shrink-0" onMouseEnter={reveal} />
       ) : (

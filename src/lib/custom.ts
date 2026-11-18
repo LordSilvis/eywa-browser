@@ -13,6 +13,8 @@ export type Custom = {
   toolbar?: { home?: boolean; split?: boolean; reader?: boolean; star?: boolean; downloads?: boolean; shields?: boolean };
   newtab?: { shortcuts?: boolean; clock?: boolean; wordmark?: boolean };
   css?: string;
+  /** the frame glows in the page's own colour */
+  ambient?: boolean;
 };
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;
@@ -42,6 +44,8 @@ export function applyCustom(c: Custom) {
   r.dataset.density = c.density ?? "normal";
   r.dataset.tabstyle = c.tabStyle ?? "chrome";
   r.dataset.corners = c.corners ?? "soft";
+  if (c.ambient) r.dataset.ambient = "";
+  else delete r.dataset.ambient;
   if (c.accent) r.style.setProperty("--accent", c.accent);
   let tag = document.getElementById("eywa-mods") as HTMLStyleElement | null;
   if (c.css?.trim()) {

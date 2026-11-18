@@ -6,6 +6,7 @@ import { mock } from "./mock";
 
 export type Tab = {
   id: number;
+  tint?: string | null;
   url: string;
   title: string;
   favicon: string | null;

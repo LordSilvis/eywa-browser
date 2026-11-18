@@ -115,6 +115,8 @@ export function Overlay() {
         return p.permission ? <Permission p={p.permission} /> : null;
       case "workspaces":
         return <Workspaces />;
+      case "share":
+        return <SharePanel url={(p as { url?: string }).url ?? ""} title={(p as { title?: string }).title ?? ""} />;
       case "update":
         return <UpdatePanel version={(p as { update?: { version: string } }).update?.version ?? ""} />;
       default:
@@ -922,6 +924,46 @@ function AddPanel({ current }: { current: string | null }) {
         <input className="field !h-8 min-w-0 flex-1" placeholder="any site, e.g. x.com" value={url} onChange={(e) => setUrl(e.target.value)} />
         <button className="btn primary !h-8">Add</button>
       </form>
+    </div>
+  );
+}
+
+/** share a page: a qr code for your phone, copy the link, or as markdown */
+function SharePanel({ url, title }: { url: string; title: string }) {
+  const [qr, setQr] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    import("qrcode").then((Q) => Q.toDataURL(url, { margin: 1, width: 360, color: { dark: "#0b0d13", light: "#ffffff" } }).then(setQr)).catch(() => {});
+  }, [url]);
+  const copy = (what: string, text: string) => {
+    navigator.clipboard.writeText(text).then(() => setCopied(what)).catch(() => {});
+  };
+  let host = url;
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    /* keep it */
+  }
+  return (
+    <div className="flex h-full flex-col p-4">
+      <div className="flex items-center">
+        <span className="flex-1 truncate text-[15px] font-semibold">Share {host}</span>
+        <button className="ib !h-7 !w-7" title="Close" onClick={close}>
+          <L.X size={15} />
+        </button>
+      </div>
+      <div className="mt-3 grid place-items-center rounded-xl bg-white p-3">{qr ? <img src={qr} alt="QR code" className="h-[180px] w-[180px]" /> : <div className="h-[180px] w-[180px]" />}</div>
+      <p className="mt-2 text-center text-[11.5px] text-fg/50">Scan it with your phone camera</p>
+      <div className="mt-3 space-y-1">
+        <button className="row w-full text-left" onClick={() => copy("link", url)}>
+          <L.Link size={16} strokeWidth={1.75} className="text-fg/65" />
+          <span className="flex-1 text-[13px]">{copied === "link" ? "Copied" : "Copy link"}</span>
+        </button>
+        <button className="row w-full text-left" onClick={() => copy("md", `[${title || host}](${url})`)}>
+          <L.FileText size={16} strokeWidth={1.75} className="text-fg/65" />
+          <span className="flex-1 text-[13px]">{copied === "md" ? "Copied" : "Copy as Markdown link"}</span>
+        </button>
+      </div>
     </div>
   );
 }

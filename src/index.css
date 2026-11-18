@@ -1676,3 +1676,21 @@ html:not([data-skin])[data-corners="round"] :is(.omni, .btn, .field) {
 html[data-anim="off"] .welcome-streak {
   display: none;
 }
+
+/* ambient mode: the frame glows in the page's colour (settings → make it yours) */
+.ambient-glow {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: background 0.6s;
+}
+html[data-ambient]:not([data-skin]) .strip-bg {
+  background: transparent;
+}
+html[data-ambient]:not([data-skin]) .toolbar-bg {
+  background: color-mix(in srgb, var(--toolbar) 62%, transparent);
+}
+
+/* a tab being dragged: lifted a little */
+.htab.dragging, .tab.dragging { box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.55); background: rgb(var(--fg) / 0.1); }

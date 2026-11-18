@@ -1,5 +1,6 @@
 // tabs in a row above the toolbar (the default layout)
 import { useRef, useState } from "react";
+import { useReorder } from "./reorder";
 import { Detective, SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
 import { openPanel } from "@/lib/panel";
@@ -23,36 +24,29 @@ export function tabMenu(e: React.MouseEvent, t: Tab, workspaces = 1) {
 }
 
 export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number }) {
-  const [dragId, setDragId] = useState<number | null>(null);
-  const strip = useRef<HTMLDivElement>(null);
-
-  // drop: work out the new place from where the mouse is over the row
-  const drop = (e: React.DragEvent) => {
-    if (dragId == null || !strip.current) return;
-    const els = [...strip.current.querySelectorAll<HTMLElement>("[data-tab]")];
-    let to = els.findIndex((el) => e.clientX < el.getBoundingClientRect().left + el.offsetWidth / 2);
-    if (to < 0) to = els.length - 1;
-    invoke("tab_move", { id: dragId, to });
-    setDragId(null);
-  };
+  const pinned = new Set(tabs.filter((t) => t.pinned).map((t) => t.id));
+  const r = useReorder(
+    tabs.map((t) => t.id),
+    "x",
+    (id, target) => invoke("tab_move", { id, target }),
+    (id) => pinned.has(id),
+  );
 
   return (
-    <div ref={strip} data-tabstrip className="flex min-w-0 flex-1 items-end gap-px self-stretch pl-2 pt-1.5" onMouseDown={onDrag} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+    <div data-tabstrip className="flex min-w-0 flex-1 items-end gap-px self-stretch pl-2 pt-1.5" onMouseDown={onDrag}>
       {tabs.map((t) => (
         <div
           key={t.id}
           data-tab
-          draggable
-          onDragStart={() => setDragId(t.id)}
-          onDragEnd={() => setDragId(null)}
-          onClick={() => invoke("tab_activate", { id: t.id })}
+          {...r.bind(t.id)}
+          onClick={() => !r.justDragged() && invoke("tab_activate", { id: t.id })}
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
           onAuxClick={(e) => e.button === 1 && invoke("tab_close", { id: t.id })}
           onContextMenu={(e) => tabMenu(e, t, workspaces)}
           title={tabTitle(t)}
           data-nodrag
-          className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${dragId === t.id ? "opacity-50" : ""}`}
-          style={t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }}
+          className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${r.dragging === t.id ? "dragging" : ""}`}
+          style={{ ...(t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }), ...r.style(t.id) }}
         >
           <span className="grid h-4 w-4 shrink-0 place-items-center">
             <TabIcon t={t} />

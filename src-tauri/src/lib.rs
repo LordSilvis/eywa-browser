@@ -283,14 +283,19 @@ async fn tab_pin(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
 
 /// drag and drop in the tab list
 #[tauri::command]
-async fn tab_move(wv: Webview, app: AppHandle, b: B<'_>, id: u32, to: usize) -> R<()> {
+async fn tab_move(wv: Webview, app: AppHandle, b: B<'_>, id: u32, target: u32) -> R<()> {
     guard(&wv)?;
     {
+        // takes the place of `target` (the list on screen is only one workspace, so go by ids, not places)
         let mut g = b.inner.lock();
         let Some(i) = g.tabs.iter().position(|t| t.id == id) else { return Ok(()) };
+        let Some(j) = g.tabs.iter().position(|t| t.id == target) else { return Ok(()) };
+        if i == j {
+            return Ok(());
+        }
         let t = g.tabs.remove(i);
-        let to = to.min(g.tabs.len());
-        g.tabs.insert(to, t);
+        let j = j.min(g.tabs.len());
+        g.tabs.insert(j, t);
     }
     b.changed(&app);
     Ok(())

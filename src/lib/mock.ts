@@ -78,8 +78,10 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       }
       case "tab_move": {
         const i = tabs.findIndex((t) => t.id === a.id);
+        const j = tabs.findIndex((t) => t.id === a.target);
+        if (i < 0 || j < 0 || i === j) return null;
         const [t] = tabs.splice(i, 1);
-        tabs.splice(a.to as number, 0, t);
+        tabs.splice(j, 0, t);
         push();
         return null;
       }
@@ -159,7 +161,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.6.4", os: "windows" };
+        return { version: "0.6.6", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

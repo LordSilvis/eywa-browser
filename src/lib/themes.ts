@@ -123,6 +123,7 @@ export function useTheme(): Theme {
   });
   useEffect(() => {
     const use = (s: Settings) => {
+      document.documentElement.dataset.anim = s.animations ?? "lively";
       const th = themeById(s.theme);
       apply(th);
       setT(th);

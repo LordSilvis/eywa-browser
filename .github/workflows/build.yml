@@ -79,6 +79,17 @@ jobs:
             export TAURI_SIGNING_PRIVATE_KEY="$KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$KEY_PASSWORD"
           fi
           npx tauri build --config src-tauri/tauri.release.json
+          # the portable one (usb stick): the plain exe. "portable" in its name makes it keep its data next to itself
+          cp src-tauri/target/release/eywa.exe eywa-portable.exe 2>/dev/null || cp src-tauri/target/release/eywa-browser.exe eywa-portable.exe
+          # the same browser as a setup for everyone on the pc (admin). keep the per-user one aside first
+          mkdir -p out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig out/ 2>/dev/null || true
+          node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('src-tauri/tauri.release.json','utf8'));c.bundle=Object.assign({},c.bundle,{windows:{nsis:{installMode:'perMachine'}}});fs.writeFileSync('src-tauri/tauri.machine.json',JSON.stringify(c))"
+          npx tauri build --bundles nsis --config src-tauri/tauri.machine.json
+          for f in src-tauri/target/release/bundle/nsis/*-setup.exe; do cp "$f" "out/$(basename "${f%-setup.exe}")-machine-setup.exe"; done
+          for f in src-tauri/target/release/bundle/nsis/*-setup.exe.sig; do if [ -f "$f" ]; then cp "$f" "out/$(basename "${f%-setup.exe.sig}")-machine-setup.exe.sig"; fi; done
+          ls -la out
 
       - name: tests
         working-directory: src-tauri
@@ -88,7 +99,8 @@ jobs:
       - name: own installer
         shell: bash
         run: |
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe installer/payload/eywa-setup.exe
+          cp $(ls out/*-setup.exe | grep -v machine) installer/payload/eywa-setup.exe
+          cp out/*-machine-setup.exe installer/payload/eywa-machine-setup.exe
           cd installer && cargo build --release
           cp target/release/eywa-installer.exe ../eywa-Installer.exe
 
@@ -97,8 +109,8 @@ jobs:
           name: eywa-setup
           path: |
             eywa-Installer.exe
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/nsis/*.sig
+            eywa-portable.exe
+            out/*
           if-no-files-found: warn
 
       - name: publish release
@@ -108,5 +120,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ver=${{ steps.v.outputs.version }}
-          gh release create "v$ver" eywa-Installer.exe src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/nsis/*-setup.exe.sig \
+          gh release create "v$ver" eywa-Installer.exe eywa-portable.exe out/* \
             --title "eywa $ver" --notes "eywa $ver" --target "$GITHUB_SHA"

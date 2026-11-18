@@ -20,6 +20,8 @@ pub struct Source {
     pub bookmarks: bool,
     pub history: bool,
     pub extensions: usize,
+    /// the browser's own logo, read from where it's installed on this pc (a data: url)
+    pub icon: Option<String>,
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -138,6 +140,53 @@ fn chromium_extensions(profile: &Path) -> Vec<(String, PathBuf)> {
     out
 }
 
+/// where each browser keeps its program files (inside Program Files or the user's AppData)
+fn app_dirs(key: &str) -> Vec<PathBuf> {
+    let rel: &[&str] = match key {
+        "chrome" => &["Google/Chrome/Application"],
+        "brave" => &["BraveSoftware/Brave-Browser/Application"],
+        "edge" => &["Microsoft/Edge/Application"],
+        "vivaldi" => &["Vivaldi/Application"],
+        "opera" => &["Programs/Opera", "Opera"],
+        "operagx" => &["Programs/Opera GX", "Opera GX"],
+        "firefox" => &["Mozilla Firefox", "Programs/Mozilla Firefox"],
+        _ => &[],
+    };
+    let mut roots: Vec<PathBuf> = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|k| std::env::var_os(k)).map(PathBuf::from).collect();
+    if let Some(l) = dirs::data_local_dir() {
+        roots.push(l);
+    }
+    roots.iter().flat_map(|r| rel.iter().map(move |x| r.join(x))).filter(|p| p.is_dir()).collect()
+}
+
+/// the logo windows shows on the start menu tile (chrome, edge, brave, vivaldi, firefox all ship one)
+fn find_logo(dir: &Path, depth: u32) -> Option<PathBuf> {
+    let names = ["Logo.png", "VisualElements_150.png", "SmallLogo.png", "VisualElements_70.png", "logo.png"];
+    if dir.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case("VisualElements")).unwrap_or(false) {
+        for n in names {
+            let p = dir.join(n);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    if depth == 0 {
+        return None;
+    }
+    let mut kids: Vec<PathBuf> = fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    // newest version folder first
+    kids.sort();
+    kids.reverse();
+    kids.iter().find_map(|k| find_logo(k, depth - 1))
+}
+
+fn logo(key: &str) -> Option<String> {
+    use base64::Engine as _;
+    let path = app_dirs(key).iter().find_map(|d| find_logo(d, 3))?;
+    let bytes = fs::read(path).ok()?;
+    (bytes.len() < 400_000).then(|| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
 pub fn sources() -> Vec<Source> {
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
@@ -147,12 +196,12 @@ pub fn sources() -> Vec<Source> {
             if !seen.insert(id.clone()) {
                 continue;
             }
-            out.push(Source { id, browser: c.name.into(), profile: shown, bookmarks: dir.join("Bookmarks").is_file(), history: dir.join("History").is_file(), extensions: chromium_extensions(&dir).len() });
+            out.push(Source { id, browser: c.name.into(), profile: shown, bookmarks: dir.join("Bookmarks").is_file(), history: dir.join("History").is_file(), extensions: chromium_extensions(&dir).len(), icon: logo(c.key) });
         }
     }
     for (folder, _dir) in firefox_profiles() {
         let shown = folder.split_once('.').map(|(_, n)| n.to_string()).unwrap_or(folder.clone());
-        out.push(Source { id: format!("firefox:{folder}"), browser: "Firefox".into(), profile: shown, bookmarks: true, history: true, extensions: 0 });
+        out.push(Source { id: format!("firefox:{folder}"), browser: "Firefox".into(), profile: shown, bookmarks: true, history: true, extensions: 0, icon: logo("firefox") });
     }
     out
 }

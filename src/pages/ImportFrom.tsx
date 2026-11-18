@@ -3,14 +3,15 @@ import { useEffect, useState } from "react";
 import { CheckCircle, CircleNotch } from "@phosphor-icons/react";
 import { invoke } from "@/lib/api";
 
-export type Source = { id: string; browser: string; profile: string; bookmarks: boolean; history: boolean; extensions: number };
+export type Source = { id: string; browser: string; profile: string; bookmarks: boolean; history: boolean; extensions: number; icon?: string | null };
 type Result = { bookmarks: number; history: number; extensions: number };
 
 const LOGO_COLORS: Record<string, string> = { chrome: "#4285f4", brave: "#fb542b", edge: "#0f8fd8", vivaldi: "#ef3939", opera: "#ff1b2d", operagx: "#fa1e4e", arc: "#5f63f1", firefox: "#ff7139" };
 
-/** a plain letter badge (no other browser's logo) */
-function Badge({ id, name }: { id: string; name: string }) {
+/** the browser's own logo (read from where it's installed), or a letter when there's none */
+function Badge({ id, name, icon }: { id: string; name: string; icon?: string | null }) {
   const key = id.split(":")[0];
+  if (icon) return <img src={icon} alt="" className="h-8 w-8 shrink-0 object-contain" draggable={false} />;
   return (
     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[13px] font-bold text-white" style={{ background: LOGO_COLORS[key] ?? "#666" }}>
       {name.replace(/^(Google|Microsoft) /, "")[0]}
@@ -70,7 +71,7 @@ export function ImportFrom({ compact, onDone }: { compact?: boolean; onDone?: (r
       <div className={`grid gap-2 ${compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
         {list.map((s) => (
           <button key={s.id} onClick={() => setPick(s.id)} className="flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors" style={{ borderColor: pick === s.id ? "var(--accent)" : "rgb(var(--fg) / 0.1)", background: pick === s.id ? "rgb(var(--fg) / 0.04)" : undefined }}>
-            <Badge id={s.id} name={s.browser} />
+            <Badge id={s.id} name={s.browser} icon={s.icon} />
             <span className="min-w-0">
               <span className="block truncate text-[13px] font-medium">{s.browser}</span>
               {multi(s.browser) && <span className="block truncate text-[11.5px] text-fg/50">{s.profile}</span>}

@@ -1355,3 +1355,125 @@ html:not([data-skin]) .strip-bg {
     radial-gradient(700px 300px at 100% 100%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%),
     var(--strip);
 }
+
+/* ───── animations (settings → appearance → motion). html[data-anim] = lively | subtle | off ───── */
+@keyframes a-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+}
+@keyframes a-side-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+@keyframes a-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+    filter: blur(6px);
+  }
+}
+@keyframes a-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(8px);
+  }
+}
+@keyframes a-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes a-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+}
+html[data-anim="lively"] .htab {
+  animation: a-tab-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    min-width 0.25s;
+}
+html[data-anim="lively"] .tab {
+  animation: a-side-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+html[data-anim="lively"] .pop {
+  animation: a-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: top center;
+}
+html[data-anim="lively"] .card,
+html[data-anim="lively"] main h2 {
+  animation: a-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+html[data-anim="lively"] .card:nth-of-type(2) {
+  animation-delay: 0.05s;
+}
+html[data-anim="lively"] .card:nth-of-type(3) {
+  animation-delay: 0.1s;
+}
+html[data-anim="lively"] .tile {
+  animation: a-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+html[data-anim="lively"] .tile:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+html[data-anim="lively"] .tile:nth-child(2) { animation-delay: 0.04s; }
+html[data-anim="lively"] .tile:nth-child(3) { animation-delay: 0.08s; }
+html[data-anim="lively"] .tile:nth-child(4) { animation-delay: 0.12s; }
+html[data-anim="lively"] .tile:nth-child(5) { animation-delay: 0.16s; }
+html[data-anim="lively"] .tile:nth-child(6) { animation-delay: 0.2s; }
+html[data-anim="lively"] .tile:nth-child(7) { animation-delay: 0.24s; }
+html[data-anim="lively"] .tile:nth-child(8) { animation-delay: 0.28s; }
+html[data-anim="lively"] .ib,
+html[data-anim="lively"] .btn {
+  transition:
+    background 0.15s,
+    color 0.15s,
+    transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+html[data-anim="lively"] .ib:active,
+html[data-anim="lively"] .btn:active {
+  transform: scale(0.9);
+}
+html[data-anim="lively"] .sw::after {
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+html[data-anim="lively"] .update-btn {
+  animation: a-glow 2.4s ease-in-out infinite;
+}
+html[data-anim="lively"] .page-frame {
+  transition: border-radius 0.3s;
+}
+/* subtle: just fades, nothing moves much */
+html[data-anim="subtle"] .htab,
+html[data-anim="subtle"] .tab,
+html[data-anim="subtle"] .card,
+html[data-anim="subtle"] .tile {
+  animation: a-fade 0.25s ease-out both;
+}
+html[data-anim="subtle"] .pop {
+  animation: a-fade 0.14s ease-out both;
+}
+/* off: still */
+html[data-anim="off"] *,
+html[data-anim="off"] *::before,
+html[data-anim="off"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-anim] * {
+    animation-duration: 0.01ms !important;
+  }
+}

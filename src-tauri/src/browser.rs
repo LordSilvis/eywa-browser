@@ -344,7 +344,7 @@ impl Browser {
         let app_new = app.clone();
         let app_dl = app.clone();
         let app_load = app.clone();
-        let mut b = WebviewBuilder::new(label(id), url)
+        let mut b = crate::WebDir::web_dir(WebviewBuilder::new(label(id), url))
             .browser_extensions_enabled(true)
             .zoom_hotkeys_enabled(false)
             .devtools(true)

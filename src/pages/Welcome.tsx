@@ -6,6 +6,7 @@ import { useSettings } from "@/lib/hooks";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { background, themeById, THEMES } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
+import { CometMark } from "@/lib/ui";
 
 const PICKS = ["eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
 const STEPS = ["Hello", "Import", "Look", "Default"];
@@ -27,7 +28,7 @@ export function Welcome() {
   return (
     <div className="flex min-h-screen flex-col" style={{ background: "var(--page)" }}>
       <header className="flex h-16 items-center gap-2.5 px-8">
-        <img src="/eywa.png" alt="" className="h-7 w-7 rounded-[7px]" />
+        <CometMark size={24} />
         <span className="text-[15px] font-semibold">eywa</span>
         <div className="flex-1" />
         <ol className="flex items-center gap-5 text-[12.5px]">

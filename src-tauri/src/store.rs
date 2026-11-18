@@ -48,6 +48,8 @@ pub struct Settings {
     pub welcomed: bool,
     /// forget history, cookies and cache when eywa closes (brave's "clear on exit")
     pub clear_on_exit: bool,
+    /// "lively" | "subtle" | "off": how much the browser moves
+    pub animations: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -82,6 +84,7 @@ impl Default for Settings {
             show_sidebar: true,
             welcomed: false,
             clear_on_exit: false,
+            animations: "lively".into(),
         }
     }
 }

@@ -45,6 +45,7 @@ export type Settings = {
   show_sidebar: boolean;
   welcomed: boolean;
   clear_on_exit: boolean;
+  animations: "lively" | "subtle" | "off";
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
 export type Bookmark = { id: number; url: string; title: string; pos: number };

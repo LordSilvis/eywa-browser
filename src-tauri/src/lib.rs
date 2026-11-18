@@ -34,6 +34,38 @@ type R<T> = Result<T, String>;
 /// a glance card is open (a click into the page closes it)
 pub static GLANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// a portable eywa (for a usb stick): the exe has "portable" in its name, or a file called "portable" sits
+/// next to it. then everything (settings, tabs, cookies, extensions) lives in "eywa-data" beside the exe
+pub fn portable_dir() -> Option<std::path::PathBuf> {
+    static P: Lazy<Option<std::path::PathBuf>> = Lazy::new(|| {
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?.to_path_buf();
+        let named = exe.file_stem()?.to_string_lossy().to_lowercase().contains("portable");
+        (named || dir.join("portable").exists()).then(|| dir.join("eywa-data"))
+    });
+    P.clone()
+}
+
+/// every webview: in the portable folder when portable (they all have to share one folder)
+pub trait WebDir {
+    fn web_dir(self) -> Self;
+}
+impl WebDir for WebviewBuilder<tauri::Wry> {
+    fn web_dir(self) -> Self {
+        match portable_dir() {
+            Some(d) => self.data_directory(d.join("webview")),
+            None => self,
+        }
+    }
+}
+
+/// installed for everyone on the pc (Program Files) instead of just this account
+fn per_machine() -> bool {
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let exe = exe.to_string_lossy().to_lowercase();
+    ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|k| std::env::var(k).ok()).any(|p| !p.is_empty() && exe.starts_with(&p.to_lowercase()))
+}
+
 /// what the popup layer is showing right now
 static PANEL: Lazy<Mutex<Value>> = Lazy::new(|| Mutex::new(Value::Null));
 static HTTP: Lazy<reqwest::Client> = Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_millis(1800)).user_agent("eywa-browser").build().unwrap());
@@ -417,6 +449,24 @@ fn urlencode(s: &str) -> String {
 async fn settings_get(wv: Webview, b: B<'_>) -> R<Settings> {
     guard(&wv)?;
     Ok(b.store.settings.lock().clone())
+}
+
+/// settings back to how they came (workspaces, web panels and the welcome page stay)
+#[tauri::command]
+async fn settings_reset(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    let fresh = {
+        let mut g = b.store.settings.lock();
+        let mut d = Settings::default();
+        d.workspaces = std::mem::take(&mut g.workspaces);
+        d.panels = std::mem::take(&mut g.panels);
+        d.welcomed = true;
+        *g = d.clone();
+        d
+    };
+    b.store.save_settings();
+    b.emit_all(&app, "settings", fresh);
+    Ok(())
 }
 
 #[tauri::command]
@@ -844,11 +894,24 @@ fn tell_update(app: &AppHandle, info: &Value) {
 
 /// ask eywa.lol for a newer version. if there is one, fetch it quietly in the background;
 /// the toolbar then says "restart to update" (nothing is installed until you say so)
+/// the updater, pointed at the right setup: installed for everyone gets the per-machine one
+fn updater(app: &AppHandle) -> R<tauri_plugin_updater::Updater> {
+    let mut b = app.updater_builder();
+    if per_machine() {
+        let u = Url::parse("https://eywa.lol/api/browser/update/windows-machine/{{arch}}/{{current_version}}").map_err(|e| e.to_string())?;
+        b = b.endpoints(vec![u]).map_err(|e| e.to_string())?;
+    }
+    b.build().map_err(|e| e.to_string())
+}
+
 async fn check_update(app: &AppHandle) -> R<Option<Value>> {
+    if portable_dir().is_some() {
+        return Err("The portable version doesn't update itself. Get the newest one from eywa.lol/browser.".into());
+    }
     if READY.lock().is_some() {
         return Ok(UPDATE.lock().clone());
     }
-    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let up = updater(app)?.check().await.map_err(|e| e.to_string())?;
     let Some(u) = up else {
         *UPDATE.lock() = None;
         return Ok(None);
@@ -909,7 +972,7 @@ async fn update_install(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
         u.install(bytes).map_err(|e| e.to_string())?;
         app.restart();
     }
-    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("You already have the newest version.")?;
+    let up = updater(&app)?.check().await.map_err(|e| e.to_string())?.ok_or("You already have the newest version.")?;
     let app2 = app.clone();
     let b2 = b.inner().clone();
     let mut got = 0usize;
@@ -952,7 +1015,7 @@ async fn webpanel_show(wv: Webview, app: AppHandle, url: String, x: f64, y: f64,
         }
         None => {
             let window = app.get_window("main").ok_or("no window")?;
-            let builder = WebviewBuilder::new("webpanel", WebviewUrl::External(u)).browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
+            let builder = WebviewBuilder::new("webpanel", WebviewUrl::External(u)).web_dir().browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
             let p = window.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(w.max(1.0), h.max(1.0))).map_err(|e| e.to_string())?;
             win::round_corners(&p, 10.0);
         }
@@ -1001,7 +1064,7 @@ async fn glance_open(wv: Webview, app: AppHandle, b: B<'_>, url: String) -> R<()
         }
         None => {
             let window = app.get_window("main").ok_or("no window")?;
-            let builder = WebviewBuilder::new("glance", WebviewUrl::External(u.clone())).browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
+            let builder = WebviewBuilder::new("glance", WebviewUrl::External(u.clone())).web_dir().browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
             let g = window.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
             win::bring_to_front(&g);
             win::round_corners(&g, 12.0);
@@ -1063,7 +1126,7 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
         }
         None => {
             let window = app.get_window("main").ok_or("no window")?;
-            let builder = WebviewBuilder::new("extpopup", WebviewUrl::External(url)).browser_extensions_enabled(true).zoom_hotkeys_enabled(false);
+            let builder = WebviewBuilder::new("extpopup", WebviewUrl::External(url)).web_dir().browser_extensions_enabled(true).zoom_hotkeys_enabled(false);
             let p = window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
             win::bring_to_front(&p);
             let _ = p.set_focus();
@@ -1108,9 +1171,9 @@ async fn window_action(wv: Webview, app: AppHandle, action: String) -> R<bool> {
 }
 
 #[tauri::command]
-async fn app_info(wv: Webview, app: AppHandle) -> R<Value> {
+async fn app_info(wv: Webview, app: AppHandle, b: B<'_>) -> R<Value> {
     guard(&wv)?;
-    Ok(json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS }))
+    Ok(json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "portable": portable_dir().is_some(), "everyone": per_machine(), "downloads": b.downloads.display().to_string() }))
 }
 
 /// open urls given on the command line (a link clicked in another app, an .html file double-clicked)
@@ -1154,7 +1217,10 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let handle = app.handle().clone();
-            let data = app.path().app_data_dir()?;
+            let data = match portable_dir() {
+                Some(d) => d,
+                None => app.path().app_data_dir()?,
+            };
             std::fs::create_dir_all(&data)?;
             let downloads = dirs::download_dir().unwrap_or_else(|| data.join("downloads"));
             let _ = std::fs::create_dir_all(&downloads);
@@ -1174,13 +1240,13 @@ pub fn run() {
             browser.inner.lock().window_size = (size.width, size.height);
 
             // every webview must use the same WebView2 settings, or they can't share one browser process
-            let ui = WebviewBuilder::new("ui", WebviewUrl::App("index.html#/shell".into()))
+            let ui = WebviewBuilder::new("ui", WebviewUrl::App("index.html#/shell".into())).web_dir()
                 .browser_extensions_enabled(true)
                 .zoom_hotkeys_enabled(false)
                 .background_color(tauri::webview::Color(10, 10, 14, 255))
                 .auto_resize();
             window.add_child(ui, LogicalPosition::new(0.0, 0.0), size)?;
-            let overlay = WebviewBuilder::new("overlay", WebviewUrl::App("index.html#/overlay".into()))
+            let overlay = WebviewBuilder::new("overlay", WebviewUrl::App("index.html#/overlay".into())).web_dir()
                 .browser_extensions_enabled(true)
                 .zoom_hotkeys_enabled(false)
                 .transparent(true)
@@ -1188,7 +1254,7 @@ pub fn run() {
             let ov = window.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
             let _ = ov.hide();
             // the link preview bubble (bottom-left of the page)
-            let status = WebviewBuilder::new("status", WebviewUrl::App("index.html#/status".into()))
+            let status = WebviewBuilder::new("status", WebviewUrl::App("index.html#/status".into())).web_dir()
                 .browser_extensions_enabled(true)
                 .zoom_hotkeys_enabled(false)
                 .transparent(true)
@@ -1309,7 +1375,7 @@ pub fn run() {
             });
 
             // updates: every time eywa opens (as soon as the window is up), then every 4 hours
-            if !cfg!(debug_assertions) {
+            if !cfg!(debug_assertions) && portable_dir().is_none() {
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -1399,6 +1465,7 @@ pub fn run() {
             clear_data,
             make_default,
             update_check,
+            settings_reset,
             import_sources,
             import_run,
             update_install,

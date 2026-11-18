@@ -10,3 +10,4 @@ src-tauri/tauri.release.json
 installer/gen
 installer/payload/*.exe
 installer/target
+src-tauri/tauri.machine.json

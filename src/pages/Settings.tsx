@@ -23,6 +23,15 @@ import {
   Cookie,
   Lightning,
   X,
+  User,
+  Gauge,
+  Browsers,
+  Power,
+  DownloadSimple,
+  Keyboard,
+  ArrowCounterClockwise as ResetIcon,
+  ArrowSquareOut,
+  Sparkle,
 } from "@phosphor-icons/react";
 import { invoke, on, SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
@@ -40,22 +49,41 @@ import { CometMark, Switch } from "@/lib/ui";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
 
+// laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
-  { id: "start", name: "Get started", icon: Compass },
+  { id: "you", name: "You and eywa", icon: User },
+  { id: "privacy", name: "Privacy and security", icon: ShieldCheck },
+  { id: "performance", name: "Performance", icon: Gauge },
   { id: "appearance", name: "Appearance", icon: PaintBrush },
-  { id: "shields", name: "Shields", icon: ShieldCheck },
+  { id: "tabs", name: "Tabs and layout", icon: Browsers },
   { id: "search", name: "Search engine", icon: MagnifyingGlass },
-  { id: "privacy", name: "Privacy", icon: Broom },
+  { id: "default", name: "Default browser", icon: Compass },
+  { id: "startup", name: "On startup", icon: Power },
+  { id: "-", name: "", icon: Info },
+  { id: "downloads", name: "Downloads", icon: DownloadSimple },
+  { id: "shortcuts", name: "Keyboard shortcuts", icon: Keyboard },
+  { id: "reset", name: "Reset settings", icon: ResetIcon },
+  { id: "-", name: "", icon: Info },
   { id: "extensions", name: "Extensions", icon: PuzzlePiece },
   { id: "about", name: "About eywa", icon: Info },
 ] as const;
+
+/** the section on screen ("*" while searching: everything, filtered) */
+const Sec = createContext("you");
+/** a block that belongs to one section */
+function Part({ id, children }: { id: string; children: React.ReactNode }) {
+  const sec = useContext(Sec);
+  return sec === "*" || sec === id ? <>{children}</> : null;
+}
 
 /** what's typed in the settings search (rows that don't match hide) */
 const Query = createContext("");
 
 function sectionFromHash() {
   const sub = location.hash.replace(/^#\/?settings\/?/, "").split(/[?/]/)[0];
-  return SECTIONS.some((s) => s.id === sub) ? sub : "start";
+  // old links: get started → you
+  if (sub === "start") return "you";
+  return SECTIONS.some((s) => s.id === sub && s.id !== "-") ? sub : "you";
 }
 
 export function SettingsPage() {
@@ -76,100 +104,70 @@ export function SettingsPage() {
     setQ("");
     if (id === "extensions")
       return invoke("go", { input: "eywa://extensions" });
-    if (id === "shields") return invoke("go", { input: "eywa://shields" });
     history.replaceState(null, "", `#/settings/${id}`);
     setSec(id);
     window.scrollTo(0, 0);
   };
   const query = q.trim().toLowerCase();
-  // searching shows every section at once, filtered (like brave / chrome)
-  const show = (id: string) => (query ? true : sec === id);
   return (
     <Query.Provider value={query}>
-      <div className="flex min-h-screen" style={{ background: "var(--strip)" }}>
-        <nav className="sticky top-0 flex h-screen w-[250px] shrink-0 flex-col px-3 pb-4 pt-5">
-          <p className="mb-5 flex items-center gap-2.5 px-3">
-            <img src="/eywa.png" alt="" className="h-6 w-6 rounded-[6px]" />
-            <span className="serif text-[26px] leading-none">Settings</span>
-          </p>
-          {SECTIONS.filter((x) => x.id !== "about").map((x) => (
-            <button
-              key={x.id}
-              onClick={() => go(x.id)}
-              className={`row mb-0.5 w-full text-left text-[13.5px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}
-              style={
-                !query && sec === x.id ? { color: "var(--accent)" } : undefined
-              }
-            >
-              <x.icon
-                size={17}
-                weight={!query && sec === x.id ? "fill" : "regular"}
-              />
-              {x.name}
-            </button>
-          ))}
-          <div className="flex-1" />
-          <button onClick={() => go("about")} className="row w-full text-left">
-            <img
-              src="/eywa.png"
-              alt=""
-              className="h-[18px] w-[18px] rounded-[5px]"
-            />
-            <span>
-              <span className="block text-[13px]">About eywa</span>
-              {version && (
-                <span className="block text-[11.5px] text-fg/45">
-                  v{version}
-                </span>
-              )}
-            </span>
-          </button>
-        </nav>
-        <main data-searching={query ? "" : undefined}
-          className="min-w-0 flex-1 rounded-tl-2xl border-l border-t px-10 pb-20"
-          style={{ background: "var(--page)", borderColor: "var(--line)" }}
-        >
-          <div
-            className="sticky top-0 z-10 -mx-10 mb-6 flex justify-center px-10 pb-4 pt-5"
-            style={{
-              background: "linear-gradient(var(--page) 75%, transparent)",
-            }}
-          >
+      <Sec.Provider value={query ? "*" : sec}>
+        <div className="min-h-screen" style={{ background: "var(--strip)" }}>
+          {/* the bar across the top: title left, search in the middle (like comet) */}
+          <header className="sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ background: "var(--strip)", borderColor: "var(--line)" }}>
+            <p className="flex w-[250px] shrink-0 items-center gap-2.5">
+              <CometMark size={22} />
+              <span className="text-[19px] font-semibold tracking-[-0.01em]">Settings</span>
+            </p>
             <label
-              className="flex h-10 w-full max-w-[680px] items-center gap-2.5 rounded-xl px-3.5 ring-1 ring-fg/10 focus-within:ring-2"
-              style={{
-                background: "var(--field)",
-                ["--tw-ring-color" as string]:
-                  "color-mix(in srgb, var(--accent) 60%, transparent)",
-              }}
+              className="mx-auto flex h-10 w-full max-w-[720px] items-center gap-2.5 rounded-xl px-3.5 ring-1 ring-fg/10 focus-within:ring-2"
+              style={{ background: "var(--field)", ["--tw-ring-color" as string]: "color-mix(in srgb, var(--accent) 60%, transparent)" }}
             >
               <MagnifyingGlass size={16} className="text-fg/50" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search settings"
-                className="h-full flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fg/40"
-              />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" className="h-full flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fg/40" />
               {q && (
-                <button
-                  className="ib !h-6 !w-6"
-                  onClick={() => setQ("")}
-                  title="Clear"
-                >
+                <button className="ib !h-6 !w-6" onClick={() => setQ("")} title="Clear">
                   <X size={13} />
                 </button>
               )}
             </label>
+            <div className="w-[250px] shrink-0" />
+          </header>
+          <div className="flex">
+            <nav className="sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 overflow-y-auto px-3 py-4">
+              {SECTIONS.map((x, i) =>
+                x.id === "-" ? (
+                  <div key={i} className="mx-3 my-3 h-px" style={{ background: "var(--line)" }} />
+                ) : (
+                  <button
+                    key={x.id}
+                    onClick={() => go(x.id)}
+                    className={`row mb-0.5 w-full text-left text-[14px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}
+                    style={!query && sec === x.id ? { color: "var(--accent)" } : undefined}
+                  >
+                    {x.id === "about" ? <CometMark size={17} /> : <x.icon size={18} weight={!query && sec === x.id ? "fill" : "regular"} />}
+                    <span className="flex-1">{x.name}</span>
+                    {x.id === "extensions" && <ArrowSquareOut size={14} className="text-fg/40" />}
+                    {x.id === "about" && version && <span className="text-[11.5px] text-fg/40">v{version}</span>}
+                  </button>
+                ),
+              )}
+            </nav>
+            <main data-searching={query ? "" : undefined} className="min-w-0 flex-1 px-10 pb-24 pt-8">
+              <div className="mx-auto max-w-[720px]">
+                <Start s={s} set={set} />
+                <Privacy s={s} set={set} />
+                <Appearance s={s} set={set} />
+                <Search s={s} set={set} />
+                <Downloads />
+                <Shortcuts />
+                <Reset />
+                <About />
+              </div>
+            </main>
           </div>
-          <div className="mx-auto max-w-[680px]">
-            {show("start") && <Start s={s} set={set} />}
-            {show("appearance") && <Appearance s={s} set={set} />}
-            {show("search") && <Search s={s} set={set} />}
-            {show("privacy") && <Privacy s={s} set={set} />}
-            {show("about") && <About />}
-          </div>
-        </main>
-      </div>
+        </div>
+      </Sec.Provider>
     </Query.Provider>
   );
 }
@@ -216,52 +214,44 @@ function Start({ s, set }: P) {
   const q = useContext(Query);
   return (
     <>
-      <H>Get started</H>
-      <div className="card divide-y divide-fg/10">
-        <Row
-          icon={<CometMark size={18} />}
-          title="Make eywa your default browser"
-          sub="Windows opens its Default apps page, pick eywa under Web browser."
-        >
-          <button
-            className="btn primary"
-            onClick={() => {
-              invoke("make_default");
-              setAsked(true);
-            }}
-          >
-            {asked ? "Opened Windows settings" : "Make default"}
-          </button>
-        </Row>
-        <Row
-          icon={<ArrowCounterClockwise size={18} />}
-          title="Open the tabs from last time"
-          sub="Otherwise eywa starts with a new tab."
-        >
-          <Switch
-            on={s.restore_session}
-            onChange={(v) => set({ restore_session: v })}
-          />
-        </Row>
-      </div>
-      <H>Bring your stuff over</H>
-      {(!q ||
-        "import bookmarks history extensions chrome edge brave firefox opera".includes(
-          q,
-        )) && (
-        <div className="card p-4">
-          <ImportFrom />
+      <Part id="you">
+        <H>You and eywa</H>
+        {(!q || "import bookmarks history extensions chrome edge brave firefox opera another browser".includes(q)) && (
+          <div className="card p-4">
+            <p className="mb-3 text-[13.5px] font-medium">Import from another browser</p>
+            <ImportFrom />
+          </div>
+        )}
+        <div className="card mt-3">
+          <Row icon={<BookmarkSimple size={18} />} title="Bookmarks file" sub="An HTML bookmarks export from any browser.">
+            <ImportBookmarks />
+          </Row>
         </div>
-      )}
-      <div className="card mt-3">
-        <Row
-          icon={<BookmarkSimple size={18} />}
-          title="Bookmarks file"
-          sub="An HTML bookmarks export from any browser."
-        >
-          <ImportBookmarks />
-        </Row>
-      </div>
+      </Part>
+      <Part id="default">
+        <H>Default browser</H>
+        <div className="card">
+          <Row icon={<CometMark size={18} />} title="Make eywa your default browser" sub="Windows opens its Default apps page, pick eywa under Web browser.">
+            <button
+              className="btn primary"
+              onClick={() => {
+                invoke("make_default");
+                setAsked(true);
+              }}
+            >
+              {asked ? "Opened Windows settings" : "Make default"}
+            </button>
+          </Row>
+        </div>
+      </Part>
+      <Part id="startup">
+        <H>On startup</H>
+        <div className="card">
+          <Row icon={<ArrowCounterClockwise size={18} />} title="Open the tabs from last time" sub="Otherwise eywa starts with a new tab.">
+            <Switch on={s.restore_session} onChange={(v) => set({ restore_session: v })} />
+          </Row>
+        </div>
+      </Part>
     </>
   );
 }
@@ -331,6 +321,7 @@ function Appearance({ s, set }: P) {
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
+      <Part id="appearance">
       <H>Theme</H>
       {has("theme themes colour color dark light retro xp windows") &&
         GROUPS.map((g) => (
@@ -455,7 +446,21 @@ function Appearance({ s, set }: P) {
         {err && <p className="px-4 pb-3 text-[12px] text-red-400">{err}</p>}
       </div>
 
-      <H>Layout</H>
+      <H>Motion</H>
+      <div className="card">
+        <Row icon={<Sparkle size={18} />} title="Animations" sub="Tabs, menus and pages glide in. Subtle keeps it calm, off keeps it still.">
+          <div className="flex rounded-lg bg-fg/[0.06] p-0.5">
+            {(["lively", "subtle", "off"] as const).map((v) => (
+              <button key={v} onClick={() => set({ animations: v })} className={`h-7 rounded-md px-3 text-[12.5px] capitalize ${s.animations === v ? "bg-fg/15 font-semibold" : "text-fg/60"}`}>
+                {v}
+              </button>
+            ))}
+          </div>
+        </Row>
+      </div>
+      </Part>
+      <Part id="tabs">
+      <H>Tabs and layout</H>
       <div
         className={`mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4 ${has("layout tabs top left right row sidebar vertical") ? "" : "hidden"}`}
       >
@@ -547,6 +552,7 @@ function Appearance({ s, set }: P) {
           </div>
         </Row>
       </div>
+      </Part>
     </>
   );
 }
@@ -624,7 +630,7 @@ function ThemeCard({
 
 function Search({ s, set }: P) {
   return (
-    <>
+    <Part id="search">
       <H>Search engine</H>
       <p className="hint mb-3 text-[13px] text-fg/55">
         Used when you type something that isn't a web address.
@@ -649,7 +655,7 @@ function Search({ s, set }: P) {
           </label>
         ))}
       </div>
-    </>
+    </Part>
   );
 }
 
@@ -677,6 +683,7 @@ function Privacy({ s, set }: P) {
   ];
   return (
     <>
+      <Part id="privacy">
       <H>Clear browsing data</H>
       <div className="card">
         {opts.map(([title, sub, v, f]) => (
@@ -747,6 +754,11 @@ function Privacy({ s, set }: P) {
             onChange={(v) => set({ block_cookie_banners: v })}
           />
         </Row>
+        <Row icon={<ShieldCheck size={18} />} title="Sites with shields down" sub="See and change every site you lowered shields for.">
+          <button className="btn" onClick={() => invoke("go", { input: "eywa://shields" })}>
+            Open
+          </button>
+        </Row>
         <Row
           icon={<Broom size={18} />}
           title="Clear data when eywa closes"
@@ -755,6 +767,8 @@ function Privacy({ s, set }: P) {
           <Switch on={s.clear_on_exit} onChange={(v) => set({ clear_on_exit: v })} />
         </Row>
       </div>
+      </Part>
+      <Part id="performance">
       <H>Performance</H>
       <div className="card">
         <Row
@@ -768,6 +782,8 @@ function Privacy({ s, set }: P) {
           />
         </Row>
       </div>
+      </Part>
+      <Part id="privacy">
       <H>Site permissions</H>
       <div className="card p-1.5">
         {Object.keys(s.permissions).length === 0 && (
@@ -803,6 +819,7 @@ function Privacy({ s, set }: P) {
           );
         })}
       </div>
+      </Part>
     </>
   );
 }
@@ -834,6 +851,7 @@ function About() {
   }, []);
   return (
     <>
+      <Part id="about">
       <H>About eywa</H>
       <div className="card">
         <Row
@@ -869,8 +887,9 @@ function About() {
                     ready?: boolean;
                   } | null>("update_check", { fresh: true });
                   setUp(u ?? "none");
-                } catch {
+                } catch (e) {
                   setUp("error");
+                  setErr(String(e));
                 }
               }}
             >
@@ -890,6 +909,96 @@ function About() {
         eywa checks for updates every time it opens and downloads them in the
         background. You decide when to restart.
       </p>
+      </Part>
     </>
+  );
+}
+
+function Downloads() {
+  const [dir, setDir] = useState("");
+  useEffect(() => {
+    invoke<{ downloads?: string }>("app_info").then((i) => setDir(i.downloads ?? "")).catch(() => {});
+  }, []);
+  return (
+    <Part id="downloads">
+      <H>Downloads</H>
+      <div className="card">
+        <Row icon={<DownloadSimple size={18} />} title="Where downloads go" sub={dir || "Your Downloads folder"}>
+          <button className="btn" onClick={() => invoke("tab_new", { url: "eywa://downloads" })}>
+            Show downloads
+          </button>
+        </Row>
+      </div>
+    </Part>
+  );
+}
+
+const SHORTCUTS: [string, string][] = [
+  ["New tab", "Ctrl+T"],
+  ["New private tab", "Ctrl+Shift+N"],
+  ["Reopen closed tab", "Ctrl+Shift+T"],
+  ["Close tab", "Ctrl+W"],
+  ["Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"],
+  ["Go to tab 1 to 8, last tab", "Ctrl+1…8, Ctrl+9"],
+  ["Search tabs", "Ctrl+Shift+A"],
+  ["Address bar", "Ctrl+L"],
+  ["Find on page", "Ctrl+F"],
+  ["Bookmark page", "Ctrl+D"],
+  ["History", "Ctrl+H"],
+  ["Downloads", "Ctrl+J"],
+  ["Zoom in / out / reset", "Ctrl+ + / Ctrl+ - / Ctrl+0"],
+  ["Small sidebar", "Ctrl+B"],
+  ["Back / forward", "Alt+← / Alt+→"],
+  ["Reload", "Ctrl+R or F5"],
+  ["Full screen", "F11"],
+  ["Developer tools", "F12"],
+];
+
+function Shortcuts() {
+  const q = useContext(Query);
+  const list = SHORTCUTS.filter(([what]) => !q || what.toLowerCase().includes(q) || "keyboard shortcuts keys".includes(q));
+  if (!list.length) return null;
+  return (
+    <Part id="shortcuts">
+      <H>Keyboard shortcuts</H>
+      <div className="card divide-y divide-fg/10">
+        {list.map(([what, keys]) => (
+          <div key={what} className="flex items-center gap-4 px-4 py-2.5">
+            <span className="flex-1 text-[13.5px]">{what}</span>
+            <span className="flex flex-wrap justify-end gap-1">
+              {keys.split(" / ").map((k) => (
+                <kbd key={k} className="rounded-md border px-1.5 py-0.5 font-sans text-[11.5px] text-fg/70" style={{ borderColor: "var(--line)", background: "rgb(var(--fg) / 0.05)" }}>
+                  {k}
+                </kbd>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Part>
+  );
+}
+
+function Reset() {
+  const [done, setDone] = useState(false);
+  return (
+    <Part id="reset">
+      <H>Reset settings</H>
+      <div className="card">
+        <Row icon={<ResetIcon size={18} />} title="Put settings back to how they came" sub="Theme, layout, search engine, shields and so on. Your bookmarks, history, extensions and workspaces stay.">
+          <button
+            className="btn"
+            disabled={done}
+            onClick={async () => {
+              if (!confirm("Reset all settings?")) return;
+              await invoke("settings_reset").catch(() => {});
+              setDone(true);
+            }}
+          >
+            {done ? "Done" : "Reset"}
+          </button>
+        </Row>
+      </div>
+    </Part>
   );
 }

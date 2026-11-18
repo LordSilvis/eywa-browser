@@ -50,6 +50,9 @@ pub struct Settings {
     pub clear_on_exit: bool,
     /// "lively" | "subtle" | "off": how much the browser moves
     pub animations: String,
+    /// the look you build yourself: browser style, accent, corners, density, tab style, toolbar buttons,
+    /// new tab bits, custom css (see src/lib/custom.ts)
+    pub custom: serde_json::Value,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -85,6 +88,7 @@ impl Default for Settings {
             welcomed: false,
             clear_on_exit: false,
             animations: "lively".into(),
+            custom: serde_json::json!({}),
         }
     }
 }

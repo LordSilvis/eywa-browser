@@ -16,6 +16,7 @@ import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download,
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
+import { CORNER_PX, customOf, showTool } from "@/lib/custom";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 import { IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
@@ -52,7 +53,8 @@ export function Shell() {
   const single = layout === "single";
   const collapsed = settings?.sidebar_collapsed ?? false;
   const compact = settings?.compact ?? false;
-  const radius = theme.skin ? 0 : 10;
+  const custom = customOf(settings);
+  const radius = theme.skin ? 0 : CORNER_PX[custom.corners ?? "soft"];
   const content = useRef<HTMLDivElement>(null);
   const omniBox = useRef<HTMLDivElement>(null);
   const [maxed, setMaxed] = useState(false);
@@ -139,6 +141,7 @@ export function Shell() {
     window.addEventListener("storage", f);
     const b = on<{ type: string; id?: string; page?: string }>("overlay-msg", (m) => {
       if (m.type === "pins") f();
+      if (m.type === "find") setFinding(true);
       if (m.type === "ext-open" && m.id) {
         const r = document.getElementById("ext-btn")?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 60, 40, 30, 30);
         invoke("ext_open", { id: m.id, page: m.page ?? "popup", x: r.right, y: r.bottom + 6 }).catch((err) => alert(String(err)));
@@ -363,14 +366,14 @@ export function Shell() {
           {Math.round(tab.zoom * 100)}%
         </button>
       )}
-      {tab?.url.startsWith("http") && (
+      {tab?.url.startsWith("http") && showTool(custom, "reader") && (
         <button className="ib !h-7 !w-7" title="Reader mode" onClick={() => run("reader")}>
           <IReader size={16} />
         </button>
       )}
-      <button className="ib !h-7 !w-7" title={starred ? "Remove bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
+      {showTool(custom, "star") && <button className="ib !h-7 !w-7" title={starred ? "Remove bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
         <IStar size={16} filled={starred} style={starred ? { color: "var(--accent)" } : undefined} />
-      </button>
+      </button>}
     </>
   );
 
@@ -393,10 +396,12 @@ export function Shell() {
       <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
-      <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />
-      <button className={`ib ${inSplit ? "on-state" : ""}`} title={inSplit ? "Close split view" : "Split view"} onClick={() => run("split")}>
-        <ISplit filled={inSplit} />
-      </button>
+      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />}
+      {(showTool(custom, "split") || inSplit) && (
+        <button className={`ib ${inSplit ? "on-state" : ""}`} title={inSplit ? "Close split view" : "Split view"} onClick={() => run("split")}>
+          <ISplit filled={inSplit} />
+        </button>
+      )}
       {pinned.map((e) => (
         <button key={e.id} className="ib" title={e.name} onClick={(ev) => openExt(e, ev.currentTarget)}>
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
@@ -405,8 +410,8 @@ export function Shell() {
       <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
         <IPuzzle />
       </button>
-      {downloads.length > 0 && (
-        <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, 300)}>
+      {downloads.length > 0 && showTool(custom, "downloads") && (
+        <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, 380)}>
           <IDownload />
           {running > 0 && <span className="absolute bottom-1 right-1 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />}
         </button>
@@ -416,7 +421,7 @@ export function Shell() {
           <IUpdate size={15} /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 270, 556)}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 296, 692)}>
         <IMenu size={19} />
       </button>
       {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
@@ -578,7 +583,7 @@ export function Shell() {
                   <IUpdate size={15} /> Update
                 </button>
               )}
-              <button className="ib" title="Menu" onClick={toggle("menu", 270, 556)}>
+              <button className="ib" title="Menu" onClick={toggle("menu", 296, 692)}>
                 <IMenu size={19} />
               </button>
               {windowButtons}

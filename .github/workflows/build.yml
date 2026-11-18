@@ -49,11 +49,14 @@ jobs:
           ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
-          # try the key on a scrap file first: a wrong password shouldn't kill the whole build
+          # try the key on a scrap file first: a wrong password shouldn't kill the whole build.
+          # what's printed is safe: the key's length, its comment line (says "secret key" or "public key"), whether a password is set
           if [ -n "$PRIV" ]; then
+            echo "key: ${#PRIV} characters, first line: $(printf '%s' "$PRIV" | tr -d '\r\n ' | base64 -d 2>/dev/null | head -1)"
+            echo "password secret set: $([ -n "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ] && echo yes || echo no)"
             echo probe > probe.txt
-            if ! npx tauri signer sign probe.txt >/dev/null 2>signer.log; then
-              echo "::error::TAURI_SIGNING_PRIVATE_KEY can't be opened with TAURI_SIGNING_PRIVATE_KEY_PASSWORD (wrong password, or not the whole key file). Building without updates."
+            if ! npx tauri signer sign -k "$PRIV" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" probe.txt >/dev/null 2>signer.log; then
+              echo "::error::The update key doesn't open. If you made the key without a password, delete the secret TAURI_SIGNING_PRIVATE_KEY_PASSWORD. If the first line above says 'public key', you pasted the .pub file into TAURI_SIGNING_PRIVATE_KEY. Building without updates."
               cat signer.log
               PRIV=""
             fi

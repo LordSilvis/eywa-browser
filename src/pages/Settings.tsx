@@ -1,5 +1,6 @@
 // eywa://settings — sections on the left like other browsers' settings
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import * as L from "lucide-react";
 import {
   ArrowCounterClockwise,
   BookmarkSimple,
@@ -32,6 +33,7 @@ import {
   ArrowCounterClockwise as ResetIcon,
   ArrowSquareOut,
   Sparkle,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { invoke, on, SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
@@ -48,24 +50,26 @@ import {
 import { CometMark, Switch } from "@/lib/ui";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
+import { ACCENTS, customOf, STYLES, type Custom } from "@/lib/custom";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
-  { id: "you", name: "You and eywa", icon: User },
-  { id: "privacy", name: "Privacy and security", icon: ShieldCheck },
-  { id: "performance", name: "Performance", icon: Gauge },
-  { id: "appearance", name: "Appearance", icon: PaintBrush },
-  { id: "tabs", name: "Tabs and layout", icon: Browsers },
-  { id: "search", name: "Search engine", icon: MagnifyingGlass },
-  { id: "default", name: "Default browser", icon: Compass },
-  { id: "startup", name: "On startup", icon: Power },
-  { id: "-", name: "", icon: Info },
-  { id: "downloads", name: "Downloads", icon: DownloadSimple },
-  { id: "shortcuts", name: "Keyboard shortcuts", icon: Keyboard },
-  { id: "reset", name: "Reset settings", icon: ResetIcon },
-  { id: "-", name: "", icon: Info },
-  { id: "extensions", name: "Extensions", icon: PuzzlePiece },
-  { id: "about", name: "About eywa", icon: Info },
+  { id: "you", name: "You and eywa", icon: L.User },
+  { id: "privacy", name: "Privacy and security", icon: L.ShieldCheck },
+  { id: "performance", name: "Performance", icon: L.Gauge },
+  { id: "customize", name: "Make it yours", icon: L.SlidersHorizontal },
+  { id: "appearance", name: "Themes and new tab", icon: L.Palette },
+  { id: "tabs", name: "Tabs and layout", icon: L.AppWindow },
+  { id: "search", name: "Search engine", icon: L.Search },
+  { id: "default", name: "Default browser", icon: L.Monitor },
+  { id: "startup", name: "On startup", icon: L.Power },
+  { id: "-", name: "", icon: L.Minus },
+  { id: "downloads", name: "Downloads", icon: L.Download },
+  { id: "shortcuts", name: "Keyboard shortcuts", icon: L.Keyboard },
+  { id: "reset", name: "Reset settings", icon: L.RotateCcw },
+  { id: "-", name: "", icon: L.Minus },
+  { id: "extensions", name: "Extensions", icon: L.Puzzle },
+  { id: "about", name: "About eywa", icon: L.Info },
 ] as const;
 
 /** the section on screen ("*" while searching: everything, filtered) */
@@ -145,9 +149,9 @@ export function SettingsPage() {
                     className={`row mb-0.5 w-full text-left text-[14px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}
                     style={!query && sec === x.id ? { color: "var(--accent)" } : undefined}
                   >
-                    {x.id === "about" ? <CometMark size={17} /> : <x.icon size={18} weight={!query && sec === x.id ? "fill" : "regular"} />}
+                    {x.id === "about" ? <CometMark size={18} /> : <x.icon size={18} strokeWidth={1.75} />}
                     <span className="flex-1">{x.name}</span>
-                    {x.id === "extensions" && <ArrowSquareOut size={14} className="text-fg/40" />}
+                    {x.id === "extensions" && <L.ExternalLink size={14} className="text-fg/40" />}
                     {x.id === "about" && version && <span className="text-[11.5px] text-fg/40">v{version}</span>}
                   </button>
                 ),
@@ -157,6 +161,7 @@ export function SettingsPage() {
               <div className="mx-auto max-w-[720px]">
                 <Start s={s} set={set} />
                 <Privacy s={s} set={set} />
+                <Customize s={s} set={set} />
                 <Appearance s={s} set={set} />
                 <Search s={s} set={set} />
                 <Downloads />
@@ -825,7 +830,7 @@ function Privacy({ s, set }: P) {
 }
 
 function About() {
-  const [info, setInfo] = useState<{ version: string } | null>(null);
+  const [info, setInfo] = useState<{ version: string; portable?: boolean; everyone?: boolean } | null>(null);
   const [up, setUp] = useState<
     | "idle"
     | "checking"
@@ -836,7 +841,7 @@ function About() {
   const [pct, setPct] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    invoke<{ version: string }>("app_info")
+    invoke<{ version: string; portable?: boolean; everyone?: boolean }>("app_info")
       .then(setInfo)
       .catch(() => {});
     invoke<{ version: string; ready?: boolean } | null>("update_check")
@@ -852,63 +857,78 @@ function About() {
   return (
     <>
       <Part id="about">
-      <H>About eywa</H>
-      <div className="card">
-        <Row
-          icon={<CometMark size={22} />}
-          title={`eywa ${info?.version ?? ""}`}
-          sub="Runs on Microsoft Edge WebView2. Ad blocking by adblock-rust."
-        >
-          {typeof up === "object" ? (
-            up.ready ? (
-              <button
-                className="btn primary"
-                onClick={() =>
-                  invoke("update_install").catch((e) => setErr(String(e)))
-                }
-              >
-                <ArrowCircleUp size={15} /> Restart to update to {up.version}
+        <H>About eywa</H>
+        <div className="card divide-y divide-fg/10">
+          <div className="flex items-center gap-3 px-5 py-4">
+            <CometMark size={30} />
+            <span className="text-[19px] font-medium">eywa</span>
+          </div>
+          <div className="flex items-center gap-4 px-5 py-4">
+            <span style={{ color: "var(--accent)" }}>
+              {up === "error" ? <WarningCircle size={22} className="text-red-400" /> : typeof up === "object" ? <ArrowCircleUp size={22} /> : <CheckCircle size={22} />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13.5px]">
+                {typeof up === "object" ? (up.ready ? `eywa ${up.version} is ready` : `Downloading eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : "eywa is up to date"}
+              </p>
+              <p className="text-[12.5px] text-fg/50">
+                Version {info?.version ?? ""} (64-bit){info?.portable ? " · portable" : info?.everyone ? " · installed for everyone" : ""}
+              </p>
+              {err && <p className="mt-1 break-words text-[12px] text-red-400">{err}</p>}
+            </div>
+            <span className="h-9 w-px bg-fg/10" />
+            {typeof up === "object" && up.ready ? (
+              <button className="btn primary" onClick={() => invoke("update_install").catch((e) => setErr(String(e)))}>
+                Restart to update
               </button>
             ) : (
-              <span className="text-[12.5px] text-fg/55">
-                Downloading {up.version}
-                {pct != null ? ` · ${pct}%` : "…"}
-              </span>
-            )
-          ) : (
-            <button
-              className="btn"
-              disabled={up === "checking"}
-              onClick={async () => {
-                setUp("checking");
-                try {
-                  const u = await invoke<{
-                    version: string;
-                    ready?: boolean;
-                  } | null>("update_check", { fresh: true });
-                  setUp(u ?? "none");
-                } catch (e) {
-                  setUp("error");
-                  setErr(String(e));
-                }
-              }}
-            >
-              {up === "checking"
-                ? "Checking…"
-                : up === "none"
-                  ? "Up to date"
-                  : up === "error"
-                    ? "Couldn't check"
-                    : "Check for updates"}
+              <button
+                className="btn"
+                disabled={up === "checking" || (typeof up === "object" && !up.ready)}
+                onClick={async () => {
+                  setUp("checking");
+                  setErr(null);
+                  try {
+                    const u = await invoke<{ version: string; ready?: boolean } | null>("update_check", { fresh: true });
+                    setUp(u ?? "none");
+                  } catch (e) {
+                    setUp("error");
+                    setErr(String(e));
+                  }
+                }}
+              >
+                Check for updates
+              </button>
+            )}
+          </div>
+          <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/support" })}>
+            <span className="flex-1">Get help with eywa</span>
+            <ArrowSquareOut size={16} className="text-fg/50" />
+          </button>
+          <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/discord" })}>
+            <span className="flex-1">Report a problem</span>
+            <ArrowSquareOut size={16} className="text-fg/50" />
+          </button>
+        </div>
+        <div className="card mt-6 px-5 py-4 text-[12.5px] leading-relaxed text-fg/50">
+          <p>eywa</p>
+          <p>Copyright {new Date().getFullYear()} eywa.lol. All rights reserved.</p>
+          <p className="mt-2">
+            eywa is made possible by{" "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://developer.microsoft.com/microsoft-edge/webview2/" })}>
+              Microsoft Edge WebView2
             </button>
-          )}
-        </Row>
-      </div>
-      {err && <p className="mt-3 text-[12px] text-red-400">{err}</p>}
-      <p className="hint mt-3 text-[12px] text-fg/45">
-        eywa checks for updates every time it opens and downloads them in the
-        background. You decide when to restart.
-      </p>
+            ,{" "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://github.com/brave/adblock-rust" })}>
+              adblock-rust
+            </button>
+            ,{" "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://tauri.app" })}>
+              Tauri
+            </button>{" "}
+            and other open-source software.
+          </p>
+        </div>
       </Part>
     </>
   );
@@ -998,6 +1018,151 @@ function Reset() {
             {done ? "Done" : "Reset"}
           </button>
         </Row>
+      </div>
+    </Part>
+  );
+}
+
+/** a row of choices, like a segmented control */
+function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="flex rounded-lg bg-fg/[0.06] p-0.5">
+      {options.map(([v, label]) => (
+        <button key={v} onClick={() => onChange(v)} className={`h-7 rounded-md px-3 text-[12.5px] ${value === v ? "bg-fg/15 font-semibold" : "text-fg/60"}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Customize({ s, set }: P) {
+  const c = customOf(s);
+  const put = (patch: Partial<Custom>) => set({ custom: { ...c, ...patch } });
+  const [css, setCss] = useState(c.css ?? "");
+  const [saved, setSaved] = useState(false);
+  const tool = (k: keyof NonNullable<Custom["toolbar"]>) => c.toolbar?.[k] ?? true;
+  const nt = (k: keyof NonNullable<Custom["newtab"]>) => c.newtab?.[k] ?? true;
+  return (
+    <Part id="customize">
+      <H>Browser style</H>
+      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">One click for the shape of another browser. Your theme's colours stay.</p>
+      <div className="mb-2 grid grid-cols-3 gap-3">
+        {STYLES.map((st) => (
+          <button
+            key={st.id}
+            onClick={() => set({ custom: { ...c, ...st.set, style: st.id }, ...(st.layout ? { tabs: st.layout } : {}) })}
+            className={`rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
+            style={c.style === st.id ? { borderColor: "var(--accent)" } : undefined}
+          >
+            <span className="flex items-center gap-2 text-[13.5px] font-semibold">
+              <span className="h-3 w-3 rounded-full" style={{ background: st.set.accent ?? "#a5c8ff" }} />
+              {st.name}
+            </span>
+            <span className="mt-1 block text-[12px] text-fg/50">{st.hint}</span>
+          </button>
+        ))}
+      </div>
+
+      <H>Make it yours</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.Pipette size={18} strokeWidth={1.75} />} title="Accent colour" sub="Buttons, the active tab line, switches and links.">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <button title="The theme's own" onClick={() => put({ accent: null })} className={`grid h-6 w-6 place-items-center rounded-full border text-[10px] ${!c.accent ? "ring-2 ring-fg/60" : ""}`} style={{ borderColor: "var(--line)" }}>
+              <L.RotateCcw size={11} />
+            </button>
+            {ACCENTS.map((a) => (
+              <button key={a} title={a} onClick={() => put({ accent: a })} className={`h-6 w-6 rounded-full ${c.accent === a ? "ring-2 ring-fg/80 ring-offset-2 ring-offset-[var(--page)]" : ""}`} style={{ background: a }} />
+            ))}
+            <label className="relative h-6 w-6 cursor-default overflow-hidden rounded-full" title="Any colour" style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
+              <input type="color" className="absolute inset-0 opacity-0" value={c.accent ?? "#a5c8ff"} onChange={(e) => put({ accent: e.target.value })} />
+            </label>
+          </div>
+        </Row>
+        <Row icon={<L.Square size={18} strokeWidth={1.75} />} title="Corners">
+          <Seg value={c.corners ?? "soft"} options={[["sharp", "Sharp"], ["soft", "Soft"], ["round", "Round"]]} onChange={(v) => put({ corners: v })} />
+        </Row>
+        <Row icon={<L.Rows3 size={18} strokeWidth={1.75} />} title="Density" sub="How tall the tab and address bars are.">
+          <Seg value={c.density ?? "normal"} options={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} onChange={(v) => put({ density: v })} />
+        </Row>
+        <Row icon={<L.PanelTop size={18} strokeWidth={1.75} />} title="Tab style" sub="For tabs on top and the one-row layout.">
+          <Seg value={c.tabStyle ?? "chrome"} options={[["chrome", "Classic"], ["pills", "Pills"], ["floating", "Floating"], ["line", "Line"]]} onChange={(v) => put({ tabStyle: v })} />
+        </Row>
+      </div>
+
+      <H>Toolbar buttons</H>
+      <div className="card divide-y divide-fg/10">
+        {(
+          [
+            ["shields", "Shields", L.ShieldCheck],
+            ["split", "Split view", L.Columns2],
+            ["reader", "Reader mode (in the address bar)", L.BookOpenText],
+            ["star", "Bookmark star (in the address bar)", L.Star],
+            ["downloads", "Downloads (after a download)", L.Download],
+          ] as const
+        ).map(([k, label, Icon]) => (
+          <Row key={k} icon={<Icon size={18} strokeWidth={1.75} />} title={label}>
+            <Switch on={tool(k)} onChange={(v) => put({ toolbar: { ...c.toolbar, [k]: v } })} />
+          </Row>
+        ))}
+        <Row icon={<L.House size={18} strokeWidth={1.75} />} title="Home button">
+          <Switch on={s.show_home} onChange={(v) => set({ show_home: v })} />
+        </Row>
+      </div>
+
+      <H>New tab</H>
+      <div className="card divide-y divide-fg/10">
+        {(
+          [
+            ["shortcuts", "Your most visited sites", L.LayoutGrid],
+            ["wordmark", "The eywa wordmark", L.Type],
+            ["clock", "Clock", L.Clock],
+          ] as const
+        ).map(([k, label, Icon]) => (
+          <Row key={k} icon={<Icon size={18} strokeWidth={1.75} />} title={label}>
+            <Switch on={nt(k)} onChange={(v) => put({ newtab: { ...c.newtab, [k]: v } })} />
+          </Row>
+        ))}
+        <Row icon={<L.ChartColumn size={18} strokeWidth={1.75} />} title="Shields stats">
+          <Switch on={s.show_stats} onChange={(v) => set({ show_stats: v })} />
+        </Row>
+      </div>
+
+      <H>Custom CSS</H>
+      <div className="card p-4">
+        <p className="text-[13px] text-fg/70">Your own styles for eywa's frame and pages (like Zen mods). Websites aren't touched.</p>
+        <textarea
+          value={css}
+          onChange={(e) => {
+            setCss(e.target.value);
+            setSaved(false);
+          }}
+          spellCheck={false}
+          placeholder={".htab.on {\n  background: hotpink;\n}"}
+          className="field mt-3 h-36 w-full resize-y p-3 font-mono text-[12px] leading-relaxed"
+        />
+        <div className="mt-2 flex justify-end gap-2">
+          {c.css && (
+            <button
+              className="btn"
+              onClick={() => {
+                setCss("");
+                put({ css: "" });
+              }}
+            >
+              Remove
+            </button>
+          )}
+          <button
+            className="btn primary"
+            onClick={() => {
+              put({ css });
+              setSaved(true);
+            }}
+          >
+            {saved ? "Saved" : "Apply"}
+          </button>
+        </div>
       </div>
     </Part>
   );

@@ -1,9 +1,10 @@
 // the new tab page: the theme's picture, shields stats, clock, search and your most used sites.
 // a private tab gets its own page saying what private means
 import { useEffect, useRef, useState } from "react";
-import { Detective, MagnifyingGlass, PaintBrush } from "@phosphor-icons/react";
+import { Detective, Gear, MagnifyingGlass, PaintBrush } from "@phosphor-icons/react";
 import { hostOf, invoke, SEARCH_ENGINES, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
+import { customOf } from "@/lib/custom";
 import { background, ntLayout, themeById, useLook, useTheme, useWallpaper } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 
@@ -104,47 +105,53 @@ function NormalTab() {
       {/* darker at the top and bottom so the text stays readable on any picture */}
       {!light && <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.45),transparent_28%,transparent_70%,rgba(0,0,0,0.5))]" />}
 
-      {(settings?.show_stats ?? true) && stats && (
-        <div className="absolute left-6 top-5 z-10 flex gap-7 text-fg">
-          <Stat value={stats.blocked.toLocaleString()} unit="" label="Trackers & ads blocked" color="var(--accent)" />
-          <Stat value={bv} unit={bu} label="Bandwidth saved" />
-          <Stat value={tv} unit={tu} label="Time saved" />
-        </div>
-      )}
-      <div className={`absolute right-7 top-4 z-10 text-right text-fg ${theme.pixel ? "font-pixel" : ""}`}>
-        <p className={`${theme.pixel ? "text-[34px]" : "text-[44px] font-light"} leading-none tabular-nums [text-shadow:0_1px_8px_rgba(0,0,0,0.5)]`}>{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
-        <p className="mt-1 font-sans text-[13px] text-fg/80">{now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</p>
-      </div>
+      {/* brave style: your sites on top, the search under them, little cards at the bottom */}
+      <button className="glass absolute right-5 top-4 z-10 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>
+        <Gear size={17} />
+      </button>
 
-      <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[10vh]">
-        <div className="mb-7 flex items-center gap-3 [filter:drop-shadow(0_2px_14px_rgba(0,0,0,0.45))]">
-          {theme.pixel ? <span className="font-pixel text-[30px] tracking-tight">eywa</span> : <span className="serif text-[72px] leading-none">eywa</span>}
-        </div>
-        <SearchBox placeholder={`Search with ${engine} or type a web address`} />
-        {sites.length > 0 && (
-          <div className="mt-8 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-8">
+      <div className="relative z-10 flex h-full flex-col items-center px-6 pt-[9vh]">
+        {sites.length > 0 && (customOf(settings).newtab?.shortcuts ?? true) && (
+          <div className="flex flex-wrap justify-center gap-x-3 gap-y-3">
             {sites.map((s) => (
               <button
                 key={s.url}
                 title={s.url}
                 onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: s.url, background: true }) : invoke("go", { input: s.url }))}
                 onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: s.url, background: true })}
-                className="tile flex w-[78px] flex-col items-center gap-1.5"
+                className="tile flex w-[84px] flex-col items-center gap-2"
               >
-                <span className={`glass grid h-14 w-14 place-items-center ${theme.pixel ? "rounded-none" : "rounded-xl"}`}>
-                  <Favicon url={s.url} size={24} />
+                <span className={`glass grid h-[68px] w-[68px] place-items-center ${theme.pixel ? "rounded-none" : "rounded-[18px]"}`}>
+                  <Favicon url={s.url} size={30} />
                 </span>
-                <span className="w-full truncate text-center text-[12px] text-fg/90 [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">{s.title || hostOf(s.url)}</span>
+                <span className="w-full truncate text-center text-[12.5px] font-medium text-fg/95 [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">{s.title || hostOf(s.url)}</span>
               </button>
             ))}
           </div>
         )}
+        <div className="mb-6 mt-[7vh] flex min-h-[20px] items-center gap-3 [filter:drop-shadow(0_2px_14px_rgba(0,0,0,0.45))]">
+          {(customOf(settings).newtab?.wordmark ?? true) && (theme.pixel ? <span className="font-pixel text-[30px] tracking-tight">eywa</span> : <span className="serif text-[64px] leading-none">eywa</span>)}
+        </div>
+        <SearchBox placeholder={`Search with ${engine} or type a web address`} />
       </div>
 
-      <span className="absolute bottom-4 left-6 z-10 text-[12px] text-fg/60">{wall ? "Your picture" : picked.id !== theme.id ? `${theme.name} · ${picked.name} picture` : `${theme.name} theme`}</span>
-      <button className="glass absolute bottom-3 right-5 z-10 flex h-8 items-center gap-2 rounded-lg px-3 text-[12.5px]" onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>
-        <PaintBrush size={14} /> Customize
-      </button>
+      <div className="absolute inset-x-6 bottom-5 z-10 flex items-end gap-3">
+        <span className="mb-1 mr-auto text-[12px] text-fg/65 [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">{wall ? "Your picture" : picked.id !== theme.id ? `${theme.name} · ${picked.name} picture` : `${theme.name} theme`}</span>
+        {(settings?.show_stats ?? true) && stats && (
+          <div className="glass w-[min(560px,46vw)] rounded-2xl px-5 py-4">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-fg/80">Shields</p>
+            <div className="mt-2.5 flex justify-between gap-6">
+              <Stat value={stats.blocked.toLocaleString()} unit="" label="Trackers & ads blocked" color="var(--accent)" />
+              <Stat value={bv} unit={bu} label="Bandwidth saved" />
+              <Stat value={tv} unit={tu} label="Time saved" />
+            </div>
+          </div>
+        )}
+        {(customOf(settings).newtab?.clock ?? true) && <div className={`glass rounded-2xl px-5 py-4 text-right ${theme.pixel ? "font-pixel" : ""}`}>
+          <p className={`${theme.pixel ? "text-[26px]" : "text-[30px] font-light"} leading-none tabular-nums`}>{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+          <p className="mt-1.5 font-sans text-[12px] text-fg/75">{now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</p>
+        </div>}
+      </div>
     </div>
   );
 }

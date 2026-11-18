@@ -301,7 +301,13 @@ async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: Str
         "print" => {
             let _ = t.print();
         }
-        "devtools" => t.open_devtools(),
+        // our own pages (new tab, settings…) aren't for poking at in a release build
+        "devtools" => {
+            let ours = t.url().ok().map(|u| internal_page(&u).is_some()).unwrap_or(false);
+            if cfg!(debug_assertions) || !ours {
+                t.open_devtools();
+            }
+        }
         "focus" => {
             let _ = t.set_focus();
         }
@@ -1241,12 +1247,14 @@ pub fn run() {
 
             // every webview must use the same WebView2 settings, or they can't share one browser process
             let ui = WebviewBuilder::new("ui", WebviewUrl::App("index.html#/shell".into())).web_dir()
+                .devtools(cfg!(debug_assertions))
                 .browser_extensions_enabled(true)
                 .zoom_hotkeys_enabled(false)
                 .background_color(tauri::webview::Color(10, 10, 14, 255))
                 .auto_resize();
             window.add_child(ui, LogicalPosition::new(0.0, 0.0), size)?;
             let overlay = WebviewBuilder::new("overlay", WebviewUrl::App("index.html#/overlay".into())).web_dir()
+                .devtools(cfg!(debug_assertions))
                 .browser_extensions_enabled(true)
                 .zoom_hotkeys_enabled(false)
                 .transparent(true)
@@ -1255,6 +1263,7 @@ pub fn run() {
             let _ = ov.hide();
             // the link preview bubble (bottom-left of the page)
             let status = WebviewBuilder::new("status", WebviewUrl::App("index.html#/status".into())).web_dir()
+                .devtools(cfg!(debug_assertions))
                 .browser_extensions_enabled(true)
                 .zoom_hotkeys_enabled(false)
                 .transparent(true)

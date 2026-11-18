@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { art, scene, tile } from "./art";
 import { invoke, on, type Settings } from "./api";
+import { applyCustom, customOf } from "./custom";
 
 export type Theme = {
   id: string;
@@ -126,6 +127,7 @@ export function useTheme(): Theme {
       document.documentElement.dataset.anim = s.animations ?? "lively";
       const th = themeById(s.theme);
       apply(th);
+      applyCustom(customOf(s));
       setT(th);
       try {
         localStorage.setItem("eywa.theme", th.id);

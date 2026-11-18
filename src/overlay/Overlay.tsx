@@ -1,6 +1,7 @@
 // the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
 import { useEffect, useState } from "react";
+import * as L from "lucide-react";
 import {
   ArrowCounterClockwise,
   ArrowLineRight,
@@ -230,53 +231,78 @@ function Shields({ tab }: { tab: Tab | null }) {
   );
 }
 
+/** the main menu, laid out like brave's / chrome's */
 function Menu({ tab }: { tab: Tab | null }) {
+  const [settings, setSettings] = useSettings();
   const go = (fn: () => unknown) => () => {
     fn();
     close();
   };
-  const row = (icon: React.ReactNode, label: string, keys: string, fn: () => unknown) => (
+  const row = (icon: React.ReactNode, label: string, keys: string, fn: () => unknown, chevron = false) => (
     <button className="row w-full text-left" onClick={go(fn)}>
-      <span className="text-fg/55">{icon}</span>
+      <span className="grid w-[18px] place-items-center text-fg/70">{icon}</span>
       <span className="flex-1 text-[13px]">{label}</span>
-      <span className="text-[11px] text-fg/30">{keys}</span>
+      {keys && <span className="text-[11.5px] text-fg/40">{keys}</span>}
+      {chevron && <L.ChevronRight size={14} className="text-fg/40" />}
     </button>
   );
+  const sep = <div className="mx-2 my-1 h-px bg-fg/[0.08]" />;
   const id = tab?.id;
+  const ic = { size: 16, strokeWidth: 1.75 };
+  const panelsOn = settings?.show_sidebar ?? true;
   return (
     <div className="p-1.5">
-      {row(<Plus size={15} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
-      {row(<Detective size={15} />, "New private tab", "Ctrl+Shift+N", () => invoke("tab_new", { private: true }))}
-      {row(<ArrowCounterClockwise size={15} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
-      <div className="my-1 h-px bg-fg/[0.07]" />
-      {row(<ClockCounterClockwise size={15} />, "History", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
-      {row(<BookmarkSimple size={15} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
-      {row(<DownloadSimple size={15} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
-      {row(<PuzzlePiece size={15} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
-      <div className="my-1 h-px bg-fg/[0.07]" />
+      {row(<L.SquarePlus {...ic} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
+      {row(<L.VenetianMask {...ic} />, "New private tab", "Ctrl+Shift+N", () => invoke("tab_new", { private: true }))}
+      {row(<L.RotateCcw {...ic} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
+      {sep}
       <div className="row !cursor-default">
-        <MagnifyingGlassPlus size={15} className="text-fg/55" />
+        <span className="grid w-[18px] place-items-center text-fg/70">
+          <L.PanelRight {...ic} />
+        </span>
+        <span className="flex-1 text-[13px]">Sidebar</span>
+        <span className="flex overflow-hidden rounded-md border" style={{ borderColor: "var(--line)" }}>
+          {[true, false].map((v) => (
+            <button key={String(v)} onClick={() => setSettings({ show_sidebar: v })} className={`px-2.5 py-0.5 text-[12px] ${panelsOn === v ? "bg-fg/15 font-semibold" : "text-fg/60 hover:bg-fg/[0.06]"}`}>
+              {v ? "On" : "Off"}
+            </button>
+          ))}
+        </span>
+      </div>
+      {sep}
+      {row(<L.History {...ic} />, "History", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
+      {row(<L.Bookmark {...ic} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
+      {row(<L.Download {...ic} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
+      {row(<L.Puzzle {...ic} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
+      {row(<L.Trash2 {...ic} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+      {sep}
+      <div className="row !cursor-default">
+        <span className="grid w-[18px] place-items-center text-fg/70">
+          <L.ZoomIn {...ic} />
+        </span>
         <span className="flex-1 text-[13px]">Zoom</span>
-        <button className="ib !h-6 !w-7 text-[15px]" onClick={() => invoke("zoom", { id, step: -1 })}>
-          −
+        <button className="ib !h-7 !w-7" title="Zoom out" onClick={() => invoke("zoom", { id, step: -1 })}>
+          <L.Minus size={15} />
         </button>
-        <span className="w-10 text-center text-[12px] tabular-nums text-fg/70">{Math.round((tab?.zoom ?? 1) * 100)}%</span>
-        <button className="ib !h-6 !w-7 text-[15px]" onClick={() => invoke("zoom", { id, step: 1 })}>
-          +
+        <span className="w-11 text-center text-[12.5px] tabular-nums text-fg/75">{Math.round((tab?.zoom ?? 1) * 100)} %</span>
+        <button className="ib !h-7 !w-7" title="Zoom in" onClick={() => invoke("zoom", { id, step: 1 })}>
+          <L.Plus size={15} />
+        </button>
+        <span className="mx-1 h-5 w-px bg-fg/10" />
+        <button className="ib !h-7 !w-7" title="Full screen (F11)" onClick={go(() => invoke("window_action", { action: "fullscreen" }))}>
+          <L.Maximize size={14} />
         </button>
       </div>
-      {row(<SquareSplitHorizontal size={15} />, "Split view", "", () => invoke("tab_split", {}))}
-      {row(<BookOpenText size={15} />, "Reader mode", "", () => invoke("reader", { id }))}
-      {row(<SidebarSimple size={15} />, "Compact mode", "", async () => {
-        const s = await invoke<Record<string, unknown>>("settings_get");
-        await invoke("settings_set", { settings: { ...s, compact: !s.compact } });
-      })}
-      {row(<Printer size={15} />, "Print", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
-      {row(<Code size={15} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
-      <div className="my-1 h-px bg-fg/[0.07]" />
-      {row(<PaintBrush size={15} />, "Themes", "", () => invoke("tab_new", { url: "eywa://settings/appearance" }))}
-      {row(<Broom size={15} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
-      {row(<GearSix size={15} />, "Settings", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+      {sep}
+      {row(<L.Printer {...ic} />, "Print…", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
+      {row(<L.Search {...ic} />, "Find on page", "Ctrl+F", () => invoke("overlay_msg", { msg: { type: "find" } }))}
+      {row(<L.Columns2 {...ic} />, "Split view", "", () => invoke("tab_split", {}))}
+      {row(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
+      {row(<L.CodeXml {...ic} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
+      {sep}
+      {row(<L.CircleHelp {...ic} />, "Help", "", () => invoke("tab_new", { url: "https://eywa.lol/support" }))}
+      {row(<L.Settings {...ic} />, "Settings", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+      {row(<L.LogOut {...ic} />, "Exit", "", () => invoke("window_action", { action: "close" }))}
     </div>
   );
 }
@@ -306,10 +332,13 @@ function Extensions() {
   };
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 pb-2 pt-4">
-        <PuzzlePiece size={17} className="text-fg/70" />
-        <span className="text-[14px] font-semibold">Extensions</span>
+      <div className="flex items-center gap-2 px-4 pb-1 pt-3.5">
+        <span className="flex-1 text-[15px] font-semibold">Extensions</span>
+        <button className="ib !h-7 !w-7" title="Close" onClick={close}>
+          <L.X size={15} />
+        </button>
       </div>
+      {list && list.length > 0 && <p className="px-4 pb-1.5 text-[12px] text-fg/50">Pin one to give it a button in the toolbar.</p>}
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5">
         {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/45">No extensions yet. Open one in the Chrome Web Store or Edge Add-ons and click “Add to eywa” in the address bar.</p>}
         {list?.map((e) => (
@@ -336,7 +365,7 @@ function Extensions() {
               </button>
             )}
             <button className="ib !h-7 !w-7" title={pins.includes(e.id) ? "Unpin from toolbar" : "Pin to toolbar"} onClick={() => pin(e.id)}>
-              {pins.includes(e.id) ? <PushPin size={14} weight="fill" style={{ color: "var(--accent)" }} /> : <PushPin size={14} />}
+              {pins.includes(e.id) ? <L.Pin size={15} fill="currentColor" style={{ color: "var(--accent)" }} /> : <L.Pin size={15} strokeWidth={1.75} />}
             </button>
           </div>
         ))}
@@ -349,7 +378,7 @@ function Extensions() {
             close();
           }}
         >
-          <GearSix size={15} className="text-fg/55" />
+          <L.Settings size={16} strokeWidth={1.75} className="text-fg/65" />
           <span className="flex-1 text-[13px]">Manage extensions</span>
         </button>
         <button
@@ -727,6 +756,19 @@ function TabSearch() {
   );
 }
 
+/** a file's kind, from its name: the icon in the downloads list */
+function FileIcon({ name }: { name: string }) {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  const p = { size: 18, strokeWidth: 1.6 };
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return <L.FileArchive {...p} />;
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].includes(ext)) return <L.FileImage {...p} />;
+  if (["mp4", "webm", "mov", "mkv"].includes(ext)) return <L.FileVideo {...p} />;
+  if (["mp3", "wav", "ogg", "flac", "m4a"].includes(ext)) return <L.FileAudio {...p} />;
+  if (["exe", "msi"].includes(ext)) return <L.AppWindow {...p} />;
+  if (["pdf", "txt", "doc", "docx", "md"].includes(ext)) return <L.FileText {...p} />;
+  return <L.File {...p} />;
+}
+
 function DownloadsPanel() {
   const [list, setList] = useState<Download[]>([]);
   useEffect(() => {
@@ -735,30 +777,38 @@ function DownloadsPanel() {
   }, []);
   return (
     <div className="flex h-full flex-col">
-      <p className="px-4 pb-1 pt-3 text-[13px] font-semibold">Recent downloads</p>
+      <div className="flex items-center px-4 pb-1 pt-3.5">
+        <span className="flex-1 text-[15px] font-semibold">Recent downloads</span>
+        <button className="ib !h-7 !w-7" title="Close" onClick={close}>
+          <L.X size={15} />
+        </button>
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
         {list.slice(0, 6).map((d) => (
-          <div key={d.id} className="row">
-            {d.state === "running" ? <CircleNotch size={16} className="animate-spin" style={{ color: "var(--accent)" }} /> : d.state === "done" ? <CheckCircle size={16} className="text-fg/60" /> : <WarningCircle size={16} className="text-red-400" />}
-            <button className="min-w-0 flex-1 truncate text-left text-[13px] disabled:text-fg/50" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
-              {d.name}
+          <div key={d.id} className="row group items-center">
+            <span className={d.state === "failed" ? "text-red-400" : "text-fg/65"}>{d.state === "running" ? <L.LoaderCircle size={18} className="animate-spin" style={{ color: "var(--accent)" }} /> : <FileIcon name={d.name} />}</span>
+            <button className="min-w-0 flex-1 text-left disabled:opacity-60" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
+              <span className="block truncate text-[13px]">{d.name}</span>
+              <span className="block text-[11.5px] text-fg/45">{d.state === "running" ? "Downloading…" : d.state === "failed" ? "Failed" : timeAgo(d.at)}</span>
             </button>
             {d.state === "done" && (
-              <button className="ib !h-7 !w-7" title="Show in folder" onClick={() => invoke("download_open", { path: d.path, reveal: true })}>
-                <FolderOpen size={14} />
+              <button className="ib !h-7 !w-7 opacity-0 group-hover:opacity-100" title="Show in folder" onClick={() => invoke("download_open", { path: d.path, reveal: true })}>
+                <L.FolderOpen size={15} strokeWidth={1.75} />
               </button>
             )}
           </div>
         ))}
       </div>
       <button
-        className="row m-1.5 mt-0 text-[13px]"
+        className="row m-1.5 mt-0 border-t pt-2.5 text-[13px]"
+        style={{ borderColor: "var(--line)" }}
         onClick={() => {
           invoke("tab_new", { url: "eywa://downloads" });
           close();
         }}
       >
-        <DownloadSimple size={15} className="text-fg/55" /> All downloads
+        <span className="flex-1 text-left">All downloads</span>
+        <L.ExternalLink size={14} className="text-fg/45" />
       </button>
     </div>
   );

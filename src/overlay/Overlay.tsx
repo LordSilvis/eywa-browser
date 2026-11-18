@@ -159,6 +159,7 @@ function Suggest({ items, sel }: { items: Item[]; sel: number }) {
 
 function Shields({ tab }: { tab: Tab | null }) {
   const [info, setInfo] = useState<ShieldsInfo | null>(null);
+  const [settings, setSettings] = useSettings();
   const [busy, setBusy] = useState(false);
   const load = () => invoke<ShieldsInfo>("shields_info", { url: tab?.url }).then(setInfo).catch(() => {});
   useEffect(() => {
@@ -170,39 +171,50 @@ function Shields({ tab }: { tab: Tab | null }) {
       b();
     };
   }, [tab?.url]);
-  if (!info) return null;
+  if (!info || !settings) return null;
   const site = info.site;
-  const on_ = info.enabled && info.siteOn;
+  const up = info.enabled && info.siteOn;
+  const opt = (icon: React.ReactNode, label: string, value: boolean, set: (v: boolean) => void, sub?: string) => (
+    <div className="flex items-center gap-3 px-1 py-2">
+      <span className="grid w-5 place-items-center text-fg/60">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px]">{label}</span>
+        {sub && <span className="block text-[11.5px] text-fg/45">{sub}</span>}
+      </span>
+      <Switch on={value} label={label} onChange={set} />
+    </div>
+  );
+  const ic = { size: 16, strokeWidth: 1.75 };
   return (
-    <div className="flex h-full flex-col">
-      <div className="px-4 pb-4 pt-4">
-        <div className="flex items-center gap-2">
-          <ShieldCheck size={18} weight="fill" style={{ color: on_ ? "var(--accent)" : undefined }} className={on_ ? "" : "text-fg/30"} />
-          <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{site ?? "Shields"}</span>
-          {site && <Switch on={info.siteOn} label="Shields for this site" onChange={(v) => invoke("shields_site", { site, on: v })} />}
+    <div className="flex h-full flex-col overflow-y-auto">
+      {/* brave style: the site, one big switch, the count */}
+      <div className="flex items-center gap-3 px-4 pb-3 pt-4">
+        {tab ? <TabIcon t={tab} size={30} /> : <L.Globe size={28} />}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] font-semibold">{site ?? "Shields"}</p>
+          <p className="text-[12.5px] text-fg/60">{site ? (info.siteOn ? <>Shields are <b className="text-fg">up</b> for this site</> : <>Shields are <b className="text-fg">down</b> for this site</>) : "Nothing to block on this page"}</p>
         </div>
-        <p className="mt-0.5 text-[12px] text-fg/50">{site ? (info.siteOn ? "Shields are up for this site" : "Shields are down for this site") : "Nothing to block on this page"}</p>
-        <div className="mt-4 flex items-baseline gap-2 rounded-lg bg-fg/[0.05] px-3 py-2.5">
-          <span className="text-[26px] font-semibold tabular-nums leading-none">{on_ ? info.blocked : 0}</span>
-          <span className="text-[12px] text-fg/55">ads & trackers blocked on this page</span>
-        </div>
-        {site && !info.siteOn && <p className="mt-2 text-[12px] text-fg/50">Site broken with shields up? Keeping them down here only affects {site}.</p>}
+        {site && <Switch on={info.siteOn} label="Shields for this site" onChange={(v) => invoke("shields_site", { site, on: v })} />}
       </div>
-      <div className="mx-4 h-px bg-fg/[0.07]" />
-      <div className="space-y-0.5 p-2">
-        <div className="row !cursor-default">
-          <span className="flex-1 text-[13px]">Shields everywhere</span>
-          <Switch
-            on={info.enabled}
-            label="Shields everywhere"
-            onChange={async (v) => {
-              const s = await invoke<Record<string, unknown>>("settings_get");
-              await invoke("settings_set", { settings: { ...s, shields: v } });
-            }}
-          />
-        </div>
+      <div className="mx-4 rounded-xl px-4 py-3" style={{ background: "rgb(var(--fg) / 0.06)" }}>
+        <span className="mr-2 text-[22px] font-semibold tabular-nums" style={up ? { color: "var(--accent)" } : undefined}>
+          {up ? info.blocked : 0}
+        </span>
+        <span className="text-[13px] text-fg/70">trackers, ads and more blocked</span>
+      </div>
+
+      <p className="mt-4 flex items-center gap-2 px-4 text-[12.5px] font-medium" style={{ color: "var(--accent)" }}>
+        <L.Settings2 size={15} /> Options
+      </p>
+      <div className="mx-3 mt-1 divide-y divide-fg/[0.06] px-1">
+        {opt(<L.Hand {...ic} />, "Block trackers & ads", info.enabled, (v) => setSettings({ shields: v }), "On every site")}
+        {opt(<L.Cookie {...ic} />, "Close cookie banners", settings.block_cookie_banners, (v) => setSettings({ block_cookie_banners: v }))}
+        {opt(<L.Eraser {...ic} />, "Forget me when eywa closes", settings.clear_on_exit, (v) => setSettings({ clear_on_exit: v }), "History, cookies and cache")}
+      </div>
+
+      <div className="mt-auto grid grid-cols-2 gap-2 px-4 pb-3 pt-4">
         <button
-          className="row w-full text-left"
+          className="btn !h-9 justify-center !rounded-full"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -211,22 +223,21 @@ function Shields({ tab }: { tab: Tab | null }) {
             load();
           }}
         >
-          <ClockClockwise size={15} className={`text-fg/55 ${busy ? "animate-spin" : ""}`} />
-          <span className="flex-1 text-[13px]">{busy ? "Updating filter lists…" : "Update filter lists"}</span>
-          <span className="text-[11.5px] text-fg/35">{info.updated ? timeAgo(info.updated * 1000) : info.ready ? "" : "loading"}</span>
+          <L.RefreshCw size={14} className={busy ? "animate-spin" : ""} /> {busy ? "Updating…" : "Filter lists"}
         </button>
         <button
-          className="row w-full text-left"
+          className="btn !h-9 justify-center !rounded-full"
           onClick={() => {
-            invoke("tab_new", { url: "eywa://shields" });
+            invoke("tab_new", { url: "eywa://settings/privacy" });
             close();
           }}
         >
-          <GearSix size={15} className="text-fg/55" />
-          <span className="flex-1 text-[13px]">Shields settings</span>
-          <span className="text-[11.5px] tabular-nums text-fg/35">{info.filters ? `${Math.round(info.filters / 1000)}k rules` : ""}</span>
+          Global settings
         </button>
       </div>
+      <p className="border-t px-4 py-2.5 text-center text-[11.5px] leading-snug text-fg/45" style={{ borderColor: "var(--line)" }}>
+        Site looks broken? Try it with shields down. {info.filters ? `${Math.round(info.filters / 1000)}k rules · updated ${info.updated ? timeAgo(info.updated * 1000) : "now"}` : ""}
+      </p>
     </div>
   );
 }

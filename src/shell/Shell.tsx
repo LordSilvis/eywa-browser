@@ -125,6 +125,16 @@ export function Shell() {
   }, []);
 
   useEffect(() => on<boolean>("maximized", setMaxed), []);
+  // an extension came in through the store's own "Add to Chrome" button: show it
+  useEffect(
+    () =>
+      on<{ ok: boolean; name?: string; error?: string }>("ext-installed", (r) => {
+        if (!r.ok) return alert(`Couldn't add the extension: ${r.error}`);
+        const el = document.getElementById("ext-btn");
+        if (el) openPanel({ kind: "extensions" }, el, 320, 420);
+      }),
+    [],
+  );
   useEffect(() => on("overlay-closed", () => setPanel(null)), []);
   useEffect(() => {
     invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => u && setUpdate(u)).catch(() => {});
@@ -396,7 +406,7 @@ export function Shell() {
       <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
-      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />}
+      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />}
       {(showTool(custom, "split") || inSplit) && (
         <button className={`ib ${inSplit ? "on-state" : ""}`} title={inSplit ? "Close split view" : "Split view"} onClick={() => run("split")}>
           <ISplit filled={inSplit} />
@@ -574,7 +584,7 @@ export function Shell() {
                 <Omnibox ref={omniRef} tab={tab} right={omniRight} />
               </div>
               <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
-              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />
+              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />
               <button className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
                 <IPuzzle />
               </button>

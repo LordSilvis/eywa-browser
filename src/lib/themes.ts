@@ -127,7 +127,10 @@ export function useTheme(): Theme {
       document.documentElement.dataset.anim = s.animations ?? "lively";
       const th = themeById(s.theme);
       apply(th);
-      applyCustom(customOf(s));
+      const c = customOf(s);
+      applyCustom(c);
+      // the frame tells rust the colours, for pages rust draws itself (the error page)
+      if (location.hash.startsWith("#/shell")) invoke("theme_sync", { page: th.page, fg: th.fg, accent: c.accent ?? th.accent }).catch(() => {});
       setT(th);
       try {
         localStorage.setItem("eywa.theme", th.id);

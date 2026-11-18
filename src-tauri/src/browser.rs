@@ -90,6 +90,8 @@ pub struct Browser {
     dirty: AtomicBool,
     /// the open tabs changed and session.json needs writing (done every 400 ms at most, not on every change)
     session_dirty: AtomicBool,
+    /// tabs that just started a download: their "failed" navigation isn't an error (the page became a file)
+    pub dl_recent: Mutex<HashMap<u32, std::time::Instant>>,
 }
 
 pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome"];
@@ -168,7 +170,7 @@ pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
 
 impl Browser {
     pub fn new(store: Arc<Store>, downloads: PathBuf) -> Self {
-        Self { inner: Mutex::new(Inner { next_id: 1, workspace: 1, ..Default::default() }), store, downloads, allow_internal: Mutex::new(HashMap::new()), pending: Arc::new(Mutex::new(HashMap::new())), download_log: Mutex::new(vec![]), error_pages: Mutex::new(HashMap::new()), last_seen: Mutex::new(HashMap::new()), dirty: AtomicBool::new(false), session_dirty: AtomicBool::new(false) }
+        Self { inner: Mutex::new(Inner { next_id: 1, workspace: 1, ..Default::default() }), store, downloads, allow_internal: Mutex::new(HashMap::new()), pending: Arc::new(Mutex::new(HashMap::new())), download_log: Mutex::new(vec![]), error_pages: Mutex::new(HashMap::new()), last_seen: Mutex::new(HashMap::new()), dirty: AtomicBool::new(false), session_dirty: AtomicBool::new(false), dl_recent: Mutex::new(HashMap::new()) }
     }
 
     /// everything the ui needs to draw the tab list
@@ -407,6 +409,18 @@ impl Browser {
             .on_download(move |_wv, ev| {
                 match ev {
                     DownloadEvent::Requested { url, destination } => {
+                        // the page turned into a file: the tab isn't loading anymore, and it's no error
+                        me_dl.dl_recent.lock().insert(id, std::time::Instant::now());
+                        me_dl.update(id, |t| t.loading = false);
+                        me_dl.changed(&app_dl);
+                        // an extension from the chrome web store / edge add-ons ("Add to Chrome"): install it instead
+                        if let Some(ext_id) = crx_id(url.as_str()) {
+                            let (a, b) = (app_dl.clone(), me_dl.clone());
+                            tauri::async_runtime::spawn(async move {
+                                crate::install_from_store(a, b, ext_id).await;
+                            });
+                            return false;
+                        }
                         let name = destination.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| url.path_segments().and_then(|s| s.last().map(|x| x.to_string())).filter(|x| !x.is_empty()).unwrap_or_else(|| "download".into()));
                         let path = unique_path(&me_dl.downloads, &name);
                         *destination = path.clone();
@@ -636,6 +650,17 @@ impl Browser {
         let _ = wv.set_focus();
         Ok(())
     }
+}
+
+/// a store's .crx download → the extension's id
+fn crx_id(url: &str) -> Option<String> {
+    let lower = url.to_ascii_lowercase();
+    if !(lower.contains("/crx") || lower.contains(".crx")) {
+        return None;
+    }
+    let valid = |s: &str| s.len() == 32 && s.bytes().all(|b| (b'a'..=b'p').contains(&b));
+    let decoded = lower.replace("%3d", "=").replace("%26", "&");
+    decoded.split(|c: char| !c.is_ascii_alphanumeric()).find(|w| valid(w)).map(|w| w.to_string())
 }
 
 /// the address our own pages are served from (differs per platform)

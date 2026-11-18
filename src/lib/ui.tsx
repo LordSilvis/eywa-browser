@@ -2,22 +2,30 @@ import { Globe } from "@phosphor-icons/react";
 import { faviconFor } from "./api";
 import { useImgOk } from "./hooks";
 
-/** eywa's comet: a bright head with a tail */
+/** eywa's logo: the four-pointed star with its tail (the same as eywa.lol's), no background */
 export function CometMark({ size = 18, className = "" }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 64 64" className={className} aria-hidden>
       <defs>
         <linearGradient id="eywa-tail" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" style={{ stopColor: "var(--accent)", stopOpacity: 0 }} />
-          <stop offset="1" style={{ stopColor: "var(--accent)" }} />
+          <stop offset="0" stopColor="#7fa8f0" stopOpacity="0.1" />
+          <stop offset="0.6" stopColor="#a5c8ff" stopOpacity="0.8" />
+          <stop offset="1" stopColor="#eef4ff" />
+        </linearGradient>
+        <radialGradient id="eywa-glow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#cfe0ff" stopOpacity="0.8" />
+          <stop offset="1" stopColor="#a5c8ff" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="eywa-star" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="1" stopColor="#d6e5ff" />
         </linearGradient>
       </defs>
-      <path d="M2 22 L15.2 7.4 L16.6 8.8 Z" fill="url(#eywa-tail)" />
-      <path d="M4.5 22.5 L16.2 9.6 L17 10.4 Z" fill="url(#eywa-tail)" opacity=".6" />
-      <path d="M1 19 L14.4 6.8 L15.2 7.6 Z" fill="url(#eywa-tail)" opacity=".45" />
-      <circle cx="17" cy="7" r="4.6" style={{ fill: "var(--accent)" }} opacity=".25" />
-      <circle cx="17" cy="7" r="3" style={{ fill: "var(--accent)" }} />
-      <circle cx="17" cy="7" r="1.5" fill="#fff" />
+      <path d="M4 60 L38.5 17 L45.5 23.5 Z" fill="url(#eywa-tail)" />
+      <path d="M15 62 L44 26 L46.5 28.2 Z" fill="url(#eywa-tail)" opacity="0.75" />
+      <path d="M2 49 L35.8 17.6 L38 19.8 Z" fill="url(#eywa-tail)" opacity="0.75" />
+      <circle cx="42" cy="20" r="14" fill="url(#eywa-glow)" />
+      <path d="M42 5 C43.3 16.2 45.8 18.7 57 20 C45.8 21.3 43.3 23.8 42 35 C40.7 23.8 38.2 21.3 27 20 C38.2 18.7 40.7 16.2 42 5 Z" fill="url(#eywa-star)" />
     </svg>
   );
 }

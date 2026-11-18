@@ -17,14 +17,14 @@ export type Custom = {
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;
 
-/** one click to look like another browser (only the shape: colours stay your theme's unless it says so) */
+/** a whole look in one click (the shape; colours stay the theme's unless it sets an accent) */
 export const STYLES: { id: string; name: string; hint: string; set: Partial<Custom>; layout?: Settings["tabs"] }[] = [
-  { id: "eywa", name: "eywa", hint: "Soft corners, classic tabs, eywa blue.", set: { accent: null, corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
-  { id: "chrome", name: "Chrome", hint: "Tabs that grow out of the toolbar.", set: { accent: "#8ab4f8", corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
-  { id: "brave", name: "Brave", hint: "Classic tabs with a warm accent.", set: { accent: "#ff7a50", corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
-  { id: "comet", name: "Comet", hint: "Pill tabs, round corners, teal.", set: { accent: "#22b8cf", corners: "round", density: "normal", tabStyle: "pills" }, layout: "top" },
-  { id: "firefox", name: "Firefox", hint: "Floating tabs that sit on the bar.", set: { accent: "#00ddff", corners: "soft", density: "normal", tabStyle: "floating" }, layout: "top" },
-  { id: "zen", name: "Zen", hint: "Tabs down the side, slim, round.", set: { accent: "#f47d5c", corners: "round", density: "compact", tabStyle: "pills" }, layout: "side" },
+  { id: "eywa", name: "Comet", hint: "eywa's own: soft corners, classic tabs, sky blue.", set: { accent: null, corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
+  { id: "chrome", name: "Classic", hint: "Tabs that grow out of the toolbar.", set: { accent: "#8ab4f8", corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
+  { id: "brave", name: "Ember", hint: "Classic tabs with a warm glow.", set: { accent: "#ff7a50", corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
+  { id: "comet", name: "Orbit", hint: "Pill tabs, round corners, teal.", set: { accent: "#22b8cf", corners: "round", density: "normal", tabStyle: "pills" }, layout: "top" },
+  { id: "firefox", name: "Float", hint: "Tabs that float on the bar.", set: { accent: "#00ddff", corners: "soft", density: "normal", tabStyle: "floating" }, layout: "top" },
+  { id: "zen", name: "Drift", hint: "Tabs down the side, slim and round.", set: { accent: "#f47d5c", corners: "round", density: "compact", tabStyle: "pills" }, layout: "side" },
 ];
 
 export const ACCENTS = ["#a5c8ff", "#8ab4f8", "#22b8cf", "#5ef0b4", "#9bd77a", "#f5cd30", "#ff9a6a", "#ff7a50", "#f47d5c", "#ff6b9a", "#c9a2ff", "#e0e0e0"];

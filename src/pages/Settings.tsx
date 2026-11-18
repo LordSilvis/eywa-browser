@@ -1046,7 +1046,7 @@ function Customize({ s, set }: P) {
   return (
     <Part id="customize">
       <H>Browser style</H>
-      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">One click for the shape of another browser. Your theme's colours stay.</p>
+      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">A whole look in one click. Your theme's colours stay.</p>
       <div className="mb-2 grid grid-cols-3 gap-3">
         {STYLES.map((st) => (
           <button

@@ -1561,3 +1561,118 @@ html:not([data-skin])[data-corners="round"] .card {
 html:not([data-skin])[data-corners="round"] :is(.omni, .btn, .field) {
   border-radius: 999px;
 }
+
+/* welcome: things rise in, orbits draw themselves, the big white pill button */
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(10px);
+  }
+}
+.welcome-rise {
+  animation: welcome-rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.welcome-orbit {
+  stroke-dasharray: 2400;
+  stroke-dashoffset: 2400;
+  animation: welcome-orbit 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes welcome-orbit {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 22px 6px 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff, #e1e9f7);
+  color: #0b0d13;
+  font-size: 16px;
+  font-weight: 500;
+  box-shadow: 0 16px 44px -12px color-mix(in srgb, var(--accent) 70%, transparent);
+  transition: transform 0.15s;
+}
+.pill:active {
+  transform: scale(0.97);
+}
+.pill-c {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #0b0d13;
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.welcome-float {
+  animation: welcome-float 6s ease-in-out infinite;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+@keyframes welcome-float {
+  50% {
+    transform: translate(4px, -8px) rotate(-3deg);
+  }
+}
+.welcome-halo {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 30%, transparent), transparent);
+  animation: welcome-halo 4s ease-in-out infinite;
+}
+@keyframes welcome-halo {
+  50% {
+    transform: scale(1.25);
+    opacity: 0.55;
+  }
+}
+.welcome-twinkle {
+  opacity: 0.25;
+  animation: welcome-twinkle 4s ease-in-out infinite;
+}
+@keyframes welcome-twinkle {
+  50% {
+    opacity: 0.9;
+  }
+}
+.welcome-turn {
+  animation: welcome-turn 90s linear infinite;
+}
+@keyframes welcome-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.welcome-drift {
+  animation: welcome-drift 14s ease-in-out infinite;
+}
+@keyframes welcome-drift {
+  50% {
+    transform: translateY(-14px);
+  }
+}
+.welcome-streak {
+  opacity: 0;
+  animation: welcome-streak 10s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+@keyframes welcome-streak {
+  0% {
+    opacity: 0;
+    transform: rotate(-32deg) translateX(-160px) scaleX(0.4);
+  }
+  4% {
+    opacity: 1;
+  }
+  14% {
+    opacity: 0;
+    transform: rotate(-32deg) translateX(520px);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-32deg) translateX(520px);
+  }
+}
+html[data-anim="off"] .welcome-streak {
+  display: none;
+}

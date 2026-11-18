@@ -480,6 +480,10 @@ mod imp {
                         if status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED || status == COREWEBVIEW2_WEB_ERROR_STATUS_VALID_AUTHENTICATION_CREDENTIALS_REQUIRED {
                             return Ok(());
                         }
+                        // the link was a file: the download goes on, an error page here would cut it off
+                        if b.dl_recent.lock().get(&id).map(|t| t.elapsed().as_secs() < 15).unwrap_or(false) {
+                            return Ok(());
+                        }
                         let failed = b.pending.lock().get(&lbl).cloned().unwrap_or_default();
                         if !failed.starts_with("http") {
                             return Ok(());
@@ -673,16 +677,21 @@ mod imp {
             COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED => ("Too many redirects", format!("<b>{}</b> keeps sending eywa somewhere else. Clearing its cookies may help.", esc(&host))),
             _ => ("This page didn't load", format!("Something went wrong while opening <b>{}</b>.", esc(&host))),
         };
+        let (bg, fg, accent) = crate::THEME_COLORS.lock().clone();
         format!(
             r##"<!doctype html><html><head><meta charset="utf-8"><title>{host}</title><style>
-html,body{{height:100%;margin:0}}body{{background:#0d0f14;color:#e9ecf2;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
+:root{{--bg:{bg};--fg:{fg};--accent:{accent}}}
+html,body{{height:100%;margin:0}}body{{background:var(--bg);color:rgb(var(--fg));font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
 .box{{max-width:520px;padding:32px}}svg{{display:block;margin-bottom:22px}}h1{{font-size:26px;font-weight:600;margin:0 0 10px}}
-p{{font-size:15px;line-height:1.6;color:rgba(233,236,242,.65);margin:0 0 24px}}b{{color:#e9ecf2;font-weight:600}}
-a.btn{{display:inline-block;background:#a5c8ff;color:#0b1020;text-decoration:none;font-weight:600;font-size:14px;padding:9px 18px;border-radius:9px}}
-a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:28px;font-size:12px;color:rgba(233,236,242,.35);word-break:break-all}}
-</style></head><body><div class="box">
-<svg width="44" height="44" viewBox="0 0 24 24"><path d="M2 22 L15.2 7.4 L16.6 8.8 Z" fill="#a5c8ff" opacity=".35"/><circle cx="17" cy="7" r="3" fill="#a5c8ff"/><circle cx="17" cy="7" r="1.5" fill="#fff"/></svg>
-<h1>{title}</h1><p>{text}</p><a class="btn" href="{href}">Try again</a><small>{shown}</small></div></body></html>"##,
+h1{{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:44px;letter-spacing:-.02em;line-height:1.05}}
+p{{font-size:15px;line-height:1.6;color:rgb(var(--fg)/.65);margin:0 0 26px}}b{{color:rgb(var(--fg));font-weight:600}}
+a.btn{{display:inline-flex;align-items:center;gap:10px;background:rgb(var(--fg));color:var(--bg);text-decoration:none;font-weight:500;font-size:14px;padding:6px 18px 6px 6px;border-radius:999px}}
+a.btn i{{width:30px;height:30px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-style:normal;color:rgb(var(--fg))}}
+a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-size:12px;color:rgb(var(--fg)/.35);word-break:break-all}}
+.glow{{position:fixed;left:-10%;top:-30%;width:70%;height:80%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 18%,transparent),transparent);pointer-events:none}}
+</style></head><body><div class="glow"></div><div class="box">
+<svg width="56" height="56" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7fa8f0" stop-opacity=".1"/><stop offset=".6" stop-color="#a5c8ff" stop-opacity=".8"/><stop offset="1" stop-color="#eef4ff"/></linearGradient><radialGradient id="g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#cfe0ff" stop-opacity=".8"/><stop offset="1" stop-color="#a5c8ff" stop-opacity="0"/></radialGradient></defs><path d="M4 60 L38.5 17 L45.5 23.5 Z" fill="url(#t)"/><path d="M15 62 L44 26 L46.5 28.2 Z" fill="url(#t)" opacity=".75"/><path d="M2 49 L35.8 17.6 L38 19.8 Z" fill="url(#t)" opacity=".75"/><circle cx="42" cy="20" r="14" fill="url(#g)"/><path d="M42 5 C43.3 16.2 45.8 18.7 57 20 C45.8 21.3 43.3 23.8 42 35 C40.7 23.8 38.2 21.3 27 20 C38.2 18.7 40.7 16.2 42 5 Z" fill="#fff"/></svg>
+<h1>{title}</h1><p>{text}</p><a class="btn" href="{href}"><i>&#8635;</i>Try again</a><small>{shown}</small></div></body></html>"##,
             host = esc(&host),
             title = title,
             text = text,

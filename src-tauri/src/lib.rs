@@ -66,6 +66,48 @@ fn per_machine() -> bool {
     ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|k| std::env::var(k).ok()).any(|p| !p.is_empty() && exe.starts_with(&p.to_lowercase()))
 }
 
+/// the theme's colours (page background, text as "r g b", accent) for pages rust draws itself (the error page)
+pub static THEME_COLORS: Lazy<Mutex<(String, String, String)>> = Lazy::new(|| Mutex::new(("#0d0f14".into(), "236 238 242".into(), "#a5c8ff".into())));
+
+/// the frame tells rust its colours whenever the theme changes
+#[tauri::command]
+async fn theme_sync(wv: Webview, page: String, fg: String, accent: String) -> R<()> {
+    guard(&wv)?;
+    let ok = |s: &str| s.len() < 40 && s.chars().all(|c| c.is_ascii_alphanumeric() || " #(),.%".contains(c));
+    if ok(&page) && ok(&fg) && ok(&accent) {
+        *THEME_COLORS.lock() = (page, fg, accent);
+    }
+    Ok(())
+}
+
+/// install an extension in the background (the store's own "Add to Chrome" button lands here)
+pub async fn install_from_store(app: AppHandle, b: Arc<Browser>, id: String) {
+    match do_ext_install(&app, &b, &id).await {
+        Ok(v) => b.emit_all(&app, "ext-installed", json!({ "ok": true, "name": v["name"] })),
+        Err(e) => b.emit_all(&app, "ext-installed", json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn do_ext_install(app: &AppHandle, b: &Arc<Browser>, input: &str) -> R<Value> {
+    let folder = ext::install(&b.store.dir, input).await?;
+    // load it right away (tabs opened later pick up the whole folder by themselves)
+    let mut live = Value::Null;
+    if let Some(t) = any_tab(app, b) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        win::ext_add(&t, folder.clone(), move |r| {
+            let _ = tx.send(r);
+        });
+        live = match tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(15))).await {
+            Ok(Ok(Ok(id))) => json!({ "ok": true, "id": id }),
+            Ok(Ok(Err(e))) => json!({ "ok": false, "error": e }),
+            _ => json!({ "ok": false, "error": "timeout" }),
+        };
+    }
+    let list = ext::installed(&b.store.dir);
+    b.emit_all(app, "extensions", &list);
+    Ok(json!({ "installed": list, "live": live, "name": ext::display_name(&folder) }))
+}
+
 /// what the popup layer is showing right now
 static PANEL: Lazy<Mutex<Value>> = Lazy::new(|| Mutex::new(Value::Null));
 static HTTP: Lazy<reqwest::Client> = Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_millis(1800)).user_agent("eywa-browser").build().unwrap());
@@ -769,23 +811,7 @@ fn any_tab(app: &AppHandle, b: &Browser) -> Option<Webview> {
 #[tauri::command]
 async fn ext_install(wv: Webview, app: AppHandle, b: B<'_>, input: String) -> R<Value> {
     guard(&wv)?;
-    let folder = ext::install(&b.store.dir, &input).await?;
-    // load it right away (tabs opened later pick up the whole folder by themselves)
-    let mut live = Value::Null;
-    if let Some(t) = any_tab(&app, &b) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        win::ext_add(&t, folder.clone(), move |r| {
-            let _ = tx.send(r);
-        });
-        live = match rx.recv_timeout(Duration::from_secs(15)) {
-            Ok(Ok(id)) => json!({ "ok": true, "id": id }),
-            Ok(Err(e)) => json!({ "ok": false, "error": e }),
-            Err(_) => json!({ "ok": false, "error": "timeout" }),
-        };
-    }
-    let list = ext::installed(&b.store.dir);
-    b.emit_all(&app, "extensions", &list);
-    Ok(json!({ "installed": list, "live": live, "name": ext::display_name(&folder) }))
+    do_ext_install(&app, b.inner(), &input).await
 }
 
 /// on = Some(bool) switch, None = remove
@@ -1113,7 +1139,25 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
         let _ = tx.send(l);
     });
     let live = rx.recv_timeout(Duration::from_secs(10)).unwrap_or_default();
-    let wid = live.iter().find(|x| x.name == e.name).map(|x| x.id.clone()).ok_or("the extension isn't loaded yet, restart eywa once")?;
+    // WebView2 may name it in another language: match loosely, and if it really isn't there, load it now
+    let norm = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let (want, first) = (norm(&e.name), norm(e.name.split([' ', '-', ':', '|']).next().unwrap_or("")));
+    let found = live
+        .iter()
+        .find(|x| x.id == e.id || norm(&x.name) == want)
+        .or_else(|| live.iter().find(|x| !first.is_empty() && first.len() >= 3 && norm(&x.name).starts_with(&first)))
+        .map(|x| x.id.clone());
+    let wid = match found {
+        Some(w) => w,
+        None => {
+            let folder = ext::dir(&b.store.dir).join(&e.id);
+            let (tx, rx) = std::sync::mpsc::channel();
+            win::ext_add(&t, folder, move |r| {
+                let _ = tx.send(r);
+            });
+            rx.recv_timeout(Duration::from_secs(15)).map_err(|_| "the extension didn't load in time, try again".to_string())??
+        }
+    };
     let url = Url::parse(&format!("chrome-extension://{wid}/{rel}")).map_err(|e| e.to_string())?;
     if page == "options" {
         b.inner().open(&app, url, true)?;
@@ -1474,6 +1518,7 @@ pub fn run() {
             clear_data,
             make_default,
             update_check,
+            theme_sync,
             settings_reset,
             import_sources,
             import_run,

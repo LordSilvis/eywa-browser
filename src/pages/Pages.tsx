@@ -1,6 +1,8 @@
 // our own pages, opened in tabs as eywa://<page>
 import { useEffect } from "react";
-import { PAGE_TITLES } from "@/lib/api";
+import * as L from "lucide-react";
+import { invoke, PAGE_TITLES } from "@/lib/api";
+import { CometMark } from "@/lib/ui";
 import { NewTab } from "./NewTab";
 import { HistoryPage } from "./History";
 import { BookmarksPage } from "./Bookmarks";
@@ -34,20 +36,57 @@ export function Pages({ page }: { page: string }) {
   }
 }
 
-/** the frame every page except the new tab uses */
-export function PageShell({ title, sub, icon, right, children }: { title: string; sub?: string; icon: React.ReactNode; right?: React.ReactNode; children: React.ReactNode }) {
+const LIBRARY = [
+  { id: "history", name: "History", icon: L.History },
+  { id: "bookmarks", name: "Bookmarks", icon: L.Bookmark },
+  { id: "downloads", name: "Downloads", icon: L.Download },
+  { id: "shields", name: "Shields", icon: L.ShieldCheck },
+] as const;
+
+/** the frame for history, bookmarks, downloads and shields: comet style, a bar on top with the title and a search,
+ * the other library pages on the left, the content in the middle sliding in */
+export function PageShell({ title, sub, right, children, search }: { title: string; sub?: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; search?: { value: string; set: (v: string) => void; placeholder: string } }) {
+  const here = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];
   return (
-    <div className="min-h-full" style={{ background: "var(--page)" }}>
-      <div className="mx-auto max-w-[820px] px-8 pb-24 pt-10">
-        <header className="mb-7 flex items-center gap-3">
-          <span className="text-fg/70">{icon}</span>
-          <div className="min-w-0 flex-1">
-            <h1 className="serif text-[34px] leading-none">{title}</h1>
-            {sub && <p className="text-[13px] text-fg/50">{sub}</p>}
+    <div className="min-h-screen" style={{ background: "var(--strip)" }}>
+      <header className="sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ background: "var(--strip)", borderColor: "var(--line)" }}>
+        <p className="flex w-[250px] shrink-0 items-center gap-2.5">
+          <CometMark size={22} />
+          <span className="text-[19px] font-semibold tracking-[-0.01em]">{title}</span>
+        </p>
+        {search ? (
+          <label className="mx-auto flex h-10 w-full max-w-[720px] items-center gap-2.5 rounded-xl px-3.5 ring-1 ring-fg/10 focus-within:ring-2" style={{ background: "var(--field)", ["--tw-ring-color" as string]: "color-mix(in srgb, var(--accent) 60%, transparent)" }}>
+            <L.Search size={16} className="text-fg/50" />
+            <input value={search.value} onChange={(e) => search.set(e.target.value)} placeholder={search.placeholder} autoFocus className="h-full flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fg/40" />
+            {search.value && (
+              <button className="ib !h-6 !w-6" title="Clear" onClick={() => search.set("")}>
+                <L.X size={13} />
+              </button>
+            )}
+          </label>
+        ) : (
+          <div className="flex-1" />
+        )}
+        <div className="flex w-[250px] shrink-0 justify-end">{right}</div>
+      </header>
+      <div className="flex">
+        <nav className="sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 px-3 py-4">
+          {LIBRARY.map((x) => (
+            <button key={x.id} onClick={() => invoke("go", { input: `eywa://${x.id}` })} className={`row mb-0.5 w-full text-left text-[14px] ${here === x.id ? "sel font-semibold" : ""}`} style={here === x.id ? { color: "var(--accent)" } : undefined}>
+              <x.icon size={18} strokeWidth={1.75} /> {x.name}
+            </button>
+          ))}
+          <div className="mx-3 my-3 h-px" style={{ background: "var(--line)" }} />
+          <button onClick={() => invoke("go", { input: "eywa://settings" })} className="row mb-0.5 w-full text-left text-[14px]">
+            <L.Settings size={18} strokeWidth={1.75} /> Settings
+          </button>
+        </nav>
+        <main className="min-w-0 flex-1 px-10 pb-24 pt-8">
+          <div className="page-in mx-auto max-w-[860px]">
+            {sub && <p className="mb-6 text-[13.5px] text-fg/55">{sub}</p>}
+            {children}
           </div>
-          {right}
-        </header>
-        {children}
+        </main>
       </div>
     </div>
   );

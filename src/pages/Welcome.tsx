@@ -8,7 +8,7 @@ import { background, themeById, THEMES } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
 import { CometMark } from "@/lib/ui";
 
-const PICKS = ["nova", "eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
+const PICKS = ["comet", "nova", "eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
 const STEPS = ["Hello", "Import", "Look", "Default"];
 
 export function Welcome() {
@@ -202,7 +202,11 @@ function Preview() {
 
 /** planets, orbit lines, twinkling stars and the odd shooting star behind everything (the eywa.lol look).
  * the planets lean a little toward the mouse */
-function Backdrop() {
+export function Sky({ planets = true }: { planets?: boolean }) {
+  return <Backdrop planets={planets} />;
+}
+
+function Backdrop({ planets = true }: { planets?: boolean }) {
   const [m, setM] = useState({ x: 0, y: 0 });
   useEffect(() => {
     const f = (e: PointerEvent) => setM({ x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 });
@@ -228,8 +232,8 @@ function Backdrop() {
       {stars.map((st, i) => (
         <span key={i} className="welcome-twinkle absolute rounded-full bg-white" style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s, animationDelay: `${st.d}s` }} />
       ))}
-      {planet("-left-[180px] top-[18%] h-[420px] w-[420px]", "#0a1f36", "#2d86c4", "#5fb3e0", "rgba(110,180,255,0.5)", 40)}
-      {planet("-right-[200px] bottom-[-120px] h-[480px] w-[480px]", "#24123d", "#8a3fa8", "#d9805c", "rgba(230,140,200,0.4)", 26)}
+      {planets && planet("-left-[180px] top-[18%] h-[420px] w-[420px]", "#0a1f36", "#2d86c4", "#5fb3e0", "rgba(110,180,255,0.5)", 40)}
+      {planets && planet("-right-[200px] bottom-[-120px] h-[480px] w-[480px]", "#24123d", "#8a3fa8", "#d9805c", "rgba(230,140,200,0.4)", 26)}
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">
         <path d="M-40 820 C 300 430, 900 330, 1640 260" stroke="rgba(165,200,255,0.25)" strokeWidth="1.2" className="welcome-orbit" />
         <path d="M420 900 C 260 620, 560 470, 860 520 S 1260 760, 1180 940" stroke="rgba(255,170,130,0.22)" strokeWidth="1.2" className="welcome-orbit" style={{ animationDelay: "0.4s" }} />

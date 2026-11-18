@@ -37,6 +37,7 @@ export function HistoryPage() {
       title="History"
       sub="Everything you opened, newest first. It stays on this computer."
       icon={<ClockCounterClockwise size={22} />}
+      search={{ value: q, set: setQ, placeholder: "Search history" }}
       right={
         confirm ? (
           <div className="flex gap-2">
@@ -61,10 +62,6 @@ export function HistoryPage() {
         )
       }
     >
-      <div className="mb-6 flex h-11 items-center gap-3 rounded-xl border border-fg/[0.08] bg-fg/[0.035] px-4 focus-within:border-[#a5c8ff]/40">
-        <MagnifyingGlass size={16} className="text-fg/45" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search history" className="h-full flex-1 bg-transparent text-[14px] outline-none placeholder:text-fg/35" autoFocus />
-      </div>
       {!items.length && <p className="py-16 text-center text-[14px] text-fg/40">{q ? "Nothing found." : "No history yet."}</p>}
       <div className="space-y-6">
         {groups.map(([label, list]) => (
@@ -73,7 +70,7 @@ export function HistoryPage() {
             <div className="card p-1.5">
               {list.map((it) => (
                 <div key={it.id} className="group row cursor-pointer" onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: it.url, background: true }) : invoke("go", { input: it.url }))} onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: it.url, background: true })}>
-                  <span className="w-14 shrink-0 text-[12px] tabular-nums text-fg/35">{new Date(it.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                  <span className="w-[68px] shrink-0 whitespace-nowrap text-[12px] tabular-nums text-fg/35">{new Date(it.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                   <Favicon url={it.url} size={16} />
                   <span className="min-w-0 flex-1 truncate text-[13.5px]">
                     {it.title || it.url}

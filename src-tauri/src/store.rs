@@ -50,6 +50,8 @@ pub struct Settings {
     pub clear_on_exit: bool,
     /// "lively" | "subtle" | "off": how much the browser moves
     pub animations: String,
+    /// downloads: ask where to save every file (a windows "save as" box) instead of straight into Downloads
+    pub ask_download: bool,
     /// you: name and picture (settings → you and eywa)
     pub profile: serde_json::Value,
     /// take tracking bits (utm_source, fbclid …) off links before the page loads
@@ -77,7 +79,7 @@ impl Default for Settings {
             show_bookmarks_bar: true,
             restore_session: true,
             block_trackers: true,
-            theme: "nova".into(),
+            theme: "comet".into(),
             tabs: "top".into(),
             show_stats: true,
             show_home: false,
@@ -93,6 +95,7 @@ impl Default for Settings {
             clear_on_exit: false,
             animations: "lively".into(),
             strip_tracking: true,
+            ask_download: true,
             profile: serde_json::json!({}),
             custom: serde_json::json!({}),
         }

@@ -21,7 +21,7 @@ const WORDS: &str = include_str!("../assets/sync-words.txt");
 const LEN: usize = 16;
 
 /// the settings that travel (not window sizes, the welcome flag, site permissions …)
-pub const SYNCED_KEYS: &[&str] = &["search", "shields", "shields_off", "show_bookmarks_bar", "theme", "tabs", "show_stats", "show_home", "memory_saver", "site_theme", "block_cookie_banners", "compact", "workspaces", "panels", "show_sidebar", "animations", "strip_tracking", "custom", "profile"];
+pub const SYNCED_KEYS: &[&str] = &["search", "shields", "shields_off", "show_bookmarks_bar", "theme", "tabs", "show_stats", "show_home", "memory_saver", "site_theme", "block_cookie_banners", "compact", "workspaces", "panels", "show_sidebar", "animations", "strip_tracking", "ask_download", "custom", "profile"];
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)

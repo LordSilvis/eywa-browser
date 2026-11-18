@@ -25,6 +25,8 @@ export type Theme = {
   skin?: "block" | "classic06" | "xp" | "seven" | "w98";
   /** the new tab layout this theme comes with (when the new tab is set to "like the theme") */
   newtab?: "launch" | "focus";
+  /** stars, planets and shooting stars moving on the new tab */
+  sky?: boolean;
   /** texture for the tab strip / toolbar (block skin) */
   stripTile?: string;
   toolbarTile?: string;
@@ -40,6 +42,7 @@ export const THEMES: Theme[] = [
   { id: "w98", name: "Classic 98", group: "Retro desktop", strip: "#000080", toolbar: "#c0c0c0", field: "#ffffff", page: "#ffffff", panel: "#c0c0c0", accent: "#000080", art: "#008080", skin: "w98", ...light },
   { id: "blockworld", name: "Block World", group: "Game worlds", strip: "#2a1f15", toolbar: "#3a3a3a", field: "#000000", page: "#1d1a16", panel: "#100010", accent: "#ffff55", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
   { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
+  { id: "comet", name: "Comet", group: "eywa", newtab: "launch", sky: true, strip: "#121415", toolbar: "#1b1e20", field: "#24282a", page: "#101213", panel: "#1d2123", accent: "#22b8cf", art: "radial-gradient(60% 45% at 50% 0%,rgba(34,184,207,.16),transparent 70%),radial-gradient(50% 40% at 90% 100%,rgba(140,90,255,.14),transparent 70%),radial-gradient(40% 35% at 0% 80%,rgba(45,134,196,.14),transparent 70%),#0d0f11", ...dark },
   { id: "nova", name: "Nova", group: "eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
   { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
@@ -49,6 +52,14 @@ export const THEMES: Theme[] = [
   { id: "sunset", name: "Sunset", group: "Colour", strip: "#1a0b10", toolbar: "#2a121a", field: "#1d0c12", page: "#170a0e", panel: "#2f1520", accent: "#ff9a6a", art: "linear-gradient(180deg,#2b0f2e 0%,#7a2a3c 45%,#e0784a 80%,#f6b26b 100%)", ...dark },
   { id: "ocean", name: "Deep sea", group: "Colour", strip: "#03101c", toolbar: "#0a1b2c", field: "#04121f", page: "#05111c", panel: "#0d2135", accent: "#56c2ff", art: "radial-gradient(90% 70% at 50% 0%,rgba(86,194,255,.28),transparent 65%),linear-gradient(180deg,#06243a,#020a12)", ...dark },
   { id: "sakura", name: "Sakura", group: "Colour", strip: "#f3dde4", toolbar: "#fff4f7", field: "#f8e6ec", page: "#fdf0f4", panel: "#ffffff", accent: "#d6457a", art: "radial-gradient(60% 50% at 20% 20%,#ffd1df,transparent 70%),radial-gradient(60% 50% at 85% 70%,#ffe4ec,transparent 70%),#fdf0f4", ...light },
+  { id: "nebula", name: "Nebula", group: "eywa", newtab: "launch", sky: true, strip: "#120c1f", toolbar: "#1b1430", field: "#150f26", page: "#0f0a1a", panel: "#211936", accent: "#c492ff", art: "radial-gradient(55% 45% at 30% 20%,rgba(196,146,255,.28),transparent 70%),radial-gradient(50% 45% at 80% 75%,rgba(255,122,198,.2),transparent 70%),#0c0816", ...dark },
+  { id: "dusk", name: "Dusk", group: "Colour", strip: "#1a1020", toolbar: "#261830", field: "#1d1226", page: "#170e1c", panel: "#2c1c36", accent: "#ff9e7a", art: "linear-gradient(180deg,#2a1840 0%,#6b2d5c 45%,#e07a5f 85%,#f2b880 100%)", ...dark },
+  { id: "matcha", name: "Matcha", group: "Colour", strip: "#dfe6d3", toolbar: "#f4f7ee", field: "#e8eedf", page: "#f1f4ea", panel: "#ffffff", accent: "#5f8a3a", art: "radial-gradient(60% 50% at 20% 20%,#dbe9c4,transparent 70%),radial-gradient(60% 50% at 85% 75%,#eef3e2,transparent 70%),#f1f4ea", ...light },
+  { id: "arctic", name: "Arctic", group: "Colour", strip: "#dbe6f0", toolbar: "#f3f7fb", field: "#e6eef6", page: "#eff4f9", panel: "#ffffff", accent: "#2f7fd1", art: "linear-gradient(180deg,#f4f8fc,#d6e5f3)", ...light },
+  { id: "synth", name: "Neon night", group: "Colour", strip: "#0d0820", toolbar: "#170f33", field: "#100a26", page: "#0b061a", panel: "#1d1440", accent: "#ff4fd8", art: "linear-gradient(180deg,#0b061a 0%,#2a0e4a 55%,#ff4fd8 85%,#ffb86b 100%)", ...dark },
+  { id: "coffee", name: "Coffee", group: "Colour", strip: "#18110c", toolbar: "#241a13", field: "#1c140e", page: "#16100b", panel: "#2b1f17", accent: "#d9a36a", art: "radial-gradient(70% 60% at 50% 0%,rgba(217,163,106,.18),transparent 70%),linear-gradient(180deg,#2a1d14,#120c08)", ...dark },
+  { id: "rose", name: "Rosé", group: "Colour", strip: "#1d1216", toolbar: "#2a1a20", field: "#211419", page: "#1a1014", panel: "#311e25", accent: "#ff8fb1", art: "radial-gradient(60% 50% at 70% 10%,rgba(255,143,177,.25),transparent 70%),#1a1014", ...dark },
+  { id: "slate", name: "Slate", group: "Plain", strip: "#1e2329", toolbar: "#2a3038", field: "#20262d", page: "#1b2026", panel: "#2f363f", accent: "#7cc4ff", art: "linear-gradient(160deg,#2a3038,#151a1f)", ...dark },
   { id: "forest", name: "Forest", group: "Colour", strip: "#0b130c", toolbar: "#152017", field: "#0d150e", page: "#0c140d", panel: "#18251a", accent: "#9bd77a", art: "linear-gradient(180deg,#1a2e1c,#0a120b)", ...dark },
   { id: "overworld", name: "Overworld", group: "Block worlds", strip: "#2f5a22", toolbar: "#3d6e2d", field: "#2a4e1e", page: "#1d2a17", panel: "#2e4a24", accent: "#b6f07a", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
   { id: "caves", name: "Deep caves", group: "Block worlds", strip: "#2b2b2e", toolbar: "#3a3a3e", field: "#242427", page: "#1c1c1f", panel: "#36363b", accent: "#5fe3ef", art: "caves", pixel: true, skin: "block", stripTile: "stone", toolbarTile: "stone", ...dark },

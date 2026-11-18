@@ -1775,3 +1775,8 @@ textarea.field.code {
   background: color-mix(in srgb, var(--panel) 96%, white 3%);
   box-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.7);
 }
+
+/* library pages: the content slides up a little when it opens */
+.page-in {
+  animation: welcome-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}

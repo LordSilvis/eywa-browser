@@ -465,7 +465,21 @@ impl Browser {
                             return false;
                         }
                         let name = destination.file_name().map(|n| n.to_string_lossy().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| url.path_segments().and_then(|s| s.last().map(|x| x.to_string())).filter(|x| !x.is_empty()).unwrap_or_else(|| "download".into()));
-                        let path = unique_path(&me_dl.downloads, &name);
+                        let mut path = unique_path(&me_dl.downloads, &name);
+                        // "ask where to save": windows' own save box, starting in Downloads with the file's name
+                        #[cfg(windows)]
+                        if me_dl.store.settings.lock().ask_download {
+                            let ext = std::path::Path::new(&name).extension().map(|e| e.to_string_lossy().to_string());
+                            let mut dlg = rfd::FileDialog::new().set_directory(&me_dl.downloads).set_file_name(&name).set_title("Save as");
+                            if let Some(e) = ext.filter(|e| !e.is_empty() && e.len() < 10) {
+                                dlg = dlg.add_filter(format!("{} file", e.to_uppercase()), &[e.as_str()]).add_filter("All files", &["*"]);
+                            }
+                            match dlg.save_file() {
+                                Some(p) => path = p,
+                                // cancelled: no download
+                                None => return false,
+                            }
+                        }
                         *destination = path.clone();
                         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
                         let entry = serde_json::json!({ "id": at, "state": "running", "url": url.to_string(), "path": path, "name": path.file_name().map(|n| n.to_string_lossy().to_string()), "at": at });
@@ -479,7 +493,10 @@ impl Browser {
                     DownloadEvent::Finished { url, path, success } => {
                         {
                             let mut log = me_dl.download_log.lock();
-                            if let Some(e) = log.iter_mut().find(|e| e["url"] == url.as_str() && e["state"] == "running") {
+                            // the same file twice (installer (1), (2) …): match by where it's saved, else the oldest one still running
+                            let by_path = path.as_ref().and_then(|p| log.iter().position(|e| e["state"] == "running" && e["path"] == serde_json::json!(p)));
+                            let i = by_path.or_else(|| log.iter().rposition(|e| e["url"] == url.as_str() && e["state"] == "running"));
+                            if let Some(e) = i.and_then(|i| log.get_mut(i)) {
                                 e["state"] = serde_json::json!(if success { "done" } else { "failed" });
                                 if let Some(p) = path {
                                     e["path"] = serde_json::json!(p);

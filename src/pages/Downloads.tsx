@@ -4,7 +4,9 @@ import { invoke, on, timeAgo, type Download } from "@/lib/api";
 import { PageShell } from "./Pages";
 
 export function DownloadsPage() {
-  const [list, setList] = useState<Download[]>([]);
+  const [all, setList] = useState<Download[]>([]);
+  const [q, setQ] = useState("");
+  const list = all.filter((d) => !q.trim() || `${d.name} ${d.url}`.toLowerCase().includes(q.trim().toLowerCase()));
   useEffect(() => {
     invoke<Download[]>("downloads").then(setList).catch(() => {});
     return on<Download[]>("downloads", setList);
@@ -12,8 +14,9 @@ export function DownloadsPage() {
   return (
     <PageShell
       title="Downloads"
-      sub="Files go to your Downloads folder."
+      sub="Everything downloaded since eywa started."
       icon={<DownloadSimple size={22} />}
+      search={{ value: q, set: setQ, placeholder: "Search downloads" }}
       right={
         <button className="btn" disabled={!list.some((d) => d.state !== "running")} onClick={() => invoke("downloads_clear")}>
           Clear list

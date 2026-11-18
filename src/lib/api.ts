@@ -48,6 +48,7 @@ export type Settings = {
   clear_on_exit: boolean;
   animations: "lively" | "subtle" | "off";
   strip_tracking: boolean;
+  ask_download?: boolean;
   custom: Record<string, unknown>;
   profile?: { name?: string; color?: string; picture?: string };
 };

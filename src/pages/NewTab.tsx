@@ -8,6 +8,7 @@ import { customOf } from "@/lib/custom";
 import { background, ntLayout, themeById, useLook, useTheme, useWallpaper } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 import { CustomizeNewTab, openCustomize } from "./NewTabCustomize";
+import { Sky } from "./Welcome";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -97,7 +98,9 @@ function NormalTab() {
   const engine = SEARCH_ENGINES.find((e) => e.id === (settings as Settings | null)?.search)?.name ?? "Google";
   const [bv, bu] = bytes(stats?.bytes ?? 0);
   const [tv, tu] = duration(stats?.seconds ?? 0);
-  const props = { sites, stats, engine, bgCss: bg.css, version, custom };
+  // the comet theme: stars, planets and shooting stars moving behind everything
+  const sky = !!theme.sky && !wall && !look.bg;
+  const props = { sites, stats, engine, bgCss: bg.css, version, custom, sky };
 
   // a layout from another theme gets that theme's look for its own buttons and boxes
   const wrap = (skin: string, el: React.ReactNode) => (theme.skin === skin ? el : <div data-skin={skin}>{el}</div>);
@@ -113,6 +116,7 @@ function NormalTab() {
   return (
     <div className={`relative h-screen overflow-hidden text-fg ${light ? "nt-light" : ""}`} style={light ? undefined : ({ "--fg": "255 255 255" } as React.CSSProperties)}>
       <div className={`absolute inset-0 ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css }} />
+      {sky && <Sky planets={false} />}
       {/* darker at the top and bottom so the text stays readable on any picture */}
       {!light && <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.45),transparent_28%,transparent_70%,rgba(0,0,0,0.5))]" />}
 
@@ -201,7 +205,7 @@ function PrivateTab() {
   );
 }
 
-type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string; custom?: boolean };
+type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string; custom?: boolean; sky?: boolean };
 
 const SPLASHES = ["Now with tabs!", "Made in Rust!", "Ads not included!", "Shields up!", "Also try eywa.lol!", "Comet powered!", "Zero trackers!", "100% blocky!", "Blocks ads, not fun!", "Tabs in every direction!"];
 
@@ -221,7 +225,7 @@ const MODES = [
 ] as const;
 
 /** a launch pad: the wordmark, one big search card with modes, your sites as pills underneath */
-function LaunchTab({ sites, engine, bgCss, pixelated, google }: SkinProps & { pixelated: boolean; google: boolean }) {
+function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps & { pixelated: boolean; google: boolean }) {
   const [q, setQ] = useState("");
   const [mode, setMode] = useState<(typeof MODES)[number]["k"]>("all");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -235,6 +239,7 @@ function LaunchTab({ sites, engine, bgCss, pixelated, google }: SkinProps & { pi
   return (
     <div className="relative h-screen overflow-hidden text-fg">
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {sky && <Sky />}
       <div className="absolute inset-0 bg-black/25" />
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
         <div className="welcome-rise mb-8 flex items-center gap-3">
@@ -302,7 +307,7 @@ function LaunchTab({ sites, engine, bgCss, pixelated, google }: SkinProps & { pi
 }
 
 /** just the picture and a search box. nothing else */
-function FocusTab({ engine, bgCss, pixelated }: SkinProps & { pixelated: boolean }) {
+function FocusTab({ sky, engine, bgCss, pixelated }: SkinProps & { pixelated: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 20_000);
@@ -311,6 +316,7 @@ function FocusTab({ engine, bgCss, pixelated }: SkinProps & { pixelated: boolean
   return (
     <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {sky && <Sky />}
       <div className="absolute inset-0 bg-black/20" />
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
         <p className="mb-7 text-[64px] font-extralight leading-none tabular-nums [text-shadow:0_2px_16px_rgba(0,0,0,0.45)]">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
@@ -569,10 +575,11 @@ function BigSearch({ engine, light }: { engine: string; light?: boolean }) {
 }
 
 /** "spotlight": a big name in the middle, one wide white search, round shortcuts under it */
-function SpotlightTab({ sites, engine, bgCss, pixelated, wordmark }: SkinProps & { pixelated: boolean; wordmark: boolean }) {
+function SpotlightTab({ sky, sites, engine, bgCss, pixelated, wordmark }: SkinProps & { pixelated: boolean; wordmark: boolean }) {
   return (
     <div className="relative h-screen overflow-hidden text-fg">
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {sky && <Sky />}
       <div className="relative z-10 flex h-full flex-col items-center px-6 pt-[17vh]">
         {wordmark && (
           <div className="welcome-rise mb-9 flex items-center gap-4">
@@ -619,11 +626,16 @@ function useNews(feeds: string[], on: boolean) {
 }
 
 /** "feed": the logo top left, search, square tiles and your news as cards under it */
-function FeedTab({ sites, engine, bgCss, pixelated, feeds, showNews }: SkinProps & { pixelated: boolean; feeds: string[]; showNews: boolean }) {
+function FeedTab({ sky, sites, engine, bgCss, pixelated, feeds, showNews }: SkinProps & { pixelated: boolean; feeds: string[]; showNews: boolean }) {
   const news = useNews(feeds, showNews);
   return (
     <div className="relative h-screen overflow-y-auto text-fg">
       <div className={`fixed inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {sky && (
+        <div className="fixed inset-0">
+          <Sky planets={false} />
+        </div>
+      )}
       <div className="relative z-10 mx-auto max-w-[1180px] px-8 pb-24">
         <div className="flex items-center gap-3 pt-8">
           <CometMark size={46} />

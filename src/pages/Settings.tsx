@@ -1,4 +1,5 @@
 // eywa://settings — sections on the left like other browsers' settings
+import { IPuzzle } from "@/lib/icons";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import {
@@ -71,7 +72,7 @@ const SECTIONS = [
   { id: "shortcuts", name: "Keyboard shortcuts", icon: L.Keyboard },
   { id: "reset", name: "Reset settings", icon: L.RotateCcw },
   { id: "-", name: "", icon: L.Minus },
-  { id: "extensions", name: "Extensions", icon: L.Puzzle },
+  { id: "extensions", name: "Extensions", icon: IPuzzle },
   { id: "about", name: "About eywa", icon: L.Info },
 ] as const;
 
@@ -1052,6 +1053,7 @@ function About() {
 }
 
 function Downloads() {
+  const [s, set] = useSettings();
   const [dir, setDir] = useState("");
   useEffect(() => {
     invoke<{ downloads?: string }>("app_info").then((i) => setDir(i.downloads ?? "")).catch(() => {});
@@ -1064,6 +1066,9 @@ function Downloads() {
           <button className="btn" onClick={() => invoke("tab_new", { url: "eywa://downloads" })}>
             Show downloads
           </button>
+        </Row>
+        <Row icon={<L.FolderOpen size={18} strokeWidth={1.75} />} title="Ask where to save each file" sub="Windows' “Save as” box opens before every download, so you can pick the folder and name.">
+          <Switch on={s?.ask_download ?? true} onChange={(v) => set({ ask_download: v })} />
         </Row>
       </div>
     </Part>

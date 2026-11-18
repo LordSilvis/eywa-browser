@@ -7,6 +7,7 @@ import { invoke, on, type Settings } from "@/lib/api";
 import { customOf } from "@/lib/custom";
 import { ColorPicker } from "@/lib/ColorPicker";
 import { CometMark } from "@/lib/ui";
+import { AVATARS, AvatarArt } from "@/lib/avatars";
 
 type Profile = NonNullable<Settings["profile"]>;
 type SyncInfo = { on: boolean; last: number; error: string | null; busy: boolean };
@@ -14,6 +15,7 @@ type SyncInfo = { on: boolean; last: number; error: string | null; busy: boolean
 const DOTS = ["#c9cfd4", "#22b8cf", "#e8846a", "#ffb3c8", "#ff5a5f", "#ffa94d", "#f0b93a", "#e3d35c", "#b5bd68", "#5ab4e8", "#c492e0"];
 
 export function Avatar({ p, size = 44 }: { p: Profile; size?: number }) {
+  if (p.picture?.startsWith("preset:")) return <AvatarArt id={p.picture.slice(7)} size={size} />;
   if (p.picture) return <img src={p.picture} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
   const c = p.color ?? "#22b8cf";
   const letter = p.name?.trim()[0]?.toUpperCase();
@@ -130,6 +132,7 @@ function Modal({ title, children, onClose, w = 440 }: { title: string; children:
 function ProfileDialog({ s, set, onClose }: { s: Settings; set: (p: Partial<Settings>) => void; onClose: () => void }) {
   const [p, setP] = useState<Profile>(s.profile ?? {});
   const [picking, setPicking] = useState(false);
+  const [choosing, setChoosing] = useState(!(s.profile?.picture));
   const file = useRef<HTMLInputElement>(null);
   const c = customOf(s);
   const save = (patch: Partial<Profile>) => {
@@ -141,7 +144,7 @@ function ProfileDialog({ s, set, onClose }: { s: Settings; set: (p: Partial<Sett
   return (
     <Modal title="Customize profile" onClose={onClose}>
       <div className="relative mt-5 grid h-[96px] place-items-end justify-center" style={{ background: "linear-gradient(180deg, rgb(var(--fg) / 0.06), transparent)" }}>
-        <button className="relative translate-y-6" title="Change picture" onClick={() => file.current?.click()}>
+        <button className="relative translate-y-6" title="Change picture" onClick={() => setChoosing(!choosing)}>
           <Avatar p={p} size={84} />
           <span className="absolute -bottom-0.5 -right-0.5 grid h-7 w-7 place-items-center rounded-full ring-2" style={{ background: "var(--panel)", ["--tw-ring-color" as string]: "var(--panel)" }}>
             <L.Pencil size={13} />
@@ -149,12 +152,22 @@ function ProfileDialog({ s, set, onClose }: { s: Settings; set: (p: Partial<Sett
         </button>
       </div>
       <div className="px-7 pb-6 pt-10">
-        <input value={p.name ?? ""} onChange={(e) => save({ name: e.target.value.slice(0, 40) })} placeholder="Your name" className="field w-full !h-11 !rounded-xl text-[14px]" />
-        {p.picture && (
-          <button className="mt-2 text-[12px] text-fg/50 hover:text-fg/80" onClick={() => save({ picture: undefined })}>
-            Remove picture
-          </button>
+        {choosing && (
+          <div className="mb-5 grid grid-cols-6 gap-2.5">
+            {AVATARS.map((a) => (
+              <button key={a.id} title={a.name} onClick={() => save({ picture: `preset:${a.id}` })} className={`rounded-full transition-transform hover:scale-105 ${p.picture === `preset:${a.id}` ? "ring-2 ring-offset-2 ring-offset-[var(--panel)]" : ""}`} style={{ ["--tw-ring-color" as string]: "var(--accent)" }}>
+                <AvatarArt id={a.id} size={52} />
+              </button>
+            ))}
+            <button title="Upload a picture" onClick={() => file.current?.click()} className="col-span-3 flex h-[52px] items-center justify-center gap-2 rounded-full text-[12.5px] text-fg/70 ring-1 ring-fg/15 hover:bg-fg/[0.05]">
+              <L.Upload size={15} /> Upload
+            </button>
+            <button title="Just your first letter" onClick={() => save({ picture: undefined })} className="col-span-3 flex h-[52px] items-center justify-center gap-2 rounded-full text-[12.5px] text-fg/70 ring-1 ring-fg/15 hover:bg-fg/[0.05]">
+              <L.CaseSensitive size={16} /> Letter
+            </button>
+          </div>
         )}
+        <input value={p.name ?? ""} onChange={(e) => save({ name: e.target.value.slice(0, 40) })} placeholder="Your name" className="field w-full !h-11 !rounded-xl text-[14px]" />
         <div className="mt-5 grid grid-cols-3 gap-1 rounded-2xl p-1 ring-1 ring-fg/10">
           {(
             [
@@ -212,16 +225,16 @@ function ProfileDialog({ s, set, onClose }: { s: Settings; set: (p: Partial<Sett
   );
 }
 
+/** the code in one box, like a password: easy to copy, select or write down */
 function Words({ code }: { code: string }) {
   return (
-    <ol className="grid grid-cols-4 gap-1.5">
-      {code.split(" ").map((w, i) => (
-        <li key={i} className="flex items-baseline gap-1.5 rounded-lg bg-fg/[0.05] px-2.5 py-2 font-mono text-[12.5px]">
-          <span className="w-4 text-right text-[10.5px] text-fg/35">{i + 1}</span>
-          {w}
-        </li>
-      ))}
-    </ol>
+    <div
+      className="select-all rounded-2xl px-5 py-4 text-center font-mono text-[15px] leading-[1.9] tracking-[0.01em]"
+      style={{ background: "rgb(var(--fg) / 0.05)", border: "1px solid rgb(var(--fg) / 0.1)" }}
+      title="Click to select all"
+    >
+      {code}
+    </div>
   );
 }
 

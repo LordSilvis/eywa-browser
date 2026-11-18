@@ -1,5 +1,6 @@
 // eywa://extensions — laid out like comet's / chrome's: a bar on top with search, a short menu on the left,
 // the extensions as cards
+import { IPuzzle } from "@/lib/icons";
 import { useEffect, useState } from "react";
 import * as L from "lucide-react";
 import { invoke, on, type Extension } from "@/lib/api";
@@ -52,7 +53,7 @@ export function ExtensionsPage() {
         <nav className="sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 px-3 py-4">
           {(
             [
-              ["mine", "My extensions", L.Puzzle],
+              ["mine", "My extensions", IPuzzle],
               ["add", "Add from a link", L.Link],
             ] as const
           ).map(([id, name, Icon]) => (
@@ -109,7 +110,7 @@ export function ExtensionsPage() {
                 {shown.map((e) => (
                   <div key={e.id} className="card flex flex-col p-4">
                     <div className="flex gap-3.5">
-                      <span className="grid h-10 w-10 shrink-0 place-items-center">{e.icon ? <img src={e.icon} className="h-9 w-9 object-contain" alt="" /> : <L.Puzzle size={24} className="text-fg/45" />}</span>
+                      <span className="grid h-10 w-10 shrink-0 place-items-center">{e.icon ? <img src={e.icon} className="h-9 w-9 object-contain" alt="" /> : <IPuzzle size={24} className="text-fg/45" />}</span>
                       <div className="min-w-0 flex-1">
                         <p className={`truncate text-[14px] font-medium ${e.enabled ? "" : "text-fg/50"}`}>
                           {e.name} <span className="ml-1 text-[12px] font-normal text-fg/35">{e.version}</span>

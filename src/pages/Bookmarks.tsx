@@ -6,11 +6,13 @@ import { Favicon } from "@/lib/ui";
 import { PageShell } from "./Pages";
 
 export function BookmarksPage() {
-  const list = useBookmarks();
+  const all = useBookmarks();
+  const [q, setQ] = useState("");
+  const list = all.filter((b) => !q.trim() || `${b.title} ${b.url}`.toLowerCase().includes(q.trim().toLowerCase()));
   const [edit, setEdit] = useState<Bookmark | null>(null);
   return (
-    <PageShell title="Bookmarks" sub="Star a page (Ctrl+D) and it shows up here and in the bar under the address bar." icon={<BookmarkSimple size={22} />}>
-      {!list.length && <p className="py-16 text-center text-[14px] text-fg/40">No bookmarks yet.</p>}
+    <PageShell title="Bookmarks" sub="Star a page (Ctrl+D) and it shows up here and in the bar under the address bar." icon={<BookmarkSimple size={22} />} search={{ value: q, set: setQ, placeholder: "Search bookmarks" }}>
+      {!list.length && <p className="py-16 text-center text-[14px] text-fg/40">{q ? "Nothing found." : "No bookmarks yet."}</p>}
       {list.length > 0 && (
         <div className="card p-1.5">
           {list.map((b) =>

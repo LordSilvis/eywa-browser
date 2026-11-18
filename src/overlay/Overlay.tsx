@@ -1,5 +1,6 @@
 // the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
+import { IPuzzle } from "@/lib/icons";
 import { useEffect, useState } from "react";
 import * as L from "lucide-react";
 import {
@@ -290,7 +291,7 @@ function Menu({ tab }: { tab: Tab | null }) {
       {row(<L.History {...ic} />, "History", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
       {row(<L.Bookmark {...ic} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
       {row(<L.Download {...ic} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
-      {row(<L.Puzzle {...ic} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
+      {row(<IPuzzle size={16} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
       {row(<L.Trash2 {...ic} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
       {sep}
       <div className="row !cursor-default">

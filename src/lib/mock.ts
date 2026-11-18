@@ -8,16 +8,18 @@ const now = Date.now();
 function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
-const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false };
-const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, ...extra });
+const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }] };
+const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
   mk(2, "https://www.youtube.com/watch?v=x", "lofi beats to code to - YouTube", { blocked: 37, audible: true }),
   mk(3, "https://github.com/lordsilvis", "GitHub", { blocked: 4 }),
+  mk(5, "https://www.reddit.com/", "reddit", { asleep: true }),
+  mk(6, "https://classroom.google.com/", "Classroom", { workspace: 2 }),
   mk(4, "eywa://newtab", ""),
 ];
 let active = 4;
-let next = 5;
+let next = 7;
 const history: HistoryItem[] = [
   { id: 1, url: "https://eywa.lol/", title: "eywa.lol", at: now - 60_000 },
   { id: 2, url: "https://www.youtube.com/", title: "YouTube", at: now - 3_600_000 },
@@ -31,9 +33,11 @@ const bookmarks: Bookmark[] = [
   { id: 2, url: "https://github.com/", title: "GitHub", pos: 2 },
   { id: 3, url: "https://www.youtube.com/", title: "YouTube", pos: 3 },
 ];
-const extensions: Extension[] = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "Example extension", version: "1.0.0", description: "an installed extension shows up like this", icon: null, enabled: true }];
+const extensions: Extension[] = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "Example extension", version: "1.0.0", description: "an installed extension shows up like this", icon: null, enabled: true, popup: "popup.html", options: null }];
 
-const snap = () => ({ tabs: [...tabs], active, fullscreen: false });
+let split: [number, number] | null = qs("split") ? [2, 3] : null;
+let workspace = 1;
+const snap = () => ({ tabs: [...tabs], active, fullscreen: false, split, workspace });
 const push = () => fakeEmit("tabs", snap());
 
 export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<T> {
@@ -126,6 +130,18 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
           { id: 1, url: "https://example.com/setup.exe", name: "setup.exe", path: "C:\\Users\\you\\Downloads\\setup.exe", state: "done", at: now - 300_000 },
           { id: 2, url: "https://example.com/video.mp4", name: "video.mp4", path: "C:\\Users\\you\\Downloads\\video.mp4", state: "running", at: now - 10_000 },
         ];
+      case "tab_split":
+        split = [active, (a.other as number) ?? tabs[0].id];
+        push();
+        return null;
+      case "tab_unsplit":
+        split = null;
+        push();
+        return null;
+      case "workspace_switch":
+        workspace = a.id as number;
+        push();
+        return null;
       case "ext_list":
         return extensions;
       case "stats":
@@ -133,7 +149,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "whoami":
         return tabs.find((t) => t.id === active) ?? null;
       case "app_info":
-        return { version: "0.1.0", os: "windows" };
+        return { version: "0.2.0", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

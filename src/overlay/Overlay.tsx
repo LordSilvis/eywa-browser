@@ -32,13 +32,30 @@ import {
   CircleNotch,
   WarningCircle,
   ArrowCircleUp,
+  SquareSplitHorizontal,
+  PencilSimple,
+  Trash,
+  BookOpenText,
+  SidebarSimple,
 } from "@phosphor-icons/react";
 import { inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type ShieldsInfo, type Tab, type TabState } from "@/lib/api";
 import { TabIcon } from "@/shell/TabStrip";
+import { useSettings } from "@/lib/hooks";
+import { pageMenu, type PageTarget } from "@/lib/pagemenu";
+import { WS_ICONS, WsIcon } from "@/lib/workspace";
 import { Switch } from "@/lib/ui";
 import type { Item } from "@/shell/Omnibox";
 
-type Panel = { kind: string; tab?: Tab | null; items?: Item[]; sel?: number; __rect?: { x: number; y: number; w: number; h: number } } | null;
+type Panel = {
+  kind: string;
+  tab?: Tab | null;
+  items?: Item[];
+  sel?: number;
+  target?: PageTarget;
+  dialog?: { id: number; kind: string; message: string; value: string; site: string };
+  permission?: { id: number; kind: string; site: string };
+  __rect?: { x: number; y: number; w: number; h: number };
+} | null;
 
 const close = () => invoke("overlay_close");
 
@@ -55,7 +72,8 @@ export function Overlay() {
   }, []);
   // clicking anywhere else (the page, the frame) closes popups that took the focus
   useEffect(() => {
-    if (!inTauri || !p || p.kind === "suggest") return;
+    // a page's question (alert / permission) has to be answered, it doesn't close on its own
+    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission") return;
     const f = () => close();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("blur", f);
@@ -83,6 +101,14 @@ export function Overlay() {
         return <TabSearch />;
       case "downloads":
         return <DownloadsPanel />;
+      case "pagemenu":
+        return p.target ? <PageMenu t={p.target} /> : null;
+      case "dialog":
+        return p.dialog ? <Dialog d={p.dialog} /> : null;
+      case "permission":
+        return p.permission ? <Permission p={p.permission} /> : null;
+      case "workspaces":
+        return <Workspaces />;
       case "update":
         return <UpdatePanel version={(p as { update?: { version: string } }).update?.version ?? ""} />;
       default:
@@ -112,15 +138,13 @@ function Suggest({ items, sel }: { items: Item[]; sel: number }) {
           className={`row h-[42px] w-full text-left ${i === sel ? "sel" : ""}`}
         >
           <span className="grid w-5 shrink-0 place-items-center text-fg/45">
-            {it.kind === "search" ? <MagnifyingGlass size={15} /> : it.kind === "history" ? <ClockCounterClockwise size={15} /> : it.kind === "bookmark" ? <Star size={15} /> : <Globe size={15} />}
+            {it.kind === "calc" ? <span className="text-[14px] font-semibold">=</span> : it.kind === "search" ? <MagnifyingGlass size={15} /> : it.kind === "history" ? <ClockCounterClockwise size={15} /> : it.kind === "bookmark" ? <Star size={15} /> : <Globe size={15} />}
           </span>
           <span className="min-w-0 flex-1 truncate text-[13.5px]">
-            {it.label}
-            {it.sub && it.kind !== "search" && <span className="ml-2 text-fg/35">{it.sub}</span>}
+            {it.kind === "calc" ? <b className="text-[15px] font-semibold">{it.label}</b> : it.label}
+            {it.sub && it.kind !== "search" && it.kind !== "calc" && <span className="ml-2 text-fg/35">{it.sub}</span>}
           </span>
-          {i === 0 && (
-            <span className="shrink-0 text-[11.5px] text-fg/35">{it.kind === "go" ? "open" : "search"}</span>
-          )}
+          {it.kind === "calc" && <span className="shrink-0 text-[11.5px] text-fg/35">calculator</span>}
         </button>
       ))}
     </div>
@@ -236,6 +260,12 @@ function Menu({ tab }: { tab: Tab | null }) {
           +
         </button>
       </div>
+      {row(<SquareSplitHorizontal size={15} />, "Split view", "", () => invoke("tab_split", {}))}
+      {row(<BookOpenText size={15} />, "Reader mode", "", () => invoke("reader", { id }))}
+      {row(<SidebarSimple size={15} />, "Compact mode", "", async () => {
+        const s = await invoke<Record<string, unknown>>("settings_get");
+        await invoke("settings_set", { settings: { ...s, compact: !s.compact } });
+      })}
       {row(<Printer size={15} />, "Print", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
       {row(<Code size={15} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
       <div className="my-1 h-px bg-fg/[0.07]" />
@@ -248,9 +278,27 @@ function Menu({ tab }: { tab: Tab | null }) {
 
 function Extensions() {
   const [list, setList] = useState<Extension[] | null>(null);
+  const [pins, setPins] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("eywa.pinned-extensions") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
   useEffect(() => {
     invoke<Extension[]>("ext_list").then(setList).catch(() => setList([]));
   }, []);
+  const pin = (id: string) => {
+    const next = pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id];
+    setPins(next);
+    try {
+      localStorage.setItem("eywa.pinned-extensions", JSON.stringify(next));
+    } catch {
+      /* no storage */
+    }
+    // the frame (another view of the same page origin) gets a storage event; this nudges it too
+    invoke("overlay_msg", { msg: { type: "pins" } });
+  };
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 px-4 pb-2 pt-4">
@@ -258,12 +306,33 @@ function Extensions() {
         <span className="text-[14px] font-semibold">Extensions</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5">
-        {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/40">No extensions yet. Add one from the Chrome Web Store.</p>}
+        {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/45">No extensions yet. Open one in the Chrome Web Store or Edge Add-ons and click “Add to eywa” in the address bar.</p>}
         {list?.map((e) => (
-          <div key={e.id} className="row">
+          <div key={e.id} className="row group">
             {e.icon ? <img src={e.icon} className="h-5 w-5 rounded" alt="" /> : <PuzzlePiece size={18} className="text-fg/40" />}
-            <span className={`min-w-0 flex-1 truncate text-[13px] ${e.enabled ? "" : "text-fg/40"}`}>{e.name}</span>
-            <Switch on={e.enabled} label={`${e.name} on`} onChange={(v) => invoke<Extension[]>("ext_set", { id: e.id, on: v }).then(setList)} />
+            <button
+              className={`min-w-0 flex-1 truncate text-left text-[13px] ${e.enabled ? "" : "text-fg/40"}`}
+              disabled={!e.enabled || (!e.popup && !e.options)}
+              title={e.popup ? "Open" : e.options ? "Settings" : "This extension has no window of its own"}
+              onClick={() => {
+                // the frame opens it, under the extensions button
+                invoke("overlay_msg", { msg: { type: "ext-open", id: e.id, page: e.popup ? "popup" : "options" } });
+                close();
+              }}
+            >
+              {e.name}
+            </button>
+            {e.options && e.enabled && (
+              <button className="ib !h-7 !w-7 opacity-0 group-hover:opacity-100" title="Extension settings" onClick={() => {
+                  invoke("overlay_msg", { msg: { type: "ext-open", id: e.id, page: "options" } });
+                  close();
+                }}>
+                <GearSix size={14} />
+              </button>
+            )}
+            <button className="ib !h-7 !w-7" title={pins.includes(e.id) ? "Unpin from toolbar" : "Pin to toolbar"} onClick={() => pin(e.id)}>
+              {pins.includes(e.id) ? <PushPin size={14} weight="fill" style={{ color: "var(--accent)" }} /> : <PushPin size={14} />}
+            </button>
           </div>
         ))}
       </div>
@@ -281,6 +350,16 @@ function Extensions() {
         <button
           className="row w-full text-left"
           onClick={() => {
+            invoke("tab_new", { url: "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home" });
+            close();
+          }}
+        >
+          <ArrowSquareOut size={15} className="text-fg/55" />
+          <span className="flex-1 text-[13px]">Edge Add-ons (work best)</span>
+        </button>
+        <button
+          className="row w-full text-left"
+          onClick={() => {
             invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions" });
             close();
           }}
@@ -294,6 +373,11 @@ function Extensions() {
 }
 
 function TabMenu({ tab }: { tab: Tab }) {
+  const [settings] = useSettings();
+  const [st, setSt] = useState<TabState | null>(null);
+  useEffect(() => {
+    invoke<TabState>("state").then(setSt).catch(() => {});
+  }, []);
   const item = (icon: React.ReactNode, label: string, fn: () => unknown) => (
     <button
       className="row w-full text-left text-[13px]"
@@ -306,6 +390,8 @@ function TabMenu({ tab }: { tab: Tab }) {
       {label}
     </button>
   );
+  const others = (settings?.workspaces ?? []).filter((w) => w.id !== tab.workspace);
+  const canSplit = st && st.active !== tab.id;
   return (
     <div className="p-1.5">
       {item(<Plus size={15} />, "New tab", () => invoke("tab_new", {}))}
@@ -313,6 +399,10 @@ function TabMenu({ tab }: { tab: Tab }) {
       {item(<Copy size={15} />, "Duplicate", () => invoke("tab_duplicate", { id: tab.id }))}
       {item(tab.pinned ? <PushPinSlash size={15} /> : <PushPin size={15} />, tab.pinned ? "Unpin" : "Pin", () => invoke("tab_pin", { id: tab.id }))}
       {item(tab.muted ? <SpeakerHigh size={15} /> : <SpeakerSlash size={15} />, tab.muted ? "Unmute" : "Mute", () => invoke("tab_mute", { id: tab.id, muted: !tab.muted }))}
+      {canSplit && item(<SquareSplitHorizontal size={15} />, "Split view with the open tab", () => invoke("tab_split", { other: tab.id }))}
+      {others.map((w) => (
+        <span key={w.id}>{item(<WsIcon name={w.icon} size={15} />, `Move to ${w.name}`, () => invoke("tab_workspace", { id: tab.id, workspace: w.id }))}</span>
+      ))}
       <div className="my-1 h-px bg-fg/[0.07]" />
       {item(<Broom size={15} />, "Close other tabs", () => invoke("tab_close_others", { id: tab.id }))}
       {item(<X size={15} />, "Close", () => invoke("tab_close", { id: tab.id }))}
@@ -320,6 +410,256 @@ function TabMenu({ tab }: { tab: Tab }) {
   );
 }
 
+/** our right-click menu on a page */
+function PageMenu({ t }: { t: PageTarget }) {
+  const items = pageMenu(t);
+  const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => {});
+  const act = (id: string) => {
+    const tab = t.tab;
+    switch (id) {
+      case "link-tab":
+        return invoke("tab_new", { url: t.link, background: true });
+      case "link-private":
+        return invoke("tab_new", { url: t.link, private: true });
+      case "link-split":
+        return invoke("tab_new", { url: t.link, background: true }).then((nid) => invoke("tab_split", { other: nid }));
+      case "link-copy":
+        return copy(t.link);
+      case "src-tab":
+        return invoke("tab_new", { url: t.src, background: true });
+      case "src-copy":
+        return copy(t.src);
+      case "copy":
+        return t.selection && !t.editable ? copy(t.selection) : invoke("page_key", { id: tab, key: "copy" });
+      case "cut":
+        return invoke("page_key", { id: tab, key: "cut" });
+      case "paste":
+        return invoke("page_key", { id: tab, key: "paste" });
+      case "all":
+        return invoke("page_key", { id: tab, key: "all" });
+      case "search":
+        return invoke("tab_new", { url: t.selection.trim().slice(0, 300) });
+      case "back":
+        return invoke("nav", { id: tab, action: "back" });
+      case "forward":
+        return invoke("nav", { id: tab, action: "forward" });
+      case "reload":
+        return invoke("nav", { id: tab, action: "reload" });
+      case "reader":
+        return invoke("reader", { id: tab });
+      case "split":
+        return invoke("tab_split", {});
+      case "print":
+        return invoke("nav", { id: tab, action: "print" });
+      case "inspect":
+        return invoke("nav", { id: tab, action: "devtools" });
+    }
+  };
+  return (
+    <div className="p-1.5">
+      {items.map((it, i) =>
+        it === "sep" ? (
+          <div key={i} className="my-1 h-px bg-fg/[0.08]" />
+        ) : (
+          <button
+            key={it.id}
+            className="row h-8 w-full text-left text-[13px]"
+            onClick={async () => {
+              await act(it.id);
+              close();
+            }}
+          >
+            <span className="min-w-0 flex-1 truncate">{it.label}</span>
+            {it.keys && <span className="text-[11px] text-fg/35">{it.keys}</span>}
+          </button>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** a page's alert / confirm / prompt, in our look */
+function Dialog({ d }: { d: { id: number; kind: string; message: string; value: string; site: string } }) {
+  const [v, setV] = useState(d.value);
+  const answer = (ok: boolean) => {
+    invoke("dialog_answer", { id: d.id, ok, text: d.kind === "prompt" ? v : null });
+    close();
+  };
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.key === "Escape") answer(false);
+      if (e.key === "Enter" && d.kind !== "prompt") answer(true);
+    };
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  });
+  const leave = d.kind === "leave";
+  return (
+    <div className="flex h-full flex-col p-5">
+      <p className="text-[13px] font-semibold">{leave ? "Leave this site?" : `${d.site || "This page"} says`}</p>
+      <p className="selectable mt-2 min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-fg/80">{leave ? "Changes you made may not be saved." : d.message}</p>
+      {d.kind === "prompt" && (
+        <input
+          autoFocus
+          className="field mt-3 w-full"
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") answer(true);
+          }}
+        />
+      )}
+      <div className="mt-4 flex justify-end gap-2">
+        {d.kind !== "alert" && (
+          <button className="btn" onClick={() => answer(false)}>
+            {leave ? "Stay" : "Cancel"}
+          </button>
+        )}
+        <button className="btn primary" autoFocus={d.kind !== "prompt"} onClick={() => answer(true)}>
+          {leave ? "Leave" : "OK"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const PERMISSION_TEXT: Record<string, string> = {
+  camera: "use your camera",
+  microphone: "use your microphone",
+  location: "know your location",
+  notifications: "show notifications",
+  sensors: "use motion sensors",
+  downloads: "download several files",
+  files: "edit files on your computer",
+  fonts: "use your installed fonts",
+  midi: "control MIDI devices",
+  windows: "place windows on your screens",
+  other: "use a device feature",
+};
+
+function Permission({ p }: { p: { id: number; kind: string; site: string } }) {
+  const [remember, setRemember] = useState(true);
+  const answer = (allow: boolean) => {
+    invoke("permission_answer", { id: p.id, allow, remember, site: p.site, kind: p.kind });
+    close();
+  };
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  });
+  return (
+    <div className="p-4">
+      <p className="text-[13.5px]">
+        <b className="font-semibold">{p.site || "This site"}</b> wants to {PERMISSION_TEXT[p.kind] ?? PERMISSION_TEXT.other}.
+      </p>
+      <label className="mt-3 flex items-center gap-2 text-[12.5px] text-fg/65">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} style={{ accentColor: "var(--accent)" }} />
+        Remember for this site
+      </label>
+      <div className="mt-4 flex justify-end gap-2">
+        <button className="btn" onClick={() => answer(false)}>
+          Block
+        </button>
+        <button className="btn primary" onClick={() => answer(true)}>
+          Allow
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const ICON_NAMES = Object.keys(WS_ICONS);
+
+/** zen style workspaces: switch, add, rename, remove */
+function Workspaces() {
+  const [settings, set] = useSettings();
+  const [st, setSt] = useState<TabState | null>(null);
+  const [edit, setEdit] = useState<number | null>(null);
+  useEffect(() => {
+    invoke<TabState>("state").then(setSt).catch(() => {});
+    return on<TabState>("tabs", setSt);
+  }, []);
+  if (!settings) return null;
+  const list = settings.workspaces;
+  const count = (id: number) => st?.tabs.filter((t) => t.workspace === id && !t.pinned).length ?? 0;
+  return (
+    <div className="flex h-full flex-col p-1.5">
+      <p className="px-2.5 pb-1 pt-2 text-[12px] font-semibold text-fg/50">Workspaces</p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {list.map((w) =>
+          edit === w.id ? (
+            <div key={w.id} className="flex items-center gap-1 px-1 py-1">
+              <button
+                className="ib !h-7 !w-7"
+                title="Change icon"
+                onClick={() => set({ workspaces: list.map((x) => (x.id === w.id ? { ...x, icon: ICON_NAMES[(ICON_NAMES.indexOf(x.icon) + 1) % ICON_NAMES.length] } : x)) })}
+              >
+                <WsIcon name={w.icon} size={15} />
+              </button>
+              <input
+                autoFocus
+                className="field h-7 min-w-0 flex-1"
+                defaultValue={w.name}
+                maxLength={24}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                }}
+                onBlur={(e) => {
+                  const name = e.target.value.trim() || w.name;
+                  set({ workspaces: list.map((x) => (x.id === w.id ? { ...x, name } : x)) });
+                  setEdit(null);
+                }}
+              />
+            </div>
+          ) : (
+            <div key={w.id} className={`row group ${st?.workspace === w.id ? "sel" : ""}`}>
+              <button
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                onClick={() => {
+                  invoke("workspace_switch", { id: w.id });
+                  close();
+                }}
+              >
+                <WsIcon name={w.icon} size={16} weight={st?.workspace === w.id ? "fill" : "regular"} />
+                <span className="truncate text-[13px]">{w.name}</span>
+                <span className="text-[11px] text-fg/35">{count(w.id)}</span>
+              </button>
+              <button className="ib !h-6 !w-6 opacity-0 group-hover:opacity-100" title="Rename" onClick={() => setEdit(w.id)}>
+                <PencilSimple size={12} />
+              </button>
+              {list.length > 1 && (
+                <button
+                  className="ib !h-6 !w-6 opacity-0 group-hover:opacity-100"
+                  title="Remove (its tabs move to the first workspace)"
+                  onClick={async () => {
+                    const keep = list.find((x) => x.id !== w.id)!;
+                    for (const t of st?.tabs.filter((t) => t.workspace === w.id) ?? []) await invoke("tab_workspace", { id: t.id, workspace: keep.id });
+                    if (st?.workspace === w.id) await invoke("workspace_switch", { id: keep.id });
+                    set({ workspaces: list.filter((x) => x.id !== w.id) });
+                  }}
+                >
+                  <Trash size={12} />
+                </button>
+              )}
+            </div>
+          ),
+        )}
+      </div>
+      <button
+        className="row mt-1 w-full text-left text-[13px]"
+        disabled={list.length >= 10}
+        onClick={() => {
+          const id = Math.max(...list.map((w) => w.id)) + 1;
+          set({ workspaces: [...list, { id, name: `Space ${list.length + 1}`, icon: ICON_NAMES[list.length % ICON_NAMES.length] }] });
+          setEdit(id);
+        }}
+      >
+        <Plus size={15} className="text-fg/55" /> New workspace
+      </button>
+    </div>
+  );
+}
 
 function TabSearch() {
   const [q, setQ] = useState("");

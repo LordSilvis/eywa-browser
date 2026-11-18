@@ -2,7 +2,11 @@
 use parking_lot::Mutex;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, fs, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::PathBuf,
+};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -24,10 +28,49 @@ pub struct Settings {
     pub show_stats: bool,
     /// a home button next to reload
     pub show_home: bool,
+    /// tabs you haven't looked at for a while are put to sleep (frees memory)
+    pub memory_saver: bool,
+    /// how websites should look: "auto" (like windows), "dark", "light"
+    pub site_theme: String,
+    /// extra filter lists against "we use cookies" popups
+    pub block_cookie_banners: bool,
+    /// the bars hide until the mouse goes to the top edge
+    pub compact: bool,
+    /// what sites may use: "youtube.com|camera" → true / false
+    pub permissions: HashMap<String, bool>,
+    /// groups of tabs (zen style). there's always at least one
+    pub workspaces: Vec<Workspace>,
 }
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Workspace {
+    pub id: u32,
+    pub name: String,
+    /// a phosphor icon name the ui knows (house, briefcase, game-controller …)
+    pub icon: String,
+}
+
 impl Default for Settings {
     fn default() -> Self {
-        Self { search: "google".into(), shields: true, shields_off: HashSet::new(), sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: "eywa".into(), tabs: "top".into(), show_stats: true, show_home: false }
+        Self {
+            search: "google".into(),
+            shields: true,
+            shields_off: HashSet::new(),
+            sidebar_collapsed: false,
+            show_bookmarks_bar: true,
+            restore_session: true,
+            block_trackers: true,
+            theme: "eywa".into(),
+            tabs: "top".into(),
+            show_stats: true,
+            show_home: false,
+            memory_saver: true,
+            site_theme: "auto".into(),
+            block_cookie_banners: true,
+            compact: false,
+            permissions: HashMap::new(),
+            workspaces: vec![Workspace { id: 1, name: "Home".into(), icon: "house".into() }],
+        }
     }
 }
 impl Settings {
@@ -45,9 +88,13 @@ impl Settings {
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct Session {
     pub tabs: Vec<String>,
     pub active: usize,
+    /// the workspace of each tab (same order as tabs)
+    pub workspaces: Vec<u32>,
+    pub workspace: u32,
 }
 
 #[derive(Serialize, Clone)]
@@ -96,7 +143,10 @@ impl Store {
              CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);",
         )
         .expect("db schema");
-        let settings = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut settings: Settings = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        if settings.workspaces.is_empty() {
+            settings.workspaces = Settings::default().workspaces;
+        }
         let mut stats: Stats = fs::read(dir.join("stats.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         if stats.since == 0 {
             stats.since = now();

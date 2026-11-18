@@ -7,15 +7,21 @@ import { Favicon } from "@/lib/ui";
 
 export function TabIcon({ t, size = 16 }: { t: Tab; size?: number }) {
   if (t.private && t.url.startsWith("eywa://")) return <Detective size={size} weight="fill" className="text-[#c9a2ff]" />;
-  return <Favicon url={t.url} src={t.favicon} size={size} />;
+  // a sleeping tab (memory saver) looks faded
+  return (
+    <span className={t.asleep ? "opacity-40 grayscale" : ""} title={t.asleep ? "Sleeping to save memory" : undefined}>
+      <Favicon url={t.url} src={t.favicon} size={size} />
+    </span>
+  );
 }
 
-export function tabMenu(e: React.MouseEvent, t: Tab) {
+/** right-click on a tab (the menu lives in the popup layer so it can reach over the page) */
+export function tabMenu(e: React.MouseEvent, t: Tab, workspaces = 1) {
   e.preventDefault();
-  openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 214, 306, "left");
+  openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 230, 352 + Math.max(0, workspaces - 1) * 34, "left");
 }
 
-export function TabStrip({ tabs, active, onDrag }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void }) {
+export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number }) {
   const [dragId, setDragId] = useState<number | null>(null);
   const strip = useRef<HTMLDivElement>(null);
 
@@ -41,10 +47,10 @@ export function TabStrip({ tabs, active, onDrag }: { tabs: Tab[]; active: number
           onClick={() => invoke("tab_activate", { id: t.id })}
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
           onAuxClick={(e) => e.button === 1 && invoke("tab_close", { id: t.id })}
-          onContextMenu={(e) => tabMenu(e, t)}
+          onContextMenu={(e) => tabMenu(e, t, workspaces)}
           title={tabTitle(t)}
           data-nodrag
-          className={`htab ${t.id === active ? "on" : ""} ${t.private ? "private" : ""} ${dragId === t.id ? "opacity-50" : ""}`}
+          className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${dragId === t.id ? "opacity-50" : ""}`}
           style={t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }}
         >
           <span className="grid h-4 w-4 shrink-0 place-items-center">

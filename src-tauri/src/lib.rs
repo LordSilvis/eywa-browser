@@ -70,9 +70,13 @@ async fn state(wv: Webview, b: B<'_>) -> R<Value> {
 
 /// the ui measured the content area (window coordinates, css pixels)
 #[tauri::command]
-async fn layout(wv: Webview, app: AppHandle, b: B<'_>, x: f64, y: f64, w: f64, h: f64) -> R<()> {
+async fn layout(wv: Webview, app: AppHandle, b: B<'_>, x: f64, y: f64, w: f64, h: f64, radius: Option<f64>) -> R<()> {
     guard(&wv)?;
-    b.inner.lock().bounds = Bounds { x, y, w, h };
+    {
+        let mut g = b.inner.lock();
+        g.bounds = Bounds { x, y, w, h };
+        g.radius = radius.unwrap_or(10.0).clamp(0.0, 24.0);
+    }
     b.apply_layout(&app);
     Ok(())
 }
@@ -214,7 +218,16 @@ async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: Str
         "back" => win::go_back(&t),
         "forward" => win::go_forward(&t),
         "reload" => {
-            let _ = t.reload();
+            // on our error page: try the address that failed again
+            let failed = b.error_pages.lock().get(&id).cloned();
+            match failed.and_then(|u| Url::parse(&u).ok()) {
+                Some(u) => {
+                    let _ = t.navigate(u);
+                }
+                None => {
+                    let _ = t.reload();
+                }
+            }
         }
         "stop" => {
             let _ = t.eval("window.stop()");
@@ -378,9 +391,131 @@ async fn settings_get(wv: Webview, b: B<'_>) -> R<Settings> {
 #[tauri::command]
 async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings) -> R<()> {
     guard(&wv)?;
-    *b.store.settings.lock() = settings.clone();
+    let old = std::mem::replace(&mut *b.store.settings.lock(), settings.clone());
     b.store.save_settings();
+    // websites dark / light: every tab (private tabs have their own profile)
+    if old.site_theme != settings.site_theme {
+        let ids: Vec<u32> = b.inner.lock().tabs.iter().map(|t| t.id).collect();
+        for id in ids {
+            if let Some(t) = app.get_webview(&label(id)) {
+                win::set_color_scheme(&t, settings.site_theme.clone());
+            }
+        }
+    }
+    // the cookie-banner lists switched: build the ad blocker again
+    if old.block_cookie_banners != settings.block_cookie_banners {
+        let dir = b.store.dir.clone();
+        let cookies = settings.block_cookie_banners;
+        std::thread::spawn(move || {
+            if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                let _ = rt.block_on(shields::refresh(&dir, cookies));
+            }
+        });
+    }
     b.emit_all(&app, "settings", settings);
+    Ok(())
+}
+
+// ───────────── page menu, dialogs, permissions ─────────────
+
+/// copy / cut / paste / select all inside a page (from our right-click menu)
+#[tauri::command]
+async fn page_key(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, key: String) -> R<()> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, id)?;
+    let k = match key.as_str() {
+        "copy" => 'c',
+        "cut" => 'x',
+        "paste" => 'v',
+        "all" => 'a',
+        _ => return Err("unknown".into()),
+    };
+    win::send_ctrl(&tab_view(&app, id)?, k);
+    Ok(())
+}
+
+/// the answer to a page's alert / confirm / prompt
+#[tauri::command]
+async fn dialog_answer(wv: Webview, app: AppHandle, id: u64, ok: bool, text: Option<String>) -> R<()> {
+    guard(&wv)?;
+    app.run_on_main_thread(move || win::answer(id, ok, text)).map_err(|e| e.to_string())
+}
+
+/// allow / block what a site asked for. remember = ask never again for this site
+#[tauri::command]
+async fn permission_answer(wv: Webview, app: AppHandle, b: B<'_>, id: u64, allow: bool, remember: bool, site: String, kind: String) -> R<()> {
+    guard(&wv)?;
+    if remember && !site.is_empty() {
+        b.store.settings.lock().permissions.insert(format!("{site}|{kind}"), allow);
+        b.store.save_settings();
+        let s = b.store.settings.lock().clone();
+        b.emit_all(&app, "settings", s);
+    }
+    app.run_on_main_thread(move || win::answer(id, allow, None)).map_err(|e| e.to_string())
+}
+
+/// reader mode on / off for a tab
+#[tauri::command]
+async fn reader(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>) -> R<()> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, id)?;
+    let js = format!("{}\n{}", include_str!("../assets/Readability.js"), include_str!("../assets/reader.js"));
+    tab_view(&app, id)?.eval(js).map_err(|e| e.to_string())
+}
+
+// ───────────── split view + workspaces ─────────────
+
+#[tauri::command]
+async fn tab_split(wv: Webview, app: AppHandle, b: B<'_>, other: Option<u32>) -> R<()> {
+    guard(&wv)?;
+    close_overlay(&app, &b);
+    b.inner().split(&app, other)
+}
+
+#[tauri::command]
+async fn tab_unsplit(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    b.unsplit(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn workspace_switch(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    close_overlay(&app, &b);
+    b.inner().switch_workspace(&app, id);
+    Ok(())
+}
+
+/// move a tab into another workspace
+#[tauri::command]
+async fn tab_workspace(wv: Webview, app: AppHandle, b: B<'_>, id: u32, workspace: u32) -> R<()> {
+    guard(&wv)?;
+    let was_active = {
+        let mut g = b.inner.lock();
+        if let Some((l, r)) = g.split {
+            if l == id || r == id {
+                g.split = None;
+            }
+        }
+        if let Some(t) = g.tabs.iter_mut().find(|t| t.id == id) {
+            t.workspace = workspace;
+        }
+        g.active == Some(id)
+    };
+    if was_active {
+        // the tab left the workspace you're looking at: show another one of it
+        let ws = b.inner.lock().workspace;
+        let next = b.inner.lock().tabs.iter().find(|t| t.workspace == ws).map(|t| t.id);
+        match next {
+            Some(n) => b.activate(&app, n),
+            None => {
+                b.inner().open(&app, Url::parse("eywa://newtab").unwrap(), true)?;
+            }
+        }
+    } else {
+        b.changed(&app);
+    }
     Ok(())
 }
 
@@ -437,10 +572,11 @@ async fn shields_site(wv: Webview, app: AppHandle, b: B<'_>, site: String, on: b
 async fn shields_update(wv: Webview, b: B<'_>) -> R<Value> {
     guard(&wv)?;
     let dir = b.store.dir.clone();
+    let cookies = b.store.settings.lock().block_cookie_banners;
     // the download runs on its own thread (tokio runtime of its own, the lists are big)
     let res = tauri::async_runtime::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
-        rt.block_on(shields::refresh(&dir))
+        rt.block_on(shields::refresh(&dir, cookies))
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -664,6 +800,57 @@ async fn update_install(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
     app.restart();
 }
 
+/// open an extension's popup (under its toolbar button) or its settings page (in a tab)
+#[tauri::command]
+async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: String, x: f64, y: f64) -> R<()> {
+    guard(&wv)?;
+    let list = ext::installed(&b.store.dir);
+    let e = list.iter().find(|e| e.id == id && e.enabled).ok_or("extension not found or switched off")?;
+    let rel = if page == "options" { e.options.clone() } else { e.popup.clone() }.ok_or("this extension has no such page")?;
+    // WebView2 gives unpacked extensions its own id: look it up by name
+    let t = any_tab(&app, &b).ok_or("open a tab first")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    win::ext_list(&t, move |l| {
+        let _ = tx.send(l);
+    });
+    let live = rx.recv_timeout(Duration::from_secs(10)).unwrap_or_default();
+    let wid = live.iter().find(|x| x.name == e.name).map(|x| x.id.clone()).ok_or("the extension isn't loaded yet, restart eywa once")?;
+    let url = Url::parse(&format!("chrome-extension://{wid}/{rel}")).map_err(|e| e.to_string())?;
+    if page == "options" {
+        b.inner().open(&app, url, true)?;
+        return Ok(());
+    }
+    let (w, h) = (380.0, 560.0);
+    let pos = LogicalPosition::new((x - w).max(8.0), y);
+    let size = LogicalSize::new(w, h);
+    match app.get_webview("extpopup") {
+        Some(p) => {
+            let _ = p.navigate(url);
+            let _ = p.set_bounds(tauri::Rect { position: pos.into(), size: size.into() });
+            let _ = p.show();
+            win::bring_to_front(&p);
+            let _ = p.set_focus();
+        }
+        None => {
+            let window = app.get_window("main").ok_or("no window")?;
+            let builder = WebviewBuilder::new("extpopup", WebviewUrl::External(url)).browser_extensions_enabled(true).zoom_hotkeys_enabled(false);
+            let p = window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
+            win::bring_to_front(&p);
+            let _ = p.set_focus();
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn ext_popup_close(wv: Webview, app: AppHandle) -> R<()> {
+    guard(&wv)?;
+    if let Some(p) = app.get_webview("extpopup") {
+        let _ = p.hide();
+    }
+    Ok(())
+}
+
 // ───────────── window ─────────────
 
 #[tauri::command]
@@ -742,7 +929,7 @@ pub fn run() {
             let downloads = dirs::download_dir().unwrap_or_else(|| data.join("downloads"));
             let _ = std::fs::create_dir_all(&downloads);
             let store = Arc::new(Store::open(data.clone()));
-            shields::start(data.clone());
+            shields::start(data.clone(), store.settings.lock().block_cookie_banners);
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
 
@@ -770,6 +957,14 @@ pub fn run() {
                 .background_color(tauri::webview::Color(0, 0, 0, 0));
             let ov = window.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
             let _ = ov.hide();
+            // the link preview bubble (bottom-left of the page)
+            let status = WebviewBuilder::new("status", WebviewUrl::App("index.html#/status".into()))
+                .browser_extensions_enabled(true)
+                .zoom_hotkeys_enabled(false)
+                .transparent(true)
+                .background_color(tauri::webview::Color(0, 0, 0, 0));
+            let sv = window.add_child(status, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
+            let _ = sv.hide();
 
             // tabs from last time (or a new tab)
             let first_urls = urls_from_args(&std::env::args().collect::<Vec<_>>());
@@ -782,13 +977,23 @@ pub fn run() {
                 let restore = b.store.settings.lock().restore_session;
                 let mut opened = 0;
                 if restore {
-                    for (i, u) in session.tabs.iter().take(30).enumerate() {
+                    // known workspaces only (one may have been deleted)
+                    let known: Vec<u32> = b.store.settings.lock().workspaces.iter().map(|w| w.id).collect();
+                    let ws_of = |i: usize| session.workspaces.get(i).copied().filter(|w| known.contains(w)).unwrap_or(known[0]);
+                    for (i, u) in session.tabs.iter().take(40).enumerate() {
                         if let Ok(u) = Url::parse(u) {
+                            b.inner.lock().workspace = ws_of(i);
                             if b.open(&h, u, i == session.active).is_ok() {
                                 opened += 1;
                             }
                         }
                     }
+                    {
+                        let mut g = b.inner.lock();
+                        let active_ws = g.active.and_then(|a| g.tabs.iter().find(|t| t.id == a).map(|t| t.workspace)).unwrap_or(known[0]);
+                        g.workspace = active_ws;
+                    }
+                    b.changed(&h);
                 }
                 for u in first_urls {
                     let _ = b.open(&h, u, true);
@@ -816,6 +1021,37 @@ pub fn run() {
                             last = now;
                             b.store.save_stats();
                         }
+                    }
+                }
+            });
+
+            // memory saver: tabs nobody looked at for 15 minutes go to sleep (not playing sound, not on screen)
+            let b = browser.clone();
+            let h = handle.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(60));
+                if !b.store.settings.lock().memory_saver {
+                    continue;
+                }
+                let sleepy: Vec<u32> = {
+                    let g = b.inner.lock();
+                    let seen = b.last_seen.lock();
+                    g.tabs
+                        .iter()
+                        .filter(|t| !t.asleep && !t.audible && t.url.starts_with("http") && !g.tab_rects.contains_key(&t.id))
+                        .filter(|t| seen.get(&t.id).map(|s| s.elapsed() > Duration::from_secs(15 * 60)).unwrap_or(false))
+                        .map(|t| t.id)
+                        .collect()
+                };
+                for id in sleepy {
+                    if let Some(wv) = h.get_webview(&label(id)) {
+                        let b2 = b.clone();
+                        win::suspend(&wv, move |ok| {
+                            if ok {
+                                b2.update(id, |t| t.asleep = true);
+                                b2.mark_dirty();
+                            }
+                        });
                     }
                 }
             });
@@ -899,6 +1135,16 @@ pub fn run() {
             make_default,
             update_check,
             update_install,
+            page_key,
+            dialog_answer,
+            permission_answer,
+            reader,
+            tab_split,
+            tab_unsplit,
+            workspace_switch,
+            tab_workspace,
+            ext_open,
+            ext_popup_close,
         ])
         .run(tauri::generate_context!())
         .expect("eywa failed to start");

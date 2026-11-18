@@ -1,13 +1,13 @@
 // browser themes. colours for the frame + a picture for the new tab page.
 // `art` is a picture made in art.ts, "comet" is eywa's sky photo, anything else is a css background
 import { useEffect, useState } from "react";
-import { art } from "./art";
+import { art, tile } from "./art";
 import { invoke, on, type Settings } from "./api";
 
 export type Theme = {
   id: string;
   name: string;
-  group: "eywa" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  group: "eywa" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -20,6 +20,11 @@ export type Theme = {
   art: string;
   /** blocky font for the new tab clock */
   pixel?: boolean;
+  /** a whole different frame style: "block" = pixel game menus, "classic06" = a 2006 website */
+  skin?: "block" | "classic06";
+  /** texture for the tab strip / toolbar (block skin) */
+  stripTile?: string;
+  toolbarTile?: string;
 };
 
 const dark = { fg: "236 238 242" };
@@ -27,6 +32,8 @@ const light = { fg: "24 26 32" };
 
 export const THEMES: Theme[] = [
   { id: "eywa", name: "eywa", group: "eywa", strip: "#090b11", toolbar: "#141821", field: "#0b0e15", page: "#0b0d13", panel: "#171b25", accent: "#a5c8ff", art: "comet", ...dark },
+  { id: "blockworld", name: "Block World", group: "Game worlds", strip: "#2a1f15", toolbar: "#3a3a3a", field: "#000000", page: "#1d1a16", panel: "#100010", accent: "#ffff55", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
+  { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
   { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
   { id: "paper", name: "Paper", group: "Plain", strip: "#e4e6ea", toolbar: "#fbfbfc", field: "#eef0f3", page: "#f6f7f9", panel: "#ffffff", accent: "#3b6fd8", art: "linear-gradient(180deg,#f6f7f9,#e8ebf0)", ...light },
@@ -36,10 +43,10 @@ export const THEMES: Theme[] = [
   { id: "ocean", name: "Deep sea", group: "Colour", strip: "#03101c", toolbar: "#0a1b2c", field: "#04121f", page: "#05111c", panel: "#0d2135", accent: "#56c2ff", art: "radial-gradient(90% 70% at 50% 0%,rgba(86,194,255,.28),transparent 65%),linear-gradient(180deg,#06243a,#020a12)", ...dark },
   { id: "sakura", name: "Sakura", group: "Colour", strip: "#f3dde4", toolbar: "#fff4f7", field: "#f8e6ec", page: "#fdf0f4", panel: "#ffffff", accent: "#d6457a", art: "radial-gradient(60% 50% at 20% 20%,#ffd1df,transparent 70%),radial-gradient(60% 50% at 85% 70%,#ffe4ec,transparent 70%),#fdf0f4", ...light },
   { id: "forest", name: "Forest", group: "Colour", strip: "#0b130c", toolbar: "#152017", field: "#0d150e", page: "#0c140d", panel: "#18251a", accent: "#9bd77a", art: "linear-gradient(180deg,#1a2e1c,#0a120b)", ...dark },
-  { id: "overworld", name: "Overworld", group: "Block worlds", strip: "#2f5a22", toolbar: "#3d6e2d", field: "#2a4e1e", page: "#1d2a17", panel: "#2e4a24", accent: "#b6f07a", art: "overworld", pixel: true, ...dark },
-  { id: "caves", name: "Deep caves", group: "Block worlds", strip: "#2b2b2e", toolbar: "#3a3a3e", field: "#242427", page: "#1c1c1f", panel: "#36363b", accent: "#5fe3ef", art: "caves", pixel: true, ...dark },
-  { id: "nether", name: "Nether", group: "Block worlds", strip: "#2a0909", toolbar: "#3d0f0f", field: "#260808", page: "#1a0606", panel: "#3a1010", accent: "#ff8a3d", art: "nether", pixel: true, ...dark },
-  { id: "end", name: "The End", group: "Block worlds", strip: "#0b0712", toolbar: "#17111f", field: "#0d0915", page: "#0b0812", panel: "#1d1528", accent: "#e7a6ff", art: "end", pixel: true, ...dark },
+  { id: "overworld", name: "Overworld", group: "Block worlds", strip: "#2f5a22", toolbar: "#3d6e2d", field: "#2a4e1e", page: "#1d2a17", panel: "#2e4a24", accent: "#b6f07a", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
+  { id: "caves", name: "Deep caves", group: "Block worlds", strip: "#2b2b2e", toolbar: "#3a3a3e", field: "#242427", page: "#1c1c1f", panel: "#36363b", accent: "#5fe3ef", art: "caves", pixel: true, skin: "block", stripTile: "stone", toolbarTile: "stone", ...dark },
+  { id: "nether", name: "Nether", group: "Block worlds", strip: "#2a0909", toolbar: "#3d0f0f", field: "#260808", page: "#1a0606", panel: "#3a1010", accent: "#ff8a3d", art: "nether", pixel: true, skin: "block", stripTile: "netherrack", toolbarTile: "obsidian", ...dark },
+  { id: "end", name: "The End", group: "Block worlds", strip: "#0b0712", toolbar: "#17111f", field: "#0d0915", page: "#0b0812", panel: "#1d1528", accent: "#e7a6ff", art: "end", pixel: true, skin: "block", stripTile: "obsidian", toolbarTile: "endstone", ...dark },
   { id: "baseplate", name: "Baseplate", group: "Brick worlds", strip: "#2f6f2b", toolbar: "#3d8a38", field: "#2c6528", page: "#1d3a1b", panel: "#2f5f2c", accent: "#f5cd30", art: "baseplate", pixel: true, ...dark },
   { id: "obby", name: "Night obby", group: "Brick worlds", strip: "#070b1d", toolbar: "#10163a", field: "#080d24", page: "#080c1d", panel: "#141b44", accent: "#f5cd30", art: "obby", pixel: true, ...dark },
   { id: "retro", name: "Retro gray", group: "Brick worlds", strip: "#202124", toolbar: "#34363b", field: "#26282c", page: "#1f2023", panel: "#383a40", accent: "#e0e0e0", art: "retroGray", pixel: true, ...dark },
@@ -88,6 +95,12 @@ function apply(t: Theme) {
   r.style.setProperty("--fg", t.fg);
   r.style.setProperty("--accent", t.accent);
   r.style.colorScheme = t.fg === light.fg ? "light" : "dark";
+  if (t.skin) r.dataset.skin = t.skin;
+  else delete r.dataset.skin;
+  const st = t.stripTile ? tile(t.stripTile) : null;
+  const tt = t.toolbarTile ? tile(t.toolbarTile) : null;
+  r.style.setProperty("--strip-img", st ? `url("${st}")` : "none");
+  r.style.setProperty("--toolbar-img", tt ? `url("${tt}")` : "none");
 }
 
 /** follows the theme setting in every eywa window / page */

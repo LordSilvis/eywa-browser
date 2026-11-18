@@ -28,6 +28,11 @@ const LISTS: &[(&str, &str)] = &[
     ("Peter Lowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"),
     ("Brave unbreak", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt"),
 ];
+/// against "we use cookies" popups (on when "block cookie banners" is on)
+const COOKIE_LISTS: &[(&str, &str)] = &[
+    ("EasyList Cookie", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"),
+    ("uBlock cookie notices", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt"),
+];
 /// brave's scriptlets (small scripts that remove ads that can't be blocked by url, e.g. on video sites)
 const RESOURCES: &str = "https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json";
 const MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -41,7 +46,7 @@ fn cache_file(dir: &Path) -> PathBuf {
 }
 
 /// load the cached engine right away, then refresh the lists in the background when they're old
-pub fn start(dir: PathBuf) {
+pub fn start(dir: PathBuf, cookies: bool) {
     std::thread::spawn(move || {
         let cache = cache_file(&dir);
         let fresh = fs::metadata(&cache).and_then(|m| m.modified()).map(|t| SystemTime::now().duration_since(t).unwrap_or_default() < MAX_AGE).unwrap_or(false);
@@ -60,7 +65,7 @@ pub fn start(dir: PathBuf) {
         }
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
         rt.block_on(async {
-            if let Err(e) = refresh(&dir).await {
+            if let Err(e) = refresh(&dir, cookies).await {
                 eprintln!("shields: list update failed: {e}");
             }
         });
@@ -68,11 +73,12 @@ pub fn start(dir: PathBuf) {
 }
 
 /// download every list (a failed one is skipped, the old cache stays if all fail), build + cache the engine
-pub async fn refresh(dir: &Path) -> Result<(), String> {
+pub async fn refresh(dir: &Path, cookies: bool) -> Result<(), String> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(40)).user_agent("eywa-browser").build().map_err(|e| e.to_string())?;
     let mut set = FilterSet::new(false);
     let mut count = 0usize;
-    for (name, url) in LISTS {
+    let extra: &[(&str, &str)] = if cookies { COOKIE_LISTS } else { &[] };
+    for (name, url) in LISTS.iter().chain(extra.iter()) {
         match client.get(*url).send().await.and_then(|r| r.error_for_status()) {
             Ok(r) => match r.text().await {
                 Ok(text) => {

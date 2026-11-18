@@ -27,6 +27,10 @@ pub struct Installed {
     pub description: String,
     pub icon: Option<String>,
     pub enabled: bool,
+    /// the page that opens when you click the extension's button (relative to its folder)
+    pub popup: Option<String>,
+    /// its settings page
+    pub options: Option<String>,
 }
 
 /// "https://chromewebstore.google.com/detail/ublock-origin-lite/ddkjiahejlhfcafbddmgiahcphecmpfh" or the bare id → id
@@ -97,8 +101,14 @@ fn unzip(zip_bytes: &[u8], to: &Path) -> Result<(), String> {
 
 /// download + unpack. returns the folder it's in
 pub async fn install(base: &Path, input: &str) -> Result<PathBuf, String> {
-    let id = parse_id(input).ok_or("paste a chrome web store link (chromewebstore.google.com/detail/…)")?;
-    let url = format!("https://clients2.google.com/service/update2/crx?response=redirect&prodversion=138.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc");
+    let id = parse_id(input).ok_or("paste a link from the Chrome Web Store or Edge Add-ons")?;
+    // Edge Add-ons (made for the same engine eywa uses) or the Chrome Web Store
+    let edge = input.contains("microsoftedge.microsoft.com");
+    let url = if edge {
+        format!("https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&x=id%3D{id}%26installsource%3Dondemand%26uc")
+    } else {
+        format!("https://clients2.google.com/service/update2/crx?response=redirect&prodversion=138.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc")
+    };
     let client = reqwest::Client::builder().timeout(Duration::from_secs(90)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 Edg/138.0.0.0").build().map_err(|e| e.to_string())?;
     let r = client.get(&url).send().await.map_err(|e| e.to_string())?;
     if !r.status().is_success() {
@@ -171,6 +181,20 @@ fn icon(folder: &Path, m: &serde_json::Value) -> Option<String> {
     Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
+/// "popup.html" → kept if it's really a file inside the extension's folder
+fn clean_rel(folder: &Path, rel: &str) -> Option<String> {
+    let rel = rel.trim_start_matches('/');
+    let path = rel.split(['?', '#']).next().unwrap_or("");
+    if path.is_empty() || path.contains("..") || !folder.join(path).is_file() {
+        return None;
+    }
+    Some(rel.to_string())
+}
+
+fn page(folder: &Path, m: &serde_json::Value, keys: &[&str], field: &str) -> Option<String> {
+    keys.iter().find_map(|k| m[*k][field].as_str()).and_then(|p| clean_rel(folder, p))
+}
+
 pub fn display_name(folder: &Path) -> Option<String> {
     let m = manifest(folder)?;
     Some(localized(folder, &m, m["name"].as_str().unwrap_or("")))
@@ -192,6 +216,8 @@ pub fn installed(base: &Path) -> Vec<Installed> {
                 version: m["version"].as_str().unwrap_or("").to_string(),
                 description: localized(&folder, &m, m["description"].as_str().unwrap_or("")),
                 icon: icon(&folder, &m),
+                popup: page(&folder, &m, &["action", "browser_action", "page_action"], "default_popup"),
+                options: m["options_ui"]["page"].as_str().or(m["options_page"].as_str()).and_then(|p| clean_rel(&folder, p)),
                 id,
                 enabled,
             });

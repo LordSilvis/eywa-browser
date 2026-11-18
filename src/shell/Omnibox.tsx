@@ -1,11 +1,11 @@
 // the address bar. typing shows suggestions (history, bookmarks, search) in the popup layer under it
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Detective, LockSimple, MagnifyingGlass, Warning } from "@phosphor-icons/react";
-import { invoke, on, type Suggestions, type Tab } from "@/lib/api";
+import { calc, invoke, on, type Suggestions, type Tab } from "@/lib/api";
 import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
 
-export type Item = { kind: "go" | "search" | "history" | "bookmark"; label: string; sub?: string; input: string };
+export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc"; label: string; sub?: string; input: string };
 
 function looksLikeUrl(s: string) {
   return /^[a-z]+:\/\//i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s) && !s.includes(" ")) || /^localhost(:\d+)?/.test(s);
@@ -62,7 +62,10 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const lookup = async (q: string) => {
     const my = ++seq.current;
     const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: "search", input: q };
-    let list: Item[] = [first];
+    // quick maths in the address bar ("12*7" → = 84)
+    const sum = calc(q);
+    const head: Item[] = sum != null ? [{ kind: "calc", label: `= ${sum.toLocaleString()}`, sub: q, input: q }] : [];
+    let list: Item[] = [...head, first];
     show(list, 0);
     setItems(list);
     setSel(0);
@@ -70,6 +73,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
       const s = await invoke<Suggestions>("suggest", { q });
       if (my !== seq.current) return;
       list = [
+        ...head,
         first,
         ...s.local.map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, ""), input: l.url })),
         ...s.search.filter((x) => x !== q).map((x): Item => ({ kind: "search", label: x, input: x })),

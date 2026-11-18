@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke, on, type Bookmark, type Settings, type TabState } from "./api";
 
 export function useTabs(): TabState {
-  const [s, setS] = useState<TabState>({ tabs: [], active: null, fullscreen: false });
+  const [s, setS] = useState<TabState>({ tabs: [], active: null, fullscreen: false, split: null, workspace: 1 });
   useEffect(() => {
     invoke<TabState>("state").then(setS).catch(() => {});
     return on<TabState>("tabs", setS);

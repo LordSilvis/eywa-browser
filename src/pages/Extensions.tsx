@@ -32,17 +32,22 @@ export function ExtensionsPage() {
   return (
     <PageShell
       title="Extensions"
-      sub="Add extensions from the Chrome Web Store. Most work; ones that need special browser features may not."
+      sub="Open an extension in Edge Add-ons or the Chrome Web Store and click “Add to eywa” in the address bar. Edge Add-ons work best."
       icon={<PuzzlePiece size={22} />}
       right={
-        <button className="btn" onClick={() => invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions" })}>
-          <ArrowSquareOut size={15} /> Web Store
-        </button>
+        <div className="flex gap-2">
+          <button className="btn" onClick={() => invoke("tab_new", { url: "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home" })}>
+            <ArrowSquareOut size={15} /> Edge Add-ons
+          </button>
+          <button className="btn" onClick={() => invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions" })}>
+            <ArrowSquareOut size={15} /> Chrome Web Store
+          </button>
+        </div>
       }
     >
       <div className="card mb-8 p-5">
         <p className="text-[14px] text-fg/90">Add an extension</p>
-        <p className="mt-0.5 text-[12.5px] text-fg/40">Open it in the Web Store, copy the link from the address bar and paste it here.</p>
+        <p className="mt-0.5 text-[12.5px] text-fg/40">Or paste a link from Edge Add-ons / the Chrome Web Store here.</p>
         <form
           className="mt-4 flex gap-2"
           onSubmit={(e) => {
@@ -50,7 +55,7 @@ export function ExtensionsPage() {
             add();
           }}
         >
-          <input className="field flex-1" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://chromewebstore.google.com/detail/…" spellCheck={false} />
+          <input className="field flex-1" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://microsoftedge.microsoft.com/addons/detail/…" spellCheck={false} />
           <button className="btn primary" disabled={busy || !link.trim()}>
             {busy ? <CircleNotch size={15} className="animate-spin" /> : <Plus size={15} weight="bold" />} Add
           </button>
@@ -69,6 +74,11 @@ export function ExtensionsPage() {
                 </p>
                 {e.description && <p className="mt-0.5 line-clamp-2 text-[12.5px] text-fg/40">{e.description}</p>}
               </div>
+              {e.options && e.enabled && (
+                <button className="btn !h-8" onClick={() => invoke("ext_open", { id: e.id, page: "options", x: 0, y: 0 }).catch((err) => setMsg({ ok: false, text: String(err) }))}>
+                  Settings
+                </button>
+              )}
               <Switch on={e.enabled} label={`${e.name} on`} onChange={(v) => invoke<Extension[]>("ext_set", { id: e.id, on: v }).then(setList)} />
               <button className="ib" title="Remove" onClick={() => invoke<Extension[]>("ext_set", { id: e.id, on: null }).then(setList)}>
                 <Trash size={16} />

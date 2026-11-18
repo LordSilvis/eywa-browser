@@ -1,11 +1,12 @@
-// the browser frame. two layouts: tabs in a row on top (default) or tabs on the left.
-// the page itself is a native view rust lays over the box we measure here (#content)
+// the browser frame. tabs in a row on top (default) or on the left (zen style); the page sits in a
+// rounded card. the page itself is a native view rust lays over the box we measure here (#content)
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowClockwise,
   ArrowLeft,
   ArrowRight,
   ArrowCircleUp,
+  BookOpenText,
   CaretDown,
   CaretUp,
   Copy as Restore,
@@ -14,37 +15,65 @@ import {
   House,
   MagnifyingGlass,
   Minus,
+  PlusCircle,
   PuzzlePiece,
   ShieldCheck,
   ShieldSlash,
   SidebarSimple,
+  SquareSplitHorizontal,
   Square,
   Star,
   X,
 } from "@phosphor-icons/react";
-import { inTauri, invoke, on, tabTitle, type Download, type Tab } from "@/lib/api";
+import { inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Tab } from "@/lib/api";
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
+import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
+import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
+import { WsIcon } from "@/lib/workspace";
 import { Omnibox } from "./Omnibox";
 import { TabList } from "./TabList";
 import { TabStrip } from "./TabStrip";
 import { Overlay } from "@/overlay/Overlay";
 
+const PIN_KEY = "eywa.pinned-extensions";
+function loadPins(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(PIN_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+}
+
 export function Shell() {
-  const { tabs, active, fullscreen } = useTabs();
+  const st = useTabs();
+  const { tabs: allTabs, active, fullscreen, split } = st;
   const [settings, setSettings] = useSettings();
+  const theme = useTheme();
   const bookmarks = useBookmarks();
-  const tab = tabs.find((t) => t.id === active) ?? null;
+  const workspaces = settings?.workspaces ?? [{ id: 1, name: "Home", icon: "house" }];
+  const ws = workspaces.find((w) => w.id === st.workspace) ?? workspaces[0];
+  // pinned tabs show in every workspace (like zen's essentials)
+  const tabs = allTabs.filter((t) => t.pinned || t.workspace === ws.id);
+  const tab = allTabs.find((t) => t.id === active) ?? null;
   const side = settings?.tabs === "side";
   const collapsed = settings?.sidebar_collapsed ?? false;
+  const compact = settings?.compact ?? false;
+  const radius = theme.skin ? 0 : 10;
   const content = useRef<HTMLDivElement>(null);
+  const omniBox = useRef<HTMLDivElement>(null);
   const [maxed, setMaxed] = useState(false);
   const [panel, setPanel] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
   const [update, setUpdate] = useState<{ version: string } | null>(null);
   const [downloads, setDownloads] = useState<Download[]>([]);
+  const [exts, setExts] = useState<Extension[]>([]);
+  const [pins, setPins] = useState<string[]>(loadPins);
+  const [revealed, setRevealed] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const omniRef = useRef<{ focus: () => void }>(null);
+  const showBars = !compact || revealed;
 
   // tell rust where the page goes whenever the box moves or resizes
   useLayoutEffect(() => {
@@ -55,7 +84,7 @@ export function Shell() {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const r = el.getBoundingClientRect();
-        invoke("layout", { x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
+        invoke("layout", { x: r.left, y: r.top, w: r.width, h: r.height, radius }).catch(() => {});
       });
     };
     const ro = new ResizeObserver(send);
@@ -66,7 +95,7 @@ export function Shell() {
       ro.disconnect();
       window.removeEventListener("resize", send);
     };
-  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen]);
+  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius]);
 
   useEffect(() => on<boolean>("maximized", setMaxed), []);
   useEffect(() => on("overlay-closed", () => setPanel(null)), []);
@@ -77,6 +106,51 @@ export function Shell() {
   useEffect(() => {
     invoke<Download[]>("downloads").then(setDownloads).catch(() => {});
     return on<Download[]>("downloads", setDownloads);
+  }, []);
+  useEffect(() => {
+    invoke<Extension[]>("ext_list").then(setExts).catch(() => {});
+    const a = on<Extension[]>("extensions", setExts);
+    const f = () => setPins(loadPins());
+    window.addEventListener("storage", f);
+    const b = on<{ type: string; id?: string; page?: string }>("overlay-msg", (m) => {
+      if (m.type === "pins") f();
+      if (m.type === "ext-open" && m.id) {
+        const r = document.getElementById("ext-btn")?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 60, 40, 30, 30);
+        invoke("ext_open", { id: m.id, page: m.page ?? "popup", x: r.right, y: r.bottom + 6 }).catch((err) => alert(String(err)));
+      }
+    });
+    return () => {
+      a();
+      b();
+      window.removeEventListener("storage", f);
+    };
+  }, []);
+
+  // ── things a page asks for: our right-click menu, alert / confirm / prompt, permissions ──
+  useEffect(() => {
+    const a = on<PageTarget>("page-menu", (t) => {
+      const items = pageMenu(t);
+      setPanel("pagemenu");
+      openPanel({ kind: "pagemenu", target: t }, new DOMRect(t.x, t.y - 6, 0, 0), 250, menuHeight(items), "left");
+    });
+    const b = on<{ id: number; kind: string; message: string; value: string; site: string }>("page-dialog", (d) => {
+      const r = content.current?.getBoundingClientRect();
+      if (!r) return;
+      const lines = Math.min(10, Math.ceil(d.message.length / 52) + (d.message.match(/\n/g)?.length ?? 0));
+      const h = 128 + lines * 20 + (d.kind === "prompt" ? 46 : 0);
+      setPanel("dialog");
+      openPanel({ kind: "dialog", dialog: d }, new DOMRect(r.left + r.width / 2 - 220, r.top + 6, 0, 0), 440, h, "left");
+    });
+    const c = on<{ id: number; kind: string; site: string }>("page-permission", (p) => {
+      const r = omniBox.current?.getBoundingClientRect() ?? new DOMRect(200, 80, 0, 0);
+      setPanel("permission");
+      openPanel({ kind: "permission", permission: p }, new DOMRect(r.left, r.bottom, 0, 0), 340, 178, "left");
+    });
+    return () => {
+      a();
+      b();
+      c();
+    };
   }, []);
 
   const run = useCallback(
@@ -92,6 +166,7 @@ export function Shell() {
         case "close-tab":
           return invoke("tab_close", { id });
         case "focus-address":
+          setRevealed(true);
           return omniRef.current?.focus();
         case "reload":
         case "hard-reload":
@@ -128,13 +203,17 @@ export function Shell() {
           return invoke("nav", { id, action: "devtools" });
         case "toggle-sidebar":
           return side && setSettings({ sidebar_collapsed: !collapsed });
+        case "split":
+          return split && split.includes(active ?? -1) ? invoke("tab_unsplit") : invoke("tab_split", {});
+        case "reader":
+          return invoke("reader", { id });
         case "tab-search":
           return openPanel({ kind: "tabsearch" }, document.getElementById("tab-search-btn") ?? new DOMRect(window.innerWidth / 2 + 180, 40, 0, 0), 360, 380);
         default:
           if (name.startsWith("tab-")) return invoke("tab_cycle", { index: Number(name.slice(4)) - 1 });
       }
     },
-    [active, tab, collapsed, side, setSettings],
+    [active, tab, collapsed, side, setSettings, split],
   );
 
   // shortcuts: from a page (rust catches them there) and from the frame itself
@@ -174,28 +253,56 @@ export function Shell() {
     return () => window.removeEventListener("keydown", f);
   }, [run]);
 
+  // any click in the frame closes an open extension popup
+  useEffect(() => {
+    const f = () => invoke("ext_popup_close").catch(() => {});
+    window.addEventListener("mousedown", f);
+    return () => window.removeEventListener("mousedown", f);
+  }, []);
+
   const drag = (e: React.MouseEvent) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button,input,a,[data-nodrag]")) return;
     if (e.detail === 2) invoke("window_action", { action: "maximize" }).then((m) => setMaxed(!!m));
     else invoke("window_action", { action: "drag" });
   };
 
-  const toggle = (name: string, w: number, h: number, extra: Record<string, unknown> = {}) => (e: React.MouseEvent) => {
+  const toggle = (name: string, w: number, h: number, extra: Record<string, unknown> = {}, align: "left" | "right" = "right") => (e: React.MouseEvent) => {
     if (panel === name) {
       closePanel();
       setPanel(null);
       return;
     }
     setPanel(name);
-    openPanel({ kind: name, tab, ...extra }, e.currentTarget, w, h);
+    openPanel({ kind: name, tab, ...extra }, e.currentTarget, w, h, align);
+  };
+
+  // compact mode: the bars slide in when the mouse reaches the top edge, and away again after
+  const reveal = () => {
+    clearTimeout(hideTimer.current);
+    setRevealed(true);
+  };
+  const conceal = () => {
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      if (!document.activeElement?.closest("input")) setRevealed(false);
+    }, 700);
   };
 
   const starred = !!tab && bookmarks.some((b) => b.url === tab.url);
   const showBar = (settings?.show_bookmarks_bar ?? true) && bookmarks.length > 0;
   const running = downloads.filter((d) => d.state === "running").length;
+  const storeId = tab ? storeExtensionId(tab.url) : null;
+  const installed = storeId ? exts.some((e) => e.id === storeId) : false;
+  const inSplit = !!split && split.includes(active ?? -1);
+  const pinned = exts.filter((e) => e.enabled && pins.includes(e.id));
+
+  const openExt = (e: Extension, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    invoke("ext_open", { id: e.id, page: e.popup ? "popup" : "options", x: r.right, y: r.bottom + 6 }).catch((err) => alert(String(err)));
+  };
 
   const windowButtons = (
-    <div className="flex shrink-0 items-start self-stretch" data-nodrag>
+    <div className="win-btns flex shrink-0 items-start self-stretch" data-nodrag>
       <button className="grid h-full w-[46px] place-items-center text-fg/80 hover:bg-fg/10" title="Minimize" onClick={() => invoke("window_action", { action: "minimize" })}>
         <Minus size={14} />
       </button>
@@ -208,8 +315,42 @@ export function Shell() {
     </div>
   );
 
+  const omniRight = (
+    <>
+      {storeId && (
+        <button
+          className="add-ext mr-1 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold"
+          disabled={installed}
+          title="Install this extension in eywa"
+          onClick={async () => {
+            try {
+              await invoke("ext_install", { input: tab!.url });
+            } catch (err) {
+              alert(String(err));
+            }
+          }}
+        >
+          <PlusCircle size={14} weight="bold" /> {installed ? "Added to eywa" : "Add to eywa"}
+        </button>
+      )}
+      {tab && tab.zoom !== 1 && (
+        <button className="h-6 rounded-md px-1.5 text-[11.5px] text-fg/65 hover:bg-fg/10" title="Reset zoom (Ctrl+0)" onClick={() => run("zoom-reset")}>
+          {Math.round(tab.zoom * 100)}%
+        </button>
+      )}
+      {tab?.url.startsWith("http") && (
+        <button className="ib !h-7 !w-7" title="Reader mode" onClick={() => run("reader")}>
+          <BookOpenText size={15} />
+        </button>
+      )}
+      <button className="ib !h-7 !w-7" title={starred ? "Remove bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
+        <Star size={15} weight={starred ? "fill" : "regular"} style={starred ? { color: "var(--accent)" } : undefined} />
+      </button>
+    </>
+  );
+
   const toolbar = (
-    <div className="flex h-[42px] shrink-0 items-center gap-0.5 pl-1.5" style={{ background: "var(--toolbar)" }} onMouseDown={side ? drag : undefined}>
+    <div className="toolbar-bg flex h-[44px] shrink-0 items-center gap-0.5 pl-1.5" onMouseDown={side ? drag : undefined}>
       <button className="ib" title="Back (Alt+←)" disabled={!tab?.canBack} onClick={() => run("back")}>
         <ArrowLeft size={17} />
       </button>
@@ -224,40 +365,33 @@ export function Shell() {
           <House size={17} />
         </button>
       )}
-      <div className="mx-1.5 min-w-0 flex-1" data-nodrag>
-        <Omnibox
-          ref={omniRef}
-          tab={tab}
-          right={
-            <>
-              {tab && tab.zoom !== 1 && (
-                <button className="h-6 rounded-md px-1.5 text-[11.5px] text-fg/65 hover:bg-fg/10" title="Reset zoom (Ctrl+0)" onClick={() => run("zoom-reset")}>
-                  {Math.round(tab.zoom * 100)}%
-                </button>
-              )}
-              <button className="ib !h-7 !w-7" title={starred ? "Remove bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
-                <Star size={15} weight={starred ? "fill" : "regular"} style={starred ? { color: "var(--accent)" } : undefined} />
-              </button>
-            </>
-          }
-        />
+      <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
+        <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
       <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />
+      <button className={`ib ${inSplit ? "on-state" : ""}`} title={inSplit ? "Close split view" : "Split view"} onClick={() => run("split")}>
+        <SquareSplitHorizontal size={17} weight={inSplit ? "fill" : "regular"} />
+      </button>
+      {pinned.map((e) => (
+        <button key={e.id} className="ib" title={e.name} onClick={(ev) => openExt(e, ev.currentTarget)}>
+          {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <PuzzlePiece size={17} />}
+        </button>
+      ))}
+      <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
+        <PuzzlePiece size={17} />
+      </button>
       {downloads.length > 0 && (
         <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, 300)}>
           <DownloadSimple size={17} />
           {running > 0 && <span className="absolute bottom-1 right-1 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />}
         </button>
       )}
-      <button className="ib" title="Extensions" onClick={toggle("extensions", 300, 340)}>
-        <PuzzlePiece size={17} />
-      </button>
       {update && (
-        <button className="ml-0.5 flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold" style={{ background: "var(--accent)", color: "var(--page)" }} title={`eywa ${update.version} is ready`} onClick={toggle("update", 300, 170, { update })}>
+        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold" title={`eywa ${update.version} is ready`} onClick={toggle("update", 300, 170, { update })}>
           <ArrowCircleUp size={15} weight="bold" /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 270, 488)}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 270, 556)}>
         <DotsThreeVertical size={19} weight="bold" />
       </button>
       {side && windowButtons}
@@ -267,11 +401,11 @@ export function Shell() {
   const extras = (
     <>
       {showBar && (
-        <div className="flex h-[30px] shrink-0 items-center gap-0.5 overflow-hidden border-b px-2" style={{ background: "var(--toolbar)", borderColor: "var(--line)" }} data-nodrag>
+        <div className="toolbar-bg flex h-[30px] shrink-0 items-center gap-0.5 overflow-hidden px-2" data-nodrag>
           {bookmarks.slice(0, 40).map((b) => (
             <button
               key={b.id}
-              className="flex h-[24px] max-w-[170px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-fg/75 hover:bg-fg/10 hover:text-fg"
+              className="bm flex h-[24px] max-w-[170px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-fg/75 hover:bg-fg/10 hover:text-fg"
               title={b.url}
               onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: b.url, background: true }) : invoke("go", { input: b.url }))}
               onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: b.url, background: true })}
@@ -282,45 +416,75 @@ export function Shell() {
           ))}
         </div>
       )}
-      {!showBar && <div className="h-px shrink-0" style={{ background: "var(--line)" }} />}
       {finding && <FindBar onClose={() => setFinding(false)} />}
     </>
   );
 
+  // the page card: rust clips the page itself to the same rounded corners
   const page = (
-    <div ref={content} id="content" className="relative min-h-0 flex-1 overflow-hidden" style={{ background: "var(--page)" }}>
-      {!inTauri && <DevPreview tab={tab} />}
+    <div className={`toolbar-bg relative min-h-0 flex-1 ${fullscreen ? "" : "px-2 pb-2"} ${showBar || finding ? "pt-0" : "pt-0.5"}`}>
+      <div ref={content} id="content" className="page-frame relative h-full overflow-hidden" style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
+        {!inTauri && <DevPreview tab={tab} split={inSplit ? split : null} all={allTabs} />}
+      </div>
     </div>
+  );
+
+  // workspace switcher: a button left of the tabs (top layout) or a row of icons under the tabs (side layout)
+  const wsButton = (
+    <button className="ws-btn mb-1 ml-2 flex h-[30px] shrink-0 items-center gap-1.5 self-end rounded-lg px-2 text-[12.5px] text-fg/80 hover:bg-fg/10" title="Workspaces" data-nodrag onClick={toggle("workspaces", 260, 92 + workspaces.length * 38, {}, "left")}>
+      <WsIcon name={ws.icon} size={15} weight="fill" />
+      <span className="max-w-[110px] truncate">{ws.name}</span>
+      <CaretDown size={11} weight="bold" className="text-fg/50" />
+    </button>
   );
 
   if (fullscreen) return <div ref={content} className="fixed inset-0 bg-black" />;
 
   if (side)
     return (
-      <div className="flex h-full" style={{ background: "var(--strip)" }}>
-        <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 240 }}>
-          <div className="flex h-[42px] shrink-0 items-center gap-2 px-4" onMouseDown={drag}>
-            <CometMark size={18} />
-            {!collapsed && <span className="text-[14px] font-semibold">eywa</span>}
-            <div className="flex-1" />
-            {!collapsed && (
-              <button className="ib" title="Small sidebar (Ctrl+B)" onClick={() => setSettings({ sidebar_collapsed: true })}>
-                <SidebarSimple size={16} />
-              </button>
+      <div className="strip-bg flex h-full">
+        {(!compact || revealed) && (
+          <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
+            <div className="flex h-[44px] shrink-0 items-center gap-2 px-4" onMouseDown={drag}>
+              <CometMark size={18} />
+              {!collapsed && <span className="brand text-[14px] font-semibold">eywa</span>}
+              <div className="flex-1" />
+              {!collapsed && (
+                <button className="ib" title="Small sidebar (Ctrl+B)" onClick={() => setSettings({ sidebar_collapsed: true })}>
+                  <SidebarSimple size={16} />
+                </button>
+              )}
+            </div>
+            {collapsed && (
+              <div className="mb-1 flex justify-center">
+                <button className="ib" title="Wide sidebar (Ctrl+B)" onClick={() => setSettings({ sidebar_collapsed: false })}>
+                  <SidebarSimple size={16} weight="fill" />
+                </button>
+              </div>
             )}
-          </div>
-          {collapsed && (
-            <div className="mb-1 flex justify-center">
-              <button className="ib" title="Wide sidebar (Ctrl+B)" onClick={() => setSettings({ sidebar_collapsed: false })}>
-                <SidebarSimple size={16} weight="fill" />
+            <TabList tabs={tabs} active={active} collapsed={collapsed} split={split} workspaces={workspaces.length} />
+            {/* zen style: the workspaces at the bottom of the sidebar */}
+            <div className={`mt-1 flex items-center gap-1 px-3 ${collapsed ? "flex-col" : ""}`}>
+              {workspaces.map((w) => (
+                <button key={w.id} className={`ib ${w.id === ws.id ? "on-state" : ""}`} title={w.name} onClick={() => invoke("workspace_switch", { id: w.id })}>
+                  <WsIcon name={w.icon} size={16} weight={w.id === ws.id ? "fill" : "regular"} />
+                </button>
+              ))}
+              <button className="ib" title="Workspaces" onClick={toggle("workspaces", 260, 92 + workspaces.length * 38, {}, "left")}>
+                <CaretUp size={13} />
               </button>
             </div>
-          )}
-          <TabList tabs={tabs} active={active} collapsed={collapsed} />
-        </aside>
+          </aside>
+        )}
+        {compact && !revealed && <div className="w-2 shrink-0" onMouseEnter={reveal} />}
         <main className="flex min-w-0 flex-1 flex-col">
-          {toolbar}
-          {extras}
+          {compact && !revealed && <div className="h-2 shrink-0" onMouseEnter={reveal} />}
+          {(!compact || revealed) && (
+            <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
+              {toolbar}
+              {extras}
+            </div>
+          )}
           {page}
         </main>
         {!inTauri && <Overlay />}
@@ -328,16 +492,23 @@ export function Shell() {
     );
 
   return (
-    <div className="flex h-full flex-col" style={{ background: "var(--strip)" }}>
-      <div className="flex h-[40px] shrink-0 items-stretch" onMouseDown={drag}>
-        <TabStrip tabs={tabs} active={active} onDrag={drag} />
-        <button id="tab-search-btn" className="ib mx-1 mt-1.5 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
-          <CaretDown size={14} weight="bold" />
-        </button>
-        {windowButtons}
-      </div>
-      {toolbar}
-      {extras}
+    <div className="strip-bg flex h-full flex-col">
+      {compact && !revealed ? (
+        <div className="h-2 shrink-0" onMouseEnter={reveal} />
+      ) : (
+        <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
+          <div className="flex h-[42px] shrink-0 items-stretch" onMouseDown={drag}>
+            {workspaces.length > 1 && wsButton}
+            <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
+            <button id="tab-search-btn" className="ib mx-1 mt-2 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
+              <CaretDown size={14} weight="bold" />
+            </button>
+            {windowButtons}
+          </div>
+          {toolbar}
+          {extras}
+        </div>
+      )}
       {page}
       {!inTauri && <Overlay />}
     </div>
@@ -352,9 +523,7 @@ function ShieldsButton({ tab, on, offSites, onClick }: { tab: Tab | null; on: bo
     <button className="ib relative" title={up ? `Shields up · ${n} blocked on this page` : "Shields are down for this site"} onClick={onClick}>
       {up ? <ShieldCheck size={19} weight={host ? "fill" : "regular"} style={host ? { color: "var(--accent)" } : undefined} /> : <ShieldSlash size={19} className="text-fg/45" />}
       {up && host && n > 0 && (
-        <span className="absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]" style={{ background: "var(--accent)", color: "var(--page)" }}>
-          {n > 99 ? "99+" : n}
-        </span>
+        <span className="badge absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]">{n > 99 ? "99+" : n}</span>
       )}
     </button>
   );
@@ -370,7 +539,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
     onClose();
   };
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b px-3" style={{ background: "var(--toolbar)", borderColor: "var(--line)" }} data-nodrag>
+    <div className="toolbar-bg flex h-9 shrink-0 items-center gap-1 px-3" data-nodrag>
       <MagnifyingGlass size={14} className="text-fg/50" />
       <input
         ref={ref}
@@ -384,7 +553,7 @@ function FindBar({ onClose }: { onClose: () => void }) {
           if (e.key === "Escape") close();
         }}
         placeholder="Find on page"
-        className="h-full max-w-[360px] flex-1 bg-transparent px-2 text-[13px] text-fg outline-none placeholder:text-fg/40"
+        className="field h-7 max-w-[360px] flex-1 px-2 text-[13px]"
       />
       <button className="ib !h-7 !w-7" title="Previous (Shift+Enter)" onClick={() => go(true)}>
         <CaretUp size={13} />
@@ -400,16 +569,28 @@ function FindBar({ onClose }: { onClose: () => void }) {
 }
 
 /** in a normal browser (no tauri) the page area shows the tab, so the frame can be worked on without the app */
-function DevPreview({ tab }: { tab: Tab | null }) {
+function DevPreview({ tab, split, all }: { tab: Tab | null; split: [number, number] | null; all: Tab[] }) {
   if (!tab) return null;
-  if (tab.url.startsWith("eywa://")) return <iframe title="page" src={`#/${tab.url.slice(7)}${tab.private ? "?private" : ""}`} className="h-full w-full border-0" />;
-  return (
-    <div className="grid h-full place-items-center text-center text-fg/40">
-      <div>
-        <Favicon url={tab.url} size={28} />
-        <p className="mt-3 text-sm">{tabTitle(tab)}</p>
-        <p className="text-xs text-fg/25">{tab.url}</p>
+  const one = (t: Tab) =>
+    t.url.startsWith("eywa://") ? (
+      <iframe title="page" src={`#/${t.url.slice(7)}${t.private ? "?private" : ""}`} className="h-full w-full border-0" />
+    ) : (
+      <div className="grid h-full place-items-center text-center text-fg/40">
+        <div>
+          <Favicon url={t.url} size={28} />
+          <p className="mt-3 text-sm">{tabTitle(t)}</p>
+          <p className="text-xs text-fg/25">{t.url}</p>
+        </div>
       </div>
-    </div>
-  );
+    );
+  if (split) {
+    const [l, r] = split.map((id) => all.find((t) => t.id === id)).filter(Boolean) as Tab[];
+    return (
+      <div className="flex h-full gap-1.5" style={{ background: "var(--toolbar)" }}>
+        <div className="flex-1 overflow-hidden rounded-[10px]" style={{ background: "var(--page)" }}>{l && one(l)}</div>
+        <div className="flex-1 overflow-hidden rounded-[10px]" style={{ background: "var(--page)" }}>{r && one(r)}</div>
+      </div>
+    );
+  }
+  return one(tab);
 }

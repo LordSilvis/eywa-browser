@@ -35,6 +35,10 @@ pub struct Tab {
     pub muted: bool,
     /// private tab: nothing is remembered (no history, no cookies after closing)
     pub private: bool,
+    /// put to sleep by the memory saver (wakes up when you open it)
+    pub asleep: bool,
+    /// which workspace the tab belongs to
+    pub workspace: u32,
 }
 
 #[derive(Clone, Copy, Default, Serialize)]
@@ -59,6 +63,14 @@ pub struct Inner {
     pub window_size: (f64, f64),
     /// recently closed tabs (ctrl+shift+t)
     pub closed: Vec<String>,
+    /// two tabs side by side (left, right)
+    pub split: Option<(u32, u32)>,
+    /// the workspace that's open
+    pub workspace: u32,
+    /// where each visible tab sits right now (window coordinates), for menus and the status bubble
+    pub tab_rects: HashMap<u32, Bounds>,
+    /// rounded corners of the page (the theme decides, 0 = square)
+    pub radius: f64,
 }
 
 pub struct Browser {
@@ -71,6 +83,10 @@ pub struct Browser {
     pub pending: Arc<Mutex<HashMap<String, String>>>,
     /// downloads of this run (the downloads page reads these)
     pub download_log: Mutex<Vec<serde_json::Value>>,
+    /// tabs that show our error page: the address that failed
+    pub error_pages: Mutex<HashMap<u32, String>>,
+    /// when each tab was last looked at (memory saver)
+    pub last_seen: Mutex<HashMap<u32, std::time::Instant>>,
     dirty: AtomicBool,
 }
 
@@ -150,13 +166,13 @@ pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
 
 impl Browser {
     pub fn new(store: Arc<Store>, downloads: PathBuf) -> Self {
-        Self { inner: Mutex::new(Inner { next_id: 1, ..Default::default() }), store, downloads, allow_internal: Mutex::new(HashMap::new()), pending: Arc::new(Mutex::new(HashMap::new())), download_log: Mutex::new(vec![]), dirty: AtomicBool::new(false) }
+        Self { inner: Mutex::new(Inner { next_id: 1, workspace: 1, ..Default::default() }), store, downloads, allow_internal: Mutex::new(HashMap::new()), pending: Arc::new(Mutex::new(HashMap::new())), download_log: Mutex::new(vec![]), error_pages: Mutex::new(HashMap::new()), last_seen: Mutex::new(HashMap::new()), dirty: AtomicBool::new(false) }
     }
 
     /// everything the ui needs to draw the tab list
     pub fn snapshot(&self) -> serde_json::Value {
         let g = self.inner.lock();
-        serde_json::json!({ "tabs": g.tabs, "active": g.active, "fullscreen": g.fullscreen })
+        serde_json::json!({ "tabs": g.tabs, "active": g.active, "fullscreen": g.fullscreen, "split": g.split, "workspace": g.workspace })
     }
 
     /// tell the ui (and the popup layer) something changed. blocked-counters change a lot, those are batched
@@ -190,9 +206,11 @@ impl Browser {
         let g = self.inner.lock();
         let kept: Vec<&Tab> = g.tabs.iter().filter(|t| !t.private).collect();
         let tabs: Vec<String> = kept.iter().map(|t| t.url.clone()).collect();
+        let workspaces: Vec<u32> = kept.iter().map(|t| t.workspace).collect();
         let active = g.active.and_then(|a| kept.iter().position(|t| t.id == a)).unwrap_or(0);
+        let workspace = g.workspace;
         drop(g);
-        self.store.save_session(&crate::store::Session { tabs, active });
+        self.store.save_session(&crate::store::Session { tabs, active, workspaces, workspace });
     }
 
     pub fn update<F: FnOnce(&mut Tab)>(&self, id: u32, f: F) {
@@ -212,18 +230,42 @@ impl Browser {
         (LogicalPosition::new(b.x, b.y), LogicalSize::new(b.w.max(1.0), b.h.max(1.0)))
     }
 
-    /// show only the active tab, at the content area
-    pub fn apply_layout(&self, app: &AppHandle) {
+    /// which tabs are on screen and where: the active one, or both halves of a split
+    fn visible(&self) -> Vec<(u32, Bounds)> {
         let (pos, size) = self.content_rect();
-        let (active, ids, overlay) = {
+        let g = self.inner.lock();
+        let Some(active) = g.active else { return vec![] };
+        let full = Bounds { x: pos.x, y: pos.y, w: size.width, h: size.height };
+        match g.split {
+            Some((l, r)) if (l == active || r == active) && !g.fullscreen => {
+                let gap = 6.0;
+                let half = ((full.w - gap) / 2.0).floor().max(1.0);
+                vec![(l, Bounds { w: half, ..full }), (r, Bounds { x: full.x + half + gap, w: (full.w - half - gap).max(1.0), ..full })]
+            }
+            _ => vec![(active, full)],
+        }
+    }
+
+    /// show the active tab (or the split pair) at the content area, hide the rest
+    pub fn apply_layout(&self, app: &AppHandle) {
+        let shown = self.visible();
+        let (full, radius) = {
             let g = self.inner.lock();
-            (g.active, g.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), g.overlay)
+            (g.fullscreen, g.radius)
         };
+        let (ids, overlay) = {
+            let mut g = self.inner.lock();
+            g.tab_rects = shown.iter().cloned().collect();
+            (g.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), g.overlay)
+        };
+        let now = std::time::Instant::now();
         for id in ids {
             if let Some(wv) = app.get_webview(&label(id)) {
-                if Some(id) == active {
-                    let _ = wv.set_bounds(Rect { position: pos.into(), size: size.into() });
+                if let Some((_, b)) = shown.iter().find(|(i, _)| *i == id) {
+                    let _ = wv.set_bounds(Rect { position: LogicalPosition::new(b.x, b.y).into(), size: LogicalSize::new(b.w, b.h).into() });
                     let _ = wv.show();
+                    crate::win::round_corners(&wv, if full { 0.0 } else { radius });
+                    self.last_seen.lock().insert(id, now);
                 } else {
                     let _ = wv.hide();
                 }
@@ -260,7 +302,8 @@ impl Browser {
         }
         {
             let mut g = self.inner.lock();
-            g.tabs.push(Tab { id, url: if internal { target.to_string() } else { target.to_string() }, title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private });
+            let workspace = g.workspace;
+            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, workspace });
             if activate || g.active.is_none() {
                 g.active = Some(id);
             }
@@ -300,6 +343,18 @@ impl Browser {
             .background_color(tauri::webview::Color(13, 13, 16, 255))
             .incognito(private)
             .on_navigation(move |u| {
+                // our error page (shown with NavigateToString): the address bar keeps the address that failed
+                if u.scheme() == "data" || u.as_str() == "about:blank" {
+                    if let Some(failed) = me_nav.error_pages.lock().get(&id).cloned() {
+                        me_nav.update(id, |t| {
+                            t.url = failed;
+                            t.loading = false;
+                        });
+                        me_nav.changed(&app_nav);
+                        return true;
+                    }
+                }
+                me_nav.error_pages.lock().remove(&id);
                 // our own pages: only when we sent the tab there (not a website redirecting into them)
                 if internal_page(u).is_some() {
                     let ok = me_nav.allow_internal.lock().get(&id).copied().unwrap_or(false);
@@ -374,6 +429,11 @@ impl Browser {
             })
             .on_page_load(move |wv, payload| {
                 let u = payload.url().clone();
+                if (u.scheme() == "data" || u.as_str() == "about:blank") && me.error_pages.lock().contains_key(&id) {
+                    me.update(id, |t| t.loading = false);
+                    me.changed(&app_load);
+                    return;
+                }
                 match payload.event() {
                     PageLoadEvent::Started => {
                         me.update(id, |t| {
@@ -408,10 +468,12 @@ impl Browser {
     pub fn activate(&self, app: &AppHandle, id: u32) {
         {
             let mut g = self.inner.lock();
-            if !g.tabs.iter().any(|t| t.id == id) {
-                return;
-            }
+            let Some(t) = g.tabs.iter_mut().find(|t| t.id == id) else { return };
+            // opening a sleeping tab wakes it (WebView2 does that by itself once it's shown)
+            t.asleep = false;
+            let ws = t.workspace;
             g.active = Some(id);
+            g.workspace = ws;
         }
         self.apply_layout(app);
         if let Some(wv) = app.get_webview(&label(id)) {
@@ -431,11 +493,25 @@ impl Browser {
                     g.closed.remove(0);
                 }
             }
+            if let Some((l, r)) = g.split {
+                if l == id || r == id {
+                    g.split = None;
+                    if g.active == Some(id) {
+                        g.active = Some(if l == id { r } else { l });
+                    }
+                }
+            }
             if g.active == Some(id) {
-                g.active = g.tabs.get(i).or_else(|| g.tabs.get(i.saturating_sub(1))).map(|t| t.id);
+                // the neighbour in the same workspace
+                let ws = t.workspace;
+                let same: Vec<u32> = g.tabs.iter().filter(|x| x.workspace == ws).map(|x| x.id).collect();
+                let pos = g.tabs[..i.min(g.tabs.len())].iter().filter(|x| x.workspace == ws).count();
+                g.active = same.get(pos).or_else(|| same.get(pos.saturating_sub(1))).copied();
             }
             g.active
         };
+        self.error_pages.lock().remove(&id);
+        self.last_seen.lock().remove(&id);
         self.allow_internal.lock().remove(&id);
         self.pending.lock().remove(&label(id));
         if let Some(wv) = app.get_webview(&label(id)) {
@@ -452,6 +528,81 @@ impl Browser {
         }
         self.apply_layout(app);
         self.changed(app);
+    }
+
+    /// split view: the active tab and another one side by side (a new tab when none is given)
+    pub fn split(self: &Arc<Self>, app: &AppHandle, other: Option<u32>) -> Result<(), String> {
+        let active = self.inner.lock().active.ok_or("no tab")?;
+        let other = match other.filter(|o| *o != active) {
+            Some(o) => o,
+            None => self.open(app, Url::parse("eywa://newtab").unwrap(), false)?,
+        };
+        {
+            let mut g = self.inner.lock();
+            g.split = Some((active, other));
+            g.active = Some(other);
+        }
+        self.apply_layout(app);
+        if let Some(wv) = app.get_webview(&label(other)) {
+            let _ = wv.set_focus();
+        }
+        self.changed(app);
+        Ok(())
+    }
+
+    pub fn unsplit(&self, app: &AppHandle) {
+        self.inner.lock().split = None;
+        self.apply_layout(app);
+        self.changed(app);
+    }
+
+    /// a click into the other half of a split makes that tab the active one
+    pub fn focused(&self, app: &AppHandle, id: u32) {
+        let switch = {
+            let mut g = self.inner.lock();
+            match g.split {
+                Some((l, r)) if (l == id || r == id) && g.active != Some(id) => {
+                    g.active = Some(id);
+                    true
+                }
+                _ => false,
+            }
+        };
+        if switch {
+            self.changed(app);
+        }
+    }
+
+    /// open a workspace: its last tab, or a new tab when it has none
+    pub fn switch_workspace(self: &Arc<Self>, app: &AppHandle, ws: u32) {
+        let target = {
+            let mut g = self.inner.lock();
+            g.workspace = ws;
+            g.split = None;
+            let seen = self.last_seen.lock();
+            g.tabs.iter().filter(|t| t.workspace == ws).max_by_key(|t| seen.get(&t.id).copied()).map(|t| t.id)
+        };
+        match target {
+            Some(id) => self.activate(app, id),
+            None => {
+                let _ = self.open(app, Url::parse("eywa://newtab").unwrap(), true);
+            }
+        }
+    }
+
+    /// the link preview bubble bottom-left (what a link points to when you hover it)
+    pub fn show_status(&self, app: &AppHandle, id: u32, text: String) {
+        let Some(sv) = app.get_webview("status") else { return };
+        let rect = self.inner.lock().tab_rects.get(&id).copied();
+        let (Some(r), false) = (rect, text.is_empty()) else {
+            let _ = sv.hide();
+            return;
+        };
+        let w = (text.chars().count() as f64 * 6.6 + 26.0).clamp(80.0, (r.w - 12.0).min(560.0));
+        let _ = sv.set_bounds(Rect { position: LogicalPosition::new(r.x + 4.0, r.y + r.h - 28.0).into(), size: LogicalSize::new(w, 24.0).into() });
+        let _ = app.emit_to(EventTarget::webview("status"), "status", text);
+        let _ = sv.show();
+        crate::win::bring_to_front(&sv);
     }
 
     /// navigate the active tab (or open one) to what was typed in the address bar

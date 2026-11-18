@@ -1,7 +1,7 @@
 {
   "name": "eywa-browser",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/pixelify-sans": "^5.3.0",
     "@fontsource/silkscreen": "^5.3.0",
     "@phosphor-icons/react": "^2.1.10",
     "@tauri-apps/api": "^2.1.1",

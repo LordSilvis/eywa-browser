@@ -18,6 +18,11 @@ import {
   Rows,
   ChartBar,
   ArrowCircleUp,
+  ArrowsOutSimple,
+  CircleHalf,
+  Cookie,
+  Lightning,
+  X,
 } from "@phosphor-icons/react";
 import { invoke, SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
@@ -164,7 +169,7 @@ function ImportBookmarks() {
   );
 }
 
-const GROUPS: Theme["group"][] = ["eywa", "Plain", "Colour", "Block worlds", "Brick worlds"];
+const GROUPS: Theme["group"][] = ["eywa", "Game worlds", "Plain", "Colour", "Block worlds", "Brick worlds"];
 
 function Appearance({ s, set }: P) {
   const wall = useWallpaper();
@@ -240,6 +245,18 @@ function Appearance({ s, set }: P) {
         </Row>
         <Row icon={<ChartBar size={18} />} title="Shields stats on the new tab">
           <Switch on={s.show_stats} onChange={(v) => set({ show_stats: v })} />
+        </Row>
+        <Row icon={<ArrowsOutSimple size={18} />} title="Compact mode" sub="Tabs and address bar hide until the mouse touches the top (or left) edge.">
+          <Switch on={s.compact} onChange={(v) => set({ compact: v })} />
+        </Row>
+        <Row icon={<CircleHalf size={18} />} title="Websites" sub="Sites that support it switch to a dark or light look.">
+          <div className="flex rounded-lg bg-fg/[0.06] p-0.5">
+            {(["auto", "dark", "light"] as const).map((v) => (
+              <button key={v} onClick={() => set({ site_theme: v })} className={`h-7 rounded-md px-3 text-[12.5px] ${s.site_theme === v ? "bg-fg/15 font-semibold" : "text-fg/60"}`}>
+                {v === "auto" ? "Like Windows" : v === "dark" ? "Dark" : "Light"}
+              </button>
+            ))}
+          </div>
         </Row>
       </div>
     </>
@@ -341,10 +358,45 @@ function Privacy({ s, set }: P) {
         </div>
       </div>
       <H>Shields</H>
-      <div className="card">
+      <div className="card divide-y divide-fg/10">
         <Row icon={<ShieldCheck size={18} />} title="Block ads and trackers" sub="On every site. You can lower shields per site from the toolbar.">
           <Switch on={s.shields} onChange={(v) => set({ shields: v })} />
         </Row>
+        <Row icon={<Cookie size={18} />} title="Block cookie banners" sub="Hides most “we use cookies” popups (extra filter lists).">
+          <Switch on={s.block_cookie_banners} onChange={(v) => set({ block_cookie_banners: v })} />
+        </Row>
+      </div>
+      <H>Performance</H>
+      <div className="card">
+        <Row icon={<Lightning size={18} />} title="Memory saver" sub="Tabs you haven't opened for 15 minutes sleep and wake up when you click them.">
+          <Switch on={s.memory_saver} onChange={(v) => set({ memory_saver: v })} />
+        </Row>
+      </div>
+      <H>Site permissions</H>
+      <div className="card p-1.5">
+        {Object.keys(s.permissions).length === 0 && <p className="px-3 py-3 text-[13px] text-fg/50">Nothing yet. When a site asks for your camera, location and so on, your answer shows up here.</p>}
+        {Object.entries(s.permissions).map(([key, allow]) => {
+          const [site, kind] = key.split("|");
+          return (
+            <div key={key} className="row">
+              <span className="min-w-0 flex-1 truncate text-[13px]">
+                {site} <span className="text-fg/45">· {kind}</span>
+              </span>
+              <span className={`text-[12px] ${allow ? "text-emerald-500" : "text-red-400"}`}>{allow ? "allowed" : "blocked"}</span>
+              <button
+                className="ib !h-7 !w-7"
+                title="Forget (the site asks again)"
+                onClick={() => {
+                  const next = { ...s.permissions };
+                  delete next[key];
+                  set({ permissions: next });
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </>
   );

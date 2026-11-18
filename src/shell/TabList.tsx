@@ -3,7 +3,7 @@ import { SpeakerHigh, SpeakerSlash, X, Plus } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
 import { TabIcon, tabMenu } from "./TabStrip";
 
-export function TabList({ tabs, active, collapsed }: { tabs: Tab[]; active: number | null; collapsed: boolean }) {
+export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: Tab[]; active: number | null; collapsed: boolean; split: [number, number] | null; workspaces: number }) {
   const pinned = tabs.filter((t) => t.pinned);
   const rest = tabs.filter((t) => !t.pinned);
   const [dragId, setDragId] = useState<number | null>(null);
@@ -17,7 +17,7 @@ export function TabList({ tabs, active, collapsed }: { tabs: Tab[]; active: numb
     return true;
   };
 
-  const ctx = tabMenu;
+  const ctx = (e: React.MouseEvent, t: Tab) => tabMenu(e, t, workspaces);
   const drop = (to: number) => {
     if (dragId != null) invoke("tab_move", { id: dragId, to });
     setDragId(null);
@@ -75,7 +75,7 @@ export function TabList({ tabs, active, collapsed }: { tabs: Tab[]; active: numb
                 onClick={() => invoke("tab_activate", { id: t.id })}
                 onContextMenu={(e) => ctx(e, t)}
                 title={collapsed ? tabTitle(t) : t.url.startsWith("eywa://") ? undefined : t.url}
-                className={`tab ${t.id === active ? "on" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${dragId === t.id ? "opacity-40" : ""} ${overIdx === index && dragId !== t.id ? "ring-1 ring-fg/30" : ""}`}
+                className={`tab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${dragId === t.id ? "opacity-40" : ""} ${overIdx === index && dragId !== t.id ? "ring-1 ring-fg/30" : ""}`}
               >
                 <span className="relative grid h-4 w-4 shrink-0 place-items-center">
                   <TabIcon t={t} />

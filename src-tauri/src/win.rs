@@ -18,6 +18,26 @@ pub struct ExtInfo {
 
 #[cfg(not(windows))]
 pub fn hook_tab(_app: &AppHandle, _wv: &Webview, _b: Arc<Browser>) {}
+#[cfg(not(windows))]
+pub fn answer(_id: u64, _ok: bool, _text: Option<String>) {}
+#[cfg(not(windows))]
+pub fn set_color_scheme(_wv: &Webview, _mode: String) {}
+#[cfg(not(windows))]
+pub fn suspend(_wv: &Webview, done: impl FnOnce(bool) + Send + 'static) {
+    done(false);
+}
+#[cfg(not(windows))]
+pub fn send_ctrl(wv: &Webview, key: char) {
+    let cmd = match key {
+        'c' => "copy",
+        'x' => "cut",
+        'a' => "selectAll",
+        _ => "paste",
+    };
+    let _ = wv.eval(format!("document.execCommand('{cmd}')"));
+}
+#[cfg(not(windows))]
+pub fn round_corners(_wv: &Webview, _radius: f64) {}
 /// put a webview above its siblings (the popup layer must cover the tab)
 #[cfg(not(windows))]
 pub fn bring_to_front(_wv: &Webview) {}
@@ -55,6 +75,8 @@ mod imp {
     use tauri::{Emitter, EventTarget, Manager};
     use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
     use std::result::Result;
+    use std::{cell::RefCell, collections::HashMap};
+    use windows::Win32::Foundation::POINT;
     use windows::{
         core::{Interface, BOOL, HSTRING, PWSTR},
         Win32::UI::Input::KeyboardAndMouse::GetKeyState,
@@ -93,6 +115,8 @@ mod imp {
         let alt = pressed(0x12);
         Some(match (ctrl, shift, alt, vk) {
             (true, false, false, 0x54) => "new-tab",
+            (true, true, false, 0x4E) => "new-private",
+            (true, true, false, 0x41) => "tab-search",
             (true, true, false, 0x54) => "reopen-tab",
             (true, false, false, 0x57) | (true, false, false, 0x73) => "close-tab",
             (true, false, false, 0x4C) | (false, false, true, 0x44) => "focus-address",
@@ -313,7 +337,241 @@ mod imp {
                     &mut token,
                 );
             }
+            // ── no edge look: settings ──
+            if let Ok(st) = core.Settings() {
+                // edge's own shortcuts (its find bar, save page …) off: ours handle the keys. copy / paste keep working
+                if let Ok(s3) = st.cast::<ICoreWebView2Settings3>() {
+                    let _ = s3.SetAreBrowserAcceleratorKeysEnabled(false);
+                }
+                // edge's "save password?" bubble off
+                if let Ok(s4) = st.cast::<ICoreWebView2Settings4>() {
+                    let _ = s4.SetIsPasswordAutosaveEnabled(false);
+                }
+                // alert / confirm / prompt are drawn by us (ScriptDialogOpening below)
+                let _ = st.SetAreDefaultScriptDialogsEnabled(false);
+            }
+            set_color_scheme_core(&core, &b.store.settings.lock().site_theme);
+
+            // ── our right-click menu ──
+            if let Ok(c11) = core.cast::<ICoreWebView2_11>() {
+                let app = app.clone();
+                let b = b.clone();
+                let _ = c11.add_ContextMenuRequested(
+                    &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        args.SetHandled(true)?;
+                        let t = args.ContextMenuTarget()?;
+                        let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE;
+                        t.Kind(&mut kind)?;
+                        let flag = |f: &dyn Fn(*mut BOOL) -> windows::core::Result<()>| {
+                            let mut v = BOOL(0);
+                            let _ = f(&mut v);
+                            v.as_bool()
+                        };
+                        let text = |f: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| {
+                            let mut p = PWSTR::null();
+                            if f(&mut p).is_ok() {
+                                take_pwstr(p)
+                            } else {
+                                String::new()
+                            }
+                        };
+                        let link = if flag(&|v| t.HasLinkUri(v)) { text(&|p| t.LinkUri(p)) } else { String::new() };
+                        let src = if flag(&|v| t.HasSourceUri(v)) { text(&|p| t.SourceUri(p)) } else { String::new() };
+                        let selection = if flag(&|v| t.HasSelection(v)) { text(&|p| t.SelectionText(p)) } else { String::new() };
+                        let editable = flag(&|v| t.IsEditable(v));
+                        let page = text(&|p| t.PageUri(p));
+                        let mut pt = POINT::default();
+                        args.Location(&mut pt)?;
+                        let sf = app.get_window("main").and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
+                        let r = b.inner.lock().tab_rects.get(&id).copied().unwrap_or_default();
+                        let kind = match kind {
+                            COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE => "image",
+                            COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_VIDEO => "video",
+                            COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_AUDIO => "audio",
+                            COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_SELECTED_TEXT => "text",
+                            _ => "page",
+                        };
+                        let _ = app.emit_to(
+                            EventTarget::webview("ui"),
+                            "page-menu",
+                            serde_json::json!({ "tab": id, "x": r.x + pt.x as f64 / sf, "y": r.y + pt.y as f64 / sf, "kind": kind, "link": link, "src": src, "selection": selection.chars().take(500).collect::<String>(), "editable": editable, "page": page }),
+                        );
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── our alert / confirm / prompt ──
+            {
+                let app = app.clone();
+                let _ = core.add_ScriptDialogOpening(
+                    &ScriptDialogOpeningEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut kind = COREWEBVIEW2_SCRIPT_DIALOG_KIND_ALERT;
+                        args.Kind(&mut kind)?;
+                        let (mut msg, mut def, mut uri) = (PWSTR::null(), PWSTR::null(), PWSTR::null());
+                        args.Message(&mut msg)?;
+                        args.DefaultText(&mut def)?;
+                        args.Uri(&mut uri)?;
+                        let deferral = args.GetDeferral()?;
+                        let key = remember(Pending::Dialog(args.clone(), deferral));
+                        let kind = match kind {
+                            COREWEBVIEW2_SCRIPT_DIALOG_KIND_CONFIRM => "confirm",
+                            COREWEBVIEW2_SCRIPT_DIALOG_KIND_PROMPT => "prompt",
+                            COREWEBVIEW2_SCRIPT_DIALOG_KIND_BEFOREUNLOAD => "leave",
+                            _ => "alert",
+                        };
+                        let site = shields::site_of(&take_pwstr(uri)).unwrap_or_default();
+                        let _ = app.emit_to(EventTarget::webview("ui"), "page-dialog", serde_json::json!({ "id": key, "tab": id, "kind": kind, "message": take_pwstr(msg).chars().take(2000).collect::<String>(), "value": take_pwstr(def), "site": site }));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── our permission question (camera, location …), answers per site are remembered when asked to ──
+            {
+                let app = app.clone();
+                let b = b.clone();
+                let _ = core.add_PermissionRequested(
+                    &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut kind = COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION;
+                        args.PermissionKind(&mut kind)?;
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        let site = shields::site_of(&take_pwstr(uri)).unwrap_or_default();
+                        let name = permission_name(kind);
+                        // the clipboard: pages may read it when you paste (like other browsers)
+                        if name == "clipboard" {
+                            args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                            return Ok(());
+                        }
+                        if let Some(allow) = b.store.settings.lock().permissions.get(&format!("{site}|{name}")).copied() {
+                            args.SetState(if allow { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })?;
+                            return Ok(());
+                        }
+                        let deferral = args.GetDeferral()?;
+                        let key = remember(Pending::Permission(args.clone(), deferral));
+                        let _ = app.emit_to(EventTarget::webview("ui"), "page-permission", serde_json::json!({ "id": key, "tab": id, "kind": name, "site": site }));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── our error page instead of edge's ──
+            {
+                let b = b.clone();
+                let lbl = lbl.clone();
+                let _ = core.add_NavigationCompleted(
+                    &NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
+                        let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                        let mut ok = BOOL(1);
+                        args.IsSuccess(&mut ok)?;
+                        if ok.as_bool() {
+                            return Ok(());
+                        }
+                        let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                        args.WebErrorStatus(&mut status)?;
+                        // stopped by the user / replaced by another navigation: no error page
+                        if status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED || status == COREWEBVIEW2_WEB_ERROR_STATUS_VALID_AUTHENTICATION_CREDENTIALS_REQUIRED {
+                            return Ok(());
+                        }
+                        let failed = b.pending.lock().get(&lbl).cloned().unwrap_or_default();
+                        if !failed.starts_with("http") {
+                            return Ok(());
+                        }
+                        b.error_pages.lock().insert(id, failed.clone());
+                        let _ = sender.NavigateToString(&HSTRING::from(error_html(&failed, status)));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+            // bad certificates: no "continue anyway" page from edge, the navigation fails and shows ours
+            if let Ok(c14) = core.cast::<ICoreWebView2_14>() {
+                let _ = c14.add_ServerCertificateErrorDetected(
+                    &ServerCertificateErrorDetectedEventHandler::create(Box::new(|_, args| {
+                        if let Some(args) = args {
+                            args.SetAction(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL)?;
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── link preview bubble bottom-left ──
+            if let Ok(c12) = core.cast::<ICoreWebView2_12>() {
+                let app = app.clone();
+                let b = b.clone();
+                let _ = c12.add_StatusBarTextChanged(
+                    &StatusBarTextChangedEventHandler::create(Box::new(move |sender, _| {
+                        let Some(sender) = sender else { return Ok(()) };
+                        let Ok(s12) = sender.cast::<ICoreWebView2_12>() else { return Ok(()) };
+                        let mut p = PWSTR::null();
+                        s12.StatusBarText(&mut p)?;
+                        let text = take_pwstr(p);
+                        let b = b.clone();
+                        let app2 = app.clone();
+                        // moving a webview waits for the main thread: not from inside its own event
+                        std::thread::spawn(move || b.show_status(&app2, id, text));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── split view: clicking into a half makes it the active tab ──
+            {
+                let app = app.clone();
+                let b = b.clone();
+                let _ = controller.add_GotFocus(
+                    &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                        // a click into a page closes an open extension popup
+                        if let Some(p) = app.get_webview("extpopup") {
+                            let _ = p.hide();
+                        }
+                        let b = b.clone();
+                        let app2 = app.clone();
+                        std::thread::spawn(move || b.focused(&app2, id));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
             let _ = label(id);
+        });
+    }
+
+    /// the page gets rounded corners (zen / arc style): the webview's own window is clipped to a rounded rect
+    pub fn round_corners(wv: &Webview, radius: f64) {
+        use windows::Win32::{
+            Foundation::{HWND, RECT},
+            Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn, HRGN},
+            UI::WindowsAndMessaging::GetClientRect,
+        };
+        let sf = wv.window().scale_factor().unwrap_or(1.0);
+        let _ = wv.with_webview(move |pv| unsafe {
+            let mut hwnd = HWND::default();
+            if pv.controller().ParentWindow(&mut hwnd).is_err() || hwnd.is_invalid() {
+                return;
+            }
+            if radius <= 0.0 {
+                let _ = SetWindowRgn(hwnd, Some(HRGN::default()), true);
+                return;
+            }
+            let mut r = RECT::default();
+            if GetClientRect(hwnd, &mut r).is_err() {
+                return;
+            }
+            let d = (radius * 2.0 * sf).round() as i32;
+            let rgn = CreateRoundRectRgn(0, 0, r.right + 1, r.bottom + 1, d, d);
+            // windows owns the region from here on
+            let _ = SetWindowRgn(hwnd, Some(rgn), true);
         });
     }
 
@@ -326,6 +584,171 @@ mod imp {
             }
             // and the webview itself inside it
             let _ = pv.controller().NotifyParentWindowPositionChanged();
+        });
+    }
+
+
+    /// alert / confirm / prompt and permission questions wait here until the ui answers (main thread only)
+    pub enum Pending {
+        Dialog(ICoreWebView2ScriptDialogOpeningEventArgs, ICoreWebView2Deferral),
+        Permission(ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral),
+    }
+    thread_local! {
+        static PENDING: RefCell<HashMap<u64, Pending>> = RefCell::new(HashMap::new());
+        static NEXT: RefCell<u64> = const { RefCell::new(1) };
+    }
+    fn remember(p: Pending) -> u64 {
+        let id = NEXT.with(|n| {
+            let mut n = n.borrow_mut();
+            *n += 1;
+            *n
+        });
+        PENDING.with(|m| m.borrow_mut().insert(id, p));
+        id
+    }
+    /// the ui answered. ok = accept / allow. text = what was typed into a prompt. must run on the main thread
+    pub fn answer(id: u64, ok: bool, text: Option<String>) {
+        let Some(p) = PENDING.with(|m| m.borrow_mut().remove(&id)) else { return };
+        unsafe {
+            match p {
+                Pending::Dialog(args, deferral) => {
+                    if ok {
+                        if let Some(t) = text {
+                            let _ = args.SetResultText(&HSTRING::from(t));
+                        }
+                        let _ = args.Accept();
+                    }
+                    let _ = deferral.Complete();
+                }
+                Pending::Permission(args, deferral) => {
+                    let _ = args.SetState(if ok { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY });
+                    let _ = deferral.Complete();
+                }
+            }
+        }
+    }
+
+    fn permission_name(k: COREWEBVIEW2_PERMISSION_KIND) -> &'static str {
+        match k {
+            COREWEBVIEW2_PERMISSION_KIND_MICROPHONE => "microphone",
+            COREWEBVIEW2_PERMISSION_KIND_CAMERA => "camera",
+            COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION => "location",
+            COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS => "notifications",
+            COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ => "clipboard",
+            COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS => "sensors",
+            COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS => "downloads",
+            COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE => "files",
+            COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS => "fonts",
+            COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES => "midi",
+            COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT => "windows",
+            _ => "other",
+        }
+    }
+
+    fn esc(s: &str) -> String {
+        s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+    }
+
+    /// eywa's page for "this site can't be reached"
+    fn error_html(url: &str, status: COREWEBVIEW2_WEB_ERROR_STATUS) -> String {
+        let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.to_string())).unwrap_or_else(|| url.to_string());
+        let (title, text) = match status {
+            COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED => ("Can't find this site", format!("No server answers for <b>{}</b>. Check the address for typos.", esc(&host))),
+            COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED => ("You're offline", "Your computer isn't connected to the internet. Check your Wi-Fi or cable.".to_string()),
+            COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT => ("This site took too long", format!("<b>{}</b> didn't answer in time.", esc(&host))),
+            COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT | COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE => ("Can't connect", format!("<b>{}</b> refused the connection.", esc(&host))),
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET => ("The connection broke off", format!("The connection to <b>{}</b> was interrupted.", esc(&host))),
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT
+            | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
+            | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
+            | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
+            | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => ("This connection isn't safe", format!("<b>{}</b> sent a broken or wrong security certificate. Someone could be reading along, so eywa stopped here.", esc(&host))),
+            COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED => ("Too many redirects", format!("<b>{}</b> keeps sending eywa somewhere else. Clearing its cookies may help.", esc(&host))),
+            _ => ("This page didn't load", format!("Something went wrong while opening <b>{}</b>.", esc(&host))),
+        };
+        format!(
+            r##"<!doctype html><html><head><meta charset="utf-8"><title>{host}</title><style>
+html,body{{height:100%;margin:0}}body{{background:#0d0f14;color:#e9ecf2;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
+.box{{max-width:520px;padding:32px}}svg{{display:block;margin-bottom:22px}}h1{{font-size:26px;font-weight:600;margin:0 0 10px}}
+p{{font-size:15px;line-height:1.6;color:rgba(233,236,242,.65);margin:0 0 24px}}b{{color:#e9ecf2;font-weight:600}}
+a.btn{{display:inline-block;background:#a5c8ff;color:#0b1020;text-decoration:none;font-weight:600;font-size:14px;padding:9px 18px;border-radius:9px}}
+a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:28px;font-size:12px;color:rgba(233,236,242,.35);word-break:break-all}}
+</style></head><body><div class="box">
+<svg width="44" height="44" viewBox="0 0 24 24"><path d="M2 22 L15.2 7.4 L16.6 8.8 Z" fill="#a5c8ff" opacity=".35"/><circle cx="17" cy="7" r="3" fill="#a5c8ff"/><circle cx="17" cy="7" r="1.5" fill="#fff"/></svg>
+<h1>{title}</h1><p>{text}</p><a class="btn" href="{href}">Try again</a><small>{shown}</small></div></body></html>"##,
+            host = esc(&host),
+            title = title,
+            text = text,
+            href = esc(url),
+            shown = esc(url),
+        )
+    }
+
+    fn set_color_scheme_core(core: &ICoreWebView2, mode: &str) {
+        unsafe {
+            if let Some(p) = core.cast::<ICoreWebView2_13>().ok().and_then(|c| c.Profile().ok()) {
+                let scheme = match mode {
+                    "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+                    "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+                    _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+                };
+                let _ = p.SetPreferredColorScheme(scheme);
+            }
+        }
+    }
+    /// websites dark / light / like windows
+    pub fn set_color_scheme(wv: &Webview, mode: String) {
+        let _ = wv.with_webview(move |pv| {
+            if let Some(core) = core_of(&pv) {
+                set_color_scheme_core(&core, &mode);
+            }
+        });
+    }
+
+    /// memory saver: a hidden tab gives back its memory until it's shown again
+    pub fn suspend(wv: &Webview, done: impl FnOnce(bool) + Send + 'static) {
+        let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+        let d2 = done.clone();
+        let r = wv.with_webview(move |pv| unsafe {
+            let fin = |ok: bool| {
+                if let Some(d) = d2.lock().unwrap().take() {
+                    d(ok);
+                }
+            };
+            let Some(c3) = core_of(&pv).and_then(|c| c.cast::<ICoreWebView2_3>().ok()) else { return fin(false) };
+            let d3 = d2.clone();
+            let r = c3.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(move |hr, ok| {
+                if let Some(d) = d3.lock().unwrap().take() {
+                    d(hr.is_ok() && ok);
+                }
+                Ok(())
+            })));
+            if r.is_err() {
+                fin(false);
+            }
+        });
+        if r.is_err() {
+            if let Some(d) = done.lock().unwrap().take() {
+                d(false);
+            }
+        }
+    }
+
+    /// copy / cut / paste / select all inside the page: the same as pressing ctrl+c … there
+    pub fn send_ctrl(wv: &Webview, key: char) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::*;
+        let _ = wv.set_focus();
+        let vk = VIRTUAL_KEY(key.to_ascii_uppercase() as u16);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            let k = |vk: VIRTUAL_KEY, up: bool| INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: 0 } },
+            };
+            let inputs = [k(VK_CONTROL, false), k(vk, false), k(vk, true), k(VK_CONTROL, true)];
+            unsafe {
+                SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+            }
         });
     }
 

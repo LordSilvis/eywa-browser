@@ -18,8 +18,11 @@ export type Tab = {
   audible: boolean;
   muted: boolean;
   private: boolean;
+  asleep: boolean;
+  workspace: number;
 };
-export type TabState = { tabs: Tab[]; active: number | null; fullscreen: boolean };
+export type TabState = { tabs: Tab[]; active: number | null; fullscreen: boolean; split: [number, number] | null; workspace: number };
+export type Workspace = { id: number; name: string; icon: string };
 export type Settings = {
   search: string;
   shields: boolean;
@@ -32,11 +35,17 @@ export type Settings = {
   tabs: "top" | "side";
   show_stats: boolean;
   show_home: boolean;
+  memory_saver: boolean;
+  site_theme: "auto" | "dark" | "light";
+  block_cookie_banners: boolean;
+  compact: boolean;
+  permissions: Record<string, boolean>;
+  workspaces: Workspace[];
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
 export type Bookmark = { id: number; url: string; title: string; pos: number };
 export type Download = { id: number; url: string; name: string; path: string; state: "running" | "done" | "failed"; at: number };
-export type Extension = { id: string; name: string; version: string; description: string; icon: string | null; enabled: boolean };
+export type Extension = { id: string; name: string; version: string; description: string; icon: string | null; enabled: boolean; popup: string | null; options: string | null };
 export type ShieldsInfo = { enabled: boolean; site: string | null; siteOn: boolean; filters: number; updated: number; ready: boolean; blocked: number; offSites: string[] };
 export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history" }[]; search: string[] };
 
@@ -112,6 +121,66 @@ export const PAGE_TITLES: Record<string, string> = {
 export function tabTitle(t: Tab): string {
   if (t.url.startsWith("eywa://")) return PAGE_TITLES[t.url.slice(7).replace(/\/$/, "")] ?? "eywa";
   return t.title || hostOf(t.url) || "Loading…";
+}
+
+/** the extension store page you're on → its id (for the "Add to eywa" button) */
+export function storeExtensionId(url: string): string | null {
+  const m = url.match(/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore|microsoftedge\.microsoft\.com\/addons)\/detail\/(?:[^/]+\/)?([a-p]{32})/);
+  return m ? m[2] : null;
+}
+
+/** "2+3*4" → 14. only numbers and + - * / ^ % ( ), no eval */
+export function calc(input: string): number | null {
+  const s = input.replace(/\s+/g, "").replace(/,/g, ".").replace(/[×x]/g, "*").replace(/÷/g, "/");
+  if (!/^[\d.+\-*/^%()]+$/.test(s) || !/\d/.test(s) || !/[+\-*/^%]/.test(s.replace(/^-/, ""))) return null;
+  let i = 0;
+  const peek = () => s[i];
+  const num = (): number => {
+    if (peek() === "(") {
+      i++;
+      const v = expr();
+      if (peek() !== ")") throw 0;
+      i++;
+      return v;
+    }
+    if (peek() === "-") {
+      i++;
+      return -num();
+    }
+    const m = s.slice(i).match(/^\d+(\.\d+)?|^\.\d+/);
+    if (!m) throw 0;
+    i += m[0].length;
+    let v = Number(m[0]);
+    if (peek() === "%") {
+      i++;
+      v /= 100;
+    }
+    return v;
+  };
+  const pow = (): number => {
+    const b = num();
+    if (peek() === "^") {
+      i++;
+      return b ** pow();
+    }
+    return b;
+  };
+  const term = (): number => {
+    let v = pow();
+    while (peek() === "*" || peek() === "/") v = s[i++] === "*" ? v * pow() : v / pow();
+    return v;
+  };
+  const expr = (): number => {
+    let v = term();
+    while (peek() === "+" || peek() === "-") v = s[i++] === "+" ? v + term() : v - term();
+    return v;
+  };
+  try {
+    const v = expr();
+    return i === s.length && Number.isFinite(v) ? Math.round(v * 1e10) / 1e10 : null;
+  } catch {
+    return null;
+  }
 }
 
 export function timeAgo(ms: number): string {

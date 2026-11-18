@@ -57,6 +57,7 @@ function NormalTab() {
   const [now, setNow] = useState(() => new Date());
   const [sites, setSites] = useState<{ url: string; title: string }[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [version, setVersion] = useState("");
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -73,6 +74,7 @@ function NormalTab() {
       .then(([top, bm]) => setSites([...top, ...bm].filter((x, i, a) => a.findIndex((y) => hostOf(y.url) === hostOf(x.url)) === i).slice(0, 8)))
       .catch(() => {});
     invoke<Stats>("stats").then(setStats).catch(() => {});
+    invoke<{ version: string }>("app_info").then((i) => setVersion(i.version)).catch(() => {});
   }, []);
 
   const bg = background(theme, wall);
@@ -81,6 +83,9 @@ function NormalTab() {
   const engine = SEARCH_ENGINES.find((e) => e.id === (settings as Settings | null)?.search)?.name ?? "Google";
   const [bv, bu] = bytes(stats?.bytes ?? 0);
   const [tv, tu] = duration(stats?.seconds ?? 0);
+
+  if (theme.skin === "block" && !wall) return <BlockTab sites={sites} stats={stats} engine={engine} bgCss={bg.css} version={version} />;
+  if (theme.skin === "classic06" && !wall) return <ClassicTab sites={sites} stats={stats} engine={engine} bgCss={bg.css} version={version} />;
 
   return (
     <div className={`relative h-screen overflow-hidden text-fg ${light ? "nt-light" : ""}`} style={light ? undefined : ({ "--fg": "255 255 255" } as React.CSSProperties)}>
@@ -164,6 +169,143 @@ function PrivateTab() {
           <SearchBox placeholder="Search privately or type a web address" dark />
         </div>
       </div>
+    </div>
+  );
+}
+
+type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string };
+
+const SPLASHES = ["Now with tabs!", "Made in Rust!", "Ads not included!", "Shields up!", "Also try eywa.lol!", "Comet powered!", "Zero trackers!", "100% blocky!", "Blocks ads, not fun!", "Tabs in every direction!"];
+
+function MenuButton({ children, onClick, wide }: { children: React.ReactNode; onClick: () => void; wide?: boolean }) {
+  return (
+    <button className={`btn !h-10 justify-center !text-[16px] ${wide ? "w-[404px]" : "w-[200px]"}`} onClick={onClick}>
+      {children}
+    </button>
+  );
+}
+
+/** block skin: a title screen — moving panorama, blocky logo, splash text, menu buttons */
+function BlockTab({ sites, stats, engine, bgCss, version }: SkinProps) {
+  const [q, setQ] = useState("");
+  const [splash] = useState(() => SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
+  return (
+    <div className="relative h-screen overflow-hidden bg-black font-pixel text-white" style={{ fontFamily: "'Pixelify Sans', monospace" }}>
+      <div className="block-pano pixelated absolute inset-[-4%]" style={{ background: bgCss }} />
+      <div className="absolute inset-0 bg-black/25" />
+      <div className="relative z-10 flex h-full flex-col items-center pt-[11vh]">
+        <div className="relative">
+          <h1 className="block-logo select-none text-[104px] font-semibold leading-none tracking-[0.04em]">EYWA</h1>
+          <span className="block-splash absolute -right-24 bottom-1 whitespace-nowrap text-[22px]">{splash}</span>
+        </div>
+        <form
+          className="mt-12"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (q.trim()) invoke("go", { input: q.trim() });
+          }}
+        >
+          <input className="field !h-11 w-[404px] !text-[16px]" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search with ${engine}…`} spellCheck={false} />
+        </form>
+        <div className="mt-5 grid grid-cols-2 gap-1">
+          {sites.slice(0, 6).map((s) => (
+            <MenuButton key={s.url} onClick={() => invoke("go", { input: s.url })}>
+              <Favicon url={s.url} size={16} />
+              <span className="truncate">{s.title || hostOf(s.url)}</span>
+            </MenuButton>
+          ))}
+        </div>
+        <div className="mt-6 flex gap-1">
+          <MenuButton onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>Themes…</MenuButton>
+          <MenuButton onClick={() => invoke("go", { input: "eywa://settings" })}>Options…</MenuButton>
+        </div>
+      </div>
+      <span className="absolute bottom-2 left-3 z-10 text-[15px] [text-shadow:2px_2px_0_#3f3f3f]">eywa {version}</span>
+      {stats && <span className="absolute bottom-2 right-3 z-10 text-[15px] [text-shadow:2px_2px_0_#3f3f3f]">{stats.blocked.toLocaleString()} ads & trackers blocked</span>}
+    </div>
+  );
+}
+
+/** classic 2006 skin: the new tab looks like a website from back then */
+function ClassicTab({ sites, stats, engine, bgCss }: SkinProps) {
+  const [q, setQ] = useState("");
+  const box = (title: string, children: React.ReactNode) => (
+    <div className="c06-box">
+      <div className="c06-title">{title}</div>
+      <div className="p-3">{children}</div>
+    </div>
+  );
+  const nav = [
+    ["Home", "eywa://newtab"],
+    ["History", "eywa://history"],
+    ["Bookmarks", "eywa://bookmarks"],
+    ["Downloads", "eywa://downloads"],
+    ["Extensions", "eywa://extensions"],
+    ["Settings", "eywa://settings"],
+  ];
+  return (
+    <div className="c06 min-h-screen">
+      <div className="pixelated h-[190px]" style={{ background: bgCss.replace("center bottom", "center 62%") }} />
+      <div className="c06-nav">
+        <span className="c06-logo">eywa</span>
+        {nav.map(([n, u]) => (
+          <button key={n} onClick={() => invoke("go", { input: u })}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <div className="mx-auto flex max-w-[900px] gap-3 px-3 py-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {box(
+            "Search the Web",
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (q.trim()) invoke("go", { input: q.trim() });
+              }}
+            >
+              <input className="field !h-7 flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search with ${engine}`} spellCheck={false} />
+              <button className="btn primary !h-7 !px-4" type="submit">
+                Search
+              </button>
+            </form>,
+          )}
+          {box(
+            "My Places",
+            sites.length ? (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+                {sites.map((s) => (
+                  <button key={s.url} className="flex min-w-0 items-center gap-2 text-left" onClick={() => invoke("go", { input: s.url })}>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center border border-[#b7c4d8] bg-white">
+                      <Favicon url={s.url} size={16} />
+                    </span>
+                    <span className="c06-link truncate">{s.title || hostOf(s.url)}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p>Visit some sites and they show up here.</p>
+            ),
+          )}
+        </div>
+        <div className="flex w-[260px] shrink-0 flex-col gap-3">
+          {box(
+            "Your Shields",
+            <div>
+              <p className="text-[22px] font-bold text-[#0b5cc4]">{(stats?.blocked ?? 0).toLocaleString()}</p>
+              <p>ads &amp; trackers blocked</p>
+            </div>,
+          )}
+          {box(
+            "Did you know?",
+            <p>
+              Press <b>Ctrl+Shift+N</b> for a private tab, or <b>Ctrl+Shift+A</b> to find any open tab.
+            </p>,
+          )}
+        </div>
+      </div>
+      <p className="pb-6 text-center text-[10px] text-[#777]">eywa · a browser with shields up</p>
     </div>
   );
 }

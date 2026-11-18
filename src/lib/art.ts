@@ -288,3 +288,37 @@ export function art(name: string): string | null {
   cache.set(name, url);
   return url;
 }
+
+// small repeating textures for the frame of the block themes (16×16, scaled up pixelated)
+const TILE_COLORS: Record<string, [string, number]> = {
+  dirt: ["#4a3624", 0.22],
+  stone: ["#6b6b6b", 0.16],
+  netherrack: ["#5a1d1d", 0.24],
+  endstone: ["#b9b98a", 0.12],
+  obsidian: ["#1b1424", 0.3],
+  plank: ["#7a5a34", 0.1],
+};
+const tileCache = new Map<string, string>();
+export function tile(name: string): string | null {
+  const def = TILE_COLORS[name];
+  if (!def) return null;
+  const hit = tileCache.get(name);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const r = rng(name.length * 977 + 3);
+  for (let x = 0; x < 16; x++)
+    for (let y = 0; y < 16; y++) {
+      let amt = (r() - 0.5) * def[1] * 2;
+      // planks: horizontal boards with darker seams
+      if (name === "plank" && y % 4 === 3) amt -= 0.25;
+      ctx.fillStyle = vary(def[0], amt);
+      ctx.fillRect(x, y, 1, 1);
+    }
+  const url = c.toDataURL("image/png");
+  tileCache.set(name, url);
+  return url;
+}

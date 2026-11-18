@@ -5,6 +5,15 @@ import { Shell } from "./shell/Shell";
 import { Overlay } from "./overlay/Overlay";
 import { Pages } from "./pages/Pages";
 import { useTheme } from "./lib/themes";
+import { on } from "./lib/api";
+
+/** the link preview bubble rust shows bottom-left of the page */
+function StatusBubble() {
+  const [t, setT] = useState("");
+  useEffect(() => on<string>("status", setT), []);
+  if (!t) return null;
+  return <div className="status-bubble">{t}</div>;
+}
 
 /** index.html#/shell = the browser frame, #/overlay = the popup layer, everything else = one of our pages in a tab */
 function route() {
@@ -20,7 +29,7 @@ function App() {
     return () => window.removeEventListener("hashchange", f);
   }, []);
   useEffect(() => {
-    document.body.className = r === "overlay" ? "overlay-body" : r === "shell" ? "" : "page-body";
+    document.body.className = r === "overlay" || r === "status" ? "overlay-body" : r === "shell" ? "" : "page-body";
   }, [r]);
   // no browser context menu / reload keys on our frame
   useEffect(() => {
@@ -33,6 +42,7 @@ function App() {
   }, [r]);
   if (r === "shell") return <Shell />;
   if (r === "overlay") return <Overlay />;
+  if (r === "status") return <StatusBubble />;
   return <Pages page={r} />;
 }
 

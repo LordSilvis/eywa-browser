@@ -3,6 +3,6 @@
   "identifier": "eywa-pages",
   "description": "only eywa's own pages (the browser ui, the popup layer and eywa:// pages in tabs). websites get nothing: no remote urls are listed",
   "windows": ["main"],
-  "webviews": ["ui", "overlay", "tab-*"],
+  "webviews": ["ui", "overlay", "status", "tab-*"],
   "permissions": ["core:event:default", "core:app:default"]
 }

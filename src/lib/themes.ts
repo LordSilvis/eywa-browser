@@ -23,6 +23,8 @@ export type Theme = {
   pixel?: boolean;
   /** a whole different frame style: "block" = pixel game menus, "classic06" = a 2006 website */
   skin?: "block" | "classic06" | "xp" | "seven" | "w98";
+  /** the new tab layout this theme comes with (when the new tab is set to "like the theme") */
+  newtab?: "launch" | "focus";
   /** texture for the tab strip / toolbar (block skin) */
   stripTile?: string;
   toolbarTile?: string;
@@ -38,7 +40,7 @@ export const THEMES: Theme[] = [
   { id: "w98", name: "Classic 98", group: "Retro desktop", strip: "#000080", toolbar: "#c0c0c0", field: "#ffffff", page: "#ffffff", panel: "#c0c0c0", accent: "#000080", art: "#008080", skin: "w98", ...light },
   { id: "blockworld", name: "Block World", group: "Game worlds", strip: "#2a1f15", toolbar: "#3a3a3a", field: "#000000", page: "#1d1a16", panel: "#100010", accent: "#ffff55", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
   { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
-  { id: "nova", name: "Nova", group: "eywa", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
+  { id: "nova", name: "Nova", group: "eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
   { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
   { id: "paper", name: "Paper", group: "Plain", strip: "#e4e6ea", toolbar: "#fbfbfc", field: "#eef0f3", page: "#f6f7f9", panel: "#ffffff", accent: "#3b6fd8", art: "linear-gradient(180deg,#f6f7f9,#e8ebf0)", ...light },
@@ -82,6 +84,9 @@ export function setWallpaper(dataUrl: string | null) {
 
 /** the css background of the new tab page */
 export function background(t: Theme, wallpaper: string | null): { css: string; pixelated: boolean } {
+  // "css:none" = no picture, "css:#123456" / "css:linear-gradient(…)" = a colour you picked on the new tab
+  if (wallpaper === "css:none") return { css: t.page, pixelated: false };
+  if (wallpaper?.startsWith("css:")) return { css: wallpaper.slice(4), pixelated: false };
   if (wallpaper) return { css: `url("${wallpaper}") center / cover no-repeat`, pixelated: false };
   if (t.art === "comet") return { css: `url("/comet-sky.jpg") center 35% / cover no-repeat`, pixelated: false };
   const sc = scene(t.art);
@@ -161,11 +166,13 @@ export function useWallpaper(): string | null {
 
 // ───── new tab look: keep a theme's layout, swap its background (or the other way round) ─────
 
-export type NtLayout = "theme" | "eywa" | "launch" | "focus" | "xp" | "seven" | "w98" | "block" | "classic06";
+export type NtLayout = "theme" | "eywa" | "launch" | "spotlight" | "feed" | "focus" | "xp" | "seven" | "w98" | "block" | "classic06";
 export const NT_LAYOUTS: { id: NtLayout; name: string }[] = [
   { id: "theme", name: "Same as theme" },
   { id: "eywa", name: "eywa" },
   { id: "launch", name: "Launch pad" },
+  { id: "spotlight", name: "Spotlight" },
+  { id: "feed", name: "Feed" },
   { id: "focus", name: "Just search" },
   { id: "xp", name: "XP desktop" },
   { id: "seven", name: "Seven desktop" },
@@ -210,5 +217,5 @@ export function useLook(): Look {
 /** which layout the new tab really uses */
 export function ntLayout(theme: Theme, look: Look): Exclude<NtLayout, "theme"> {
   if (look.layout !== "theme") return look.layout;
-  return theme.skin ?? "eywa";
+  return theme.newtab ?? theme.skin ?? "eywa";
 }

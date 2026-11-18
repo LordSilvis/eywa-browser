@@ -23,6 +23,10 @@ pub fn answer(_id: u64, _ok: bool, _text: Option<String>) {}
 #[cfg(not(windows))]
 pub fn set_color_scheme(_wv: &Webview, _mode: String) {}
 #[cfg(not(windows))]
+pub fn devtools_call(_wv: &Webview, _method: &str, _params: String, done: impl FnOnce(Result<String, String>) + Send + 'static) {
+    done(Err("only on windows".into()));
+}
+#[cfg(not(windows))]
 pub fn suspend(_wv: &Webview, done: impl FnOnce(bool) + Send + 'static) {
     done(false);
 }
@@ -123,6 +127,7 @@ mod imp {
             (true, false, false, 0x52) | (false, false, false, 0x74) => "reload",
             (true, true, false, 0x52) | (true, false, false, 0x74) => "hard-reload",
             (true, false, false, 0x44) => "bookmark",
+            (true, true, false, 0x53) => "screenshot",
             (true, false, false, 0x48) => "history",
             (true, false, false, 0x4A) => "downloads",
             (true, false, false, 0x46) => "find",
@@ -484,8 +489,9 @@ mod imp {
                         if b.dl_recent.lock().get(&id).map(|t| t.elapsed().as_secs() < 15).unwrap_or(false) {
                             return Ok(());
                         }
+                        // every failed address gets ours (also chrome-search://, edge:// …), never edge's page
                         let failed = b.pending.lock().get(&lbl).cloned().unwrap_or_default();
-                        if !failed.starts_with("http") {
+                        if failed.is_empty() || failed.starts_with("data:") || failed == "about:blank" {
                             return Ok(());
                         }
                         b.error_pages.lock().insert(id, failed.clone());
@@ -719,6 +725,34 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
                 set_color_scheme_core(&core, &mode);
             }
         });
+    }
+
+    /// one chrome devtools protocol call on the page (Page.captureScreenshot …), answers with its json
+    pub fn devtools_call(wv: &Webview, method: &str, params: String, done: impl FnOnce(Result<String, String>) + Send + 'static) {
+        let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+        let d2 = done.clone();
+        let method = method.to_string();
+        let r = wv.with_webview(move |pv| unsafe {
+            let fin = move |r: Result<String, String>| {
+                if let Some(d) = d2.lock().unwrap().take() {
+                    d(r);
+                }
+            };
+            let Some(core) = core_of(&pv) else { return fin(Err("no page".into())) };
+            let f2 = fin.clone();
+            let h = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
+                f2(hr.map(|_| json).map_err(|e| e.message().to_string()));
+                Ok(())
+            }));
+            if let Err(e) = core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(params), &h) {
+                fin(Err(e.message().to_string()));
+            }
+        });
+        if r.is_err() {
+            if let Some(d) = done.lock().unwrap().take() {
+                d(Err("no page".into()));
+            }
+        }
     }
 
     /// memory saver: a hidden tab gives back its memory until it's shown again

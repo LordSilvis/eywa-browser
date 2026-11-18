@@ -8,7 +8,7 @@ const now = Date.now();
 function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
-const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", custom: {} };
+const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "nova", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", strip_tracking: true, custom: {} };
 const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
@@ -32,6 +32,11 @@ const bookmarks: Bookmark[] = [
   { id: 1, url: "https://eywa.lol/", title: "eywa", pos: 1 },
   { id: 2, url: "https://github.com/", title: "GitHub", pos: 2 },
   { id: 3, url: "https://www.youtube.com/", title: "YouTube", pos: 3 },
+  { id: 4, url: "https://www.reddit.com/", title: "reddit", pos: 4 },
+  { id: 5, url: "https://open.spotify.com/", title: "Spotify", pos: 5 },
+  { id: 6, url: "https://discord.com/app", title: "Discord", pos: 6 },
+  { id: 7, url: "https://www.wikipedia.org/", title: "Wikipedia, the free encyclopedia", pos: 7 },
+  { id: 8, url: "https://news.ycombinator.com/", title: "Hacker News", pos: 8 },
 ];
 const extensions: Extension[] = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "Example extension", version: "1.0.0", description: "an installed extension shows up like this", icon: null, enabled: true, popup: "popup.html", options: null }];
 
@@ -76,6 +81,23 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         push();
         return null;
       }
+      case "news":
+        return Array.from({ length: 8 }, (_, i) => ({ title: ["A new comet is visible this week", "Rust 2.0 plans announced", "Why browsers keep getting faster", "The best night sky photos of the year", "How ad blockers work", "A quiet week for space launches", "Tabs, explained", "New hiking trails open"][i], link: `https://example.com/story-${i}`, image: null, source: "Example News", at: null }));
+      case "sync_status":
+        return { on: false, last: 0, error: null, busy: false };
+      case "sync_new_code":
+        return "orbit maple quiet harbor velvet canyon ribbon lunar timber pepper shadow comet garden flame silver echo";
+      case "sync_code":
+        return "orbit maple quiet harbor velvet canyon ribbon lunar timber pepper shadow comet garden flame silver echo";
+      case "sync_start":
+        return { on: true, last: Date.now(), error: null, busy: false };
+      case "sync_now":
+      case "sync_stop":
+        return null;
+      case "clean_link":
+        return String(a.url).replace(/[?&](utm_[^&]+|fbclid=[^&]+|si=[^&]+)/g, "");
+      case "screenshot":
+        return "C:/Users/you/Downloads/eywa-screenshot.png";
       case "tab_move": {
         const i = tabs.findIndex((t) => t.id === a.id);
         const j = tabs.findIndex((t) => t.id === a.target);
@@ -161,7 +183,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.6.6", os: "windows" };
+        return { version: "0.7.0", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

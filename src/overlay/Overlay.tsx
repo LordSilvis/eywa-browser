@@ -105,6 +105,10 @@ export function Overlay() {
         return <DownloadsPanel />;
       case "glancebar":
         return <GlanceBar url={(p as { url?: string }).url ?? ""} />;
+      case "bookmarks":
+        return <MoreBookmarks items={(p as { items?: { url: string; title: string }[] }).items ?? []} />;
+      case "panelmenu":
+        return <PanelMenu url={(p as { url?: string }).url ?? ""} />;
       case "addpanel":
         return <AddPanel current={(p as { current?: string | null }).current ?? null} />;
       case "pagemenu":
@@ -309,6 +313,7 @@ function Menu({ tab }: { tab: Tab | null }) {
       {sep}
       {row(<L.Printer {...ic} />, "Print…", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
       {row(<L.Search {...ic} />, "Find on page", "Ctrl+F", () => invoke("overlay_msg", { msg: { type: "find" } }))}
+      {row(<L.Camera {...ic} />, "Screenshot of the whole page", "Ctrl+Shift+S", () => invoke("screenshot", { id }))}
       {row(<L.Columns2 {...ic} />, "Split view", "", () => invoke("tab_split", {}))}
       {row(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
       {row(<L.CodeXml {...ic} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
@@ -889,6 +894,75 @@ const PANEL_SUGGESTIONS: [string, string][] = [
 ];
 
 /** add a site to the web panel rail */
+/** the bookmarks that didn't fit on the bar */
+function MoreBookmarks({ items }: { items: { url: string; title: string }[] }) {
+  return (
+    <div className="flex h-full flex-col p-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {items.map((b) => (
+          <button
+            key={b.url}
+            className="row w-full text-left text-[13px]"
+            title={b.url}
+            onClick={(e) => {
+              if (e.ctrlKey) invoke("tab_new", { url: b.url, background: true });
+              else invoke("go", { input: b.url });
+              close();
+            }}
+            onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: b.url, background: true })}
+          >
+            <Favicon url={b.url} size={15} />
+            <span className="min-w-0 flex-1 truncate">{b.title || b.url}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mx-2 my-1 h-px bg-fg/[0.08]" />
+      <button
+        className="row w-full text-left text-[13px] text-fg/70"
+        onClick={() => {
+          invoke("tab_new", { url: "eywa://bookmarks" });
+          close();
+        }}
+      >
+        <L.Bookmark size={15} strokeWidth={1.75} /> All bookmarks
+      </button>
+    </div>
+  );
+}
+
+/** right-click on a sidebar panel */
+function PanelMenu({ url }: { url: string }) {
+  const [settings, setSettings] = useSettings();
+  let host = url;
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    /* keep it */
+  }
+  return (
+    <div className="p-1.5">
+      <button
+        className="row w-full text-left text-[13px]"
+        onClick={() => {
+          invoke("tab_new", { url });
+          close();
+        }}
+      >
+        <L.SquareArrowOutUpRight size={15} strokeWidth={1.75} className="text-fg/55" /> Open in a new tab
+      </button>
+      <button
+        className="row w-full text-left text-[13px] text-red-300"
+        onClick={() => {
+          setSettings({ panels: (settings?.panels ?? []).filter((x) => x !== url) });
+          close();
+        }}
+      >
+        <L.Trash2 size={15} strokeWidth={1.75} /> Remove {host} from the sidebar
+      </button>
+    </div>
+  );
+}
+
 function AddPanel({ current }: { current: string | null }) {
   const [settings, set] = useSettings();
   const [url, setUrl] = useState("");
@@ -958,6 +1032,10 @@ function SharePanel({ url, title }: { url: string; title: string }) {
         <button className="row w-full text-left" onClick={() => copy("link", url)}>
           <L.Link size={16} strokeWidth={1.75} className="text-fg/65" />
           <span className="flex-1 text-[13px]">{copied === "link" ? "Copied" : "Copy link"}</span>
+        </button>
+        <button className="row w-full text-left" title="Without tracking bits like utm_source or si=" onClick={() => invoke<string>("clean_link", { url }).then((u) => copy("clean", u))}>
+          <L.Sparkles size={16} strokeWidth={1.75} className="text-fg/65" />
+          <span className="flex-1 text-[13px]">{copied === "clean" ? "Copied" : "Copy clean link"}</span>
         </button>
         <button className="row w-full text-left" onClick={() => copy("md", `[${title || host}](${url})`)}>
           <L.FileText size={16} strokeWidth={1.75} className="text-fg/65" />

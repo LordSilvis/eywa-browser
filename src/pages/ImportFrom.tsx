@@ -9,14 +9,14 @@ type Result = { bookmarks: number; history: number; extensions: number };
 const LOGO_COLORS: Record<string, string> = { chrome: "#4285f4", brave: "#fb542b", edge: "#0f8fd8", vivaldi: "#ef3939", opera: "#ff1b2d", operagx: "#fa1e4e", arc: "#5f63f1", firefox: "#ff7139" };
 
 /** the browser's own logo (read from where it's installed), or a letter when there's none */
-function Badge({ id, name, icon }: { id: string; name: string; icon?: string | null }) {
+function Badge({ id, name, icon, size = 32 }: { id: string; name: string; icon?: string | null; size?: number }) {
   const key = id.split(":")[0];
   // the logo from the browser's own folder; if it hid it somewhere, the one we keep
   const kept: Record<string, string> = { firefox: "/browsers/firefox.png", opera: "/browsers/opera.png", operagx: "/browsers/opera.png", brave: "/browsers/brave.png", edge: "/browsers/edge.png" };
   const src = icon ?? kept[key];
-  if (src) return <img src={src} alt="" className="h-8 w-8 shrink-0 object-contain" draggable={false} />;
+  if (src) return <img src={src} alt="" className="shrink-0 object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)]" style={{ width: size, height: size }} draggable={false} />;
   return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[13px] font-bold text-white" style={{ background: LOGO_COLORS[key] ?? "#666" }}>
+    <span className="grid shrink-0 place-items-center rounded-xl font-bold text-white" style={{ background: LOGO_COLORS[key] ?? "#666", width: size, height: size, fontSize: size * 0.42 }}>
       {name.replace(/^(Google|Microsoft) /, "")[0]}
     </span>
   );
@@ -26,7 +26,7 @@ function plural(n: number, one: string, many: string) {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
-export function ImportFrom({ compact, onDone }: { compact?: boolean; onDone?: (r: Result) => void }) {
+export function ImportFrom({ compact, big, onDone }: { compact?: boolean; big?: boolean; onDone?: (r: Result) => void }) {
   const [list, setList] = useState<Source[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [what, setWhat] = useState({ bookmarks: true, history: true, extensions: true });
@@ -71,6 +71,21 @@ export function ImportFrom({ compact, onDone }: { compact?: boolean; onDone?: (r
   const result = src && done[src.id];
   return (
     <div>
+      {big ? (
+        // the welcome page: big cards with the browser's own logo, like a launcher
+        <div className="grid grid-cols-3 gap-3">
+          {list.map((s) => (
+            <button key={s.id} onClick={() => setPick(s.id)} className="welcome-tile relative flex flex-col items-center gap-3 rounded-2xl px-3 pb-4 pt-5 text-center" data-on={pick === s.id ? "" : undefined}>
+              <Badge id={s.id} name={s.browser} icon={s.icon} size={48} />
+              <span className="min-w-0 max-w-full">
+                <span className="block truncate text-[14px] font-medium">{s.browser.replace(/^(Google|Microsoft) /, "")}</span>
+                <span className="block truncate text-[11.5px] text-fg/50">{multi(s.browser) ? s.profile : [s.bookmarks && "Bookmarks", s.history && "History", s.extensions > 0 && `${s.extensions} extensions`].filter(Boolean).join(" · ")}</span>
+              </span>
+              {done[s.id] && <CheckCircle size={18} weight="fill" className="absolute right-3 top-3" style={{ color: "var(--accent)" }} />}
+            </button>
+          ))}
+        </div>
+      ) : (
       <div className={`grid gap-2 ${compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
         {list.map((s) => (
           <button key={s.id} onClick={() => setPick(s.id)} className="flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors" style={{ borderColor: pick === s.id ? "var(--accent)" : "rgb(var(--fg) / 0.1)", background: pick === s.id ? "rgb(var(--fg) / 0.04)" : undefined }}>
@@ -83,6 +98,7 @@ export function ImportFrom({ compact, onDone }: { compact?: boolean; onDone?: (r
           </button>
         ))}
       </div>
+      )}
 
       {src && (
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">

@@ -1,5 +1,5 @@
 // eywa://settings — sections on the left like other browsers' settings
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import {
   ArrowCounterClockwise,
@@ -22,6 +22,7 @@ import {
   ArrowsOutSimple,
   CircleHalf,
   Cookie,
+  LinkSimple,
   Lightning,
   X,
   User,
@@ -47,6 +48,8 @@ import {
   useWallpaper,
   type Theme,
 } from "@/lib/themes";
+import { ColorButton } from "@/lib/ColorPicker";
+import { AccountCard } from "./Account";
 import { CometMark, Switch } from "@/lib/ui";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
@@ -77,7 +80,72 @@ const Sec = createContext("you");
 /** a block that belongs to one section */
 function Part({ id, children }: { id: string; children: React.ReactNode }) {
   const sec = useContext(Sec);
-  return sec === "*" || sec === id ? <>{children}</> : null;
+  if (sec === "*") return <section data-part={id}>{children}</section>;
+  return sec === id ? <>{children}</> : null;
+}
+
+/** settings search, done on what's on screen (like chrome): every block whose text doesn't have the words hides,
+ * inside cards row by row, and a heading goes when nothing under it is left. returns how many blocks matched */
+function filterSettings(root: HTMLElement, q: string): number {
+  root.querySelectorAll<HTMLElement>("[data-hid]").forEach((el) => {
+    el.hidden = false;
+    delete el.dataset.hid;
+  });
+  if (!q) return 1;
+  const words = q.split(/\s+/).filter(Boolean);
+  const hit = (el: Element) => {
+    const t = (el.textContent ?? "").toLowerCase() + " " + Array.from(el.querySelectorAll("input[placeholder],[title]")).map((x) => (x.getAttribute("placeholder") ?? "") + " " + (x.getAttribute("title") ?? "")).join(" ").toLowerCase();
+    return words.every((w) => t.includes(w));
+  };
+  const hide = (el: HTMLElement) => {
+    el.hidden = true;
+    el.dataset.hid = "";
+  };
+  let found = 0;
+  root.querySelectorAll<HTMLElement>("section[data-part]").forEach((sec) => {
+    const name = SECTIONS.find((x) => x.id === sec.dataset.part)?.name.toLowerCase() ?? "";
+    // the section's own name matches ("privacy"): all of it stays
+    if (words.every((w) => name.includes(w))) {
+      found++;
+      return;
+    }
+    let heading: HTMLElement | null = null;
+    let headingHas = false;
+    const closeHeading = () => {
+      if (heading && !headingHas) hide(heading);
+    };
+    for (const el of Array.from(sec.children) as HTMLElement[]) {
+      if (el.tagName === "H2") {
+        closeHeading();
+        heading = el;
+        // a heading that matches keeps everything under it
+        headingHas = hit(el);
+        if (headingHas) found++;
+        continue;
+      }
+      if (heading && hit(heading)) continue;
+      if (!hit(el)) {
+        hide(el);
+        continue;
+      }
+      found++;
+      headingHas = true;
+      // a card of rows: only the rows that match
+      if (el.classList.contains("card") && el.children.length > 1) {
+        const rows = Array.from(el.children) as HTMLElement[];
+        // rows that are only buttons ("Clear data", "Apply") belong to the rows above and stay
+        const onlyButtons = (r: HTMLElement) => {
+          const all = (r.textContent ?? "").trim();
+          const btns = Array.from(r.querySelectorAll("button")).map((x) => x.textContent ?? "").join("").trim();
+          return all.length > 0 && all === btns;
+        };
+        if (rows.some((r) => hit(r))) rows.forEach((r) => !hit(r) && !onlyButtons(r) && hide(r));
+      }
+    }
+    closeHeading();
+    if (!Array.from(sec.children).some((c) => !(c as HTMLElement).hidden)) hide(sec);
+  });
+  return found;
 }
 
 /** what's typed in the settings search (rows that don't match hide) */
@@ -114,7 +182,7 @@ export function SettingsPage() {
   };
   const query = q.trim().toLowerCase();
   return (
-    <Query.Provider value={query}>
+    <Query.Provider value="">
       <Sec.Provider value={query ? "*" : sec}>
         <div className="min-h-screen" style={{ background: "var(--strip)" }}>
           {/* the bar across the top: title left, search in the middle (like comet) */}
@@ -158,7 +226,8 @@ export function SettingsPage() {
               )}
             </nav>
             <main data-searching={query ? "" : undefined} className="min-w-0 flex-1 px-10 pb-24 pt-8">
-              <div className="mx-auto max-w-[720px]">
+              <SearchFilter query={query} dep={s} />
+              <div id="settings-body" className="mx-auto max-w-[720px]">
                 <Start s={s} set={set} />
                 <Privacy s={s} set={set} />
                 <Customize s={s} set={set} />
@@ -174,6 +243,38 @@ export function SettingsPage() {
         </div>
       </Sec.Provider>
     </Query.Provider>
+  );
+}
+
+/** runs the search over what's on screen, again whenever something below changes (lists that load later) */
+function SearchFilter({ query, dep }: { query: string; dep: unknown }) {
+  const [none, setNone] = useState(false);
+  useLayoutEffect(() => {
+    const root = document.getElementById("settings-body");
+    if (!root) return;
+    let busy = false;
+    const run = () => {
+      if (busy) return;
+      busy = true;
+      setNone(filterSettings(root, query) === 0);
+      busy = false;
+    };
+    run();
+    if (!query) return;
+    const mo = new MutationObserver((list) => {
+      // only new things on the page, not our own hiding
+      if (list.some((m) => m.type === "childList")) run();
+    });
+    mo.observe(root, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [query, dep]);
+  if (!query || !none) return null;
+  return (
+    <div className="mx-auto max-w-[720px] pt-16 text-center">
+      <L.SearchX size={34} strokeWidth={1.5} className="mx-auto text-fg/30" />
+      <p className="mt-4 text-[15px]">Nothing in settings for “{query}”</p>
+      <p className="mt-1 text-[13px] text-fg/50">Try another word, like “theme”, “tabs” or “cookies”.</p>
+    </div>
   );
 }
 
@@ -214,6 +315,24 @@ function Row({
   );
 }
 
+/** "import from another browser": a row that opens up */
+function ImportRow() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => setOpen(!open)}>
+        <span className="flex-1 text-[14px]">Import from another browser</span>
+        <L.ChevronRight size={17} className={`text-fg/40 transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div className="px-4 pb-4">
+          <ImportFrom />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Start({ s, set }: P) {
   const [asked, setAsked] = useState(false);
   const q = useContext(Query);
@@ -221,12 +340,7 @@ function Start({ s, set }: P) {
     <>
       <Part id="you">
         <H>You and eywa</H>
-        {(!q || "import bookmarks history extensions chrome edge brave firefox opera another browser".includes(q)) && (
-          <div className="card p-4">
-            <p className="mb-3 text-[13.5px] font-medium">Import from another browser</p>
-            <ImportFrom />
-          </div>
-        )}
+        <AccountCard s={s} set={set} importRow={<ImportRow />} />
         <div className="card mt-3">
           <Row icon={<BookmarkSimple size={18} />} title="Bookmarks file" sub="An HTML bookmarks export from any browser.">
             <ImportBookmarks />
@@ -759,6 +873,9 @@ function Privacy({ s, set }: P) {
             onChange={(v) => set({ block_cookie_banners: v })}
           />
         </Row>
+        <Row icon={<LinkSimple size={18} />} title="Remove tracking from links" sub="Takes utm_source, fbclid, YouTube's si= and the like off a link before the page loads.">
+          <Switch on={s.strip_tracking ?? true} onChange={(v) => set({ strip_tracking: v })} />
+        </Row>
         <Row icon={<ShieldCheck size={18} />} title="Sites with shields down" sub="See and change every site you lowered shields for.">
           <button className="btn" onClick={() => invoke("go", { input: "eywa://shields" })}>
             Open
@@ -1074,9 +1191,7 @@ function Customize({ s, set }: P) {
             {ACCENTS.map((a) => (
               <button key={a} title={a} onClick={() => put({ accent: a })} className={`h-6 w-6 rounded-full ${c.accent === a ? "ring-2 ring-fg/80 ring-offset-2 ring-offset-[var(--page)]" : ""}`} style={{ background: a }} />
             ))}
-            <label className="relative h-6 w-6 cursor-default overflow-hidden rounded-full" title="Any colour" style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }}>
-              <input type="color" className="absolute inset-0 opacity-0" value={c.accent ?? "#a5c8ff"} onChange={(e) => put({ accent: e.target.value })} />
-            </label>
+            <ColorButton value={c.accent ?? null} onChange={(hex) => put({ accent: hex })} />
           </div>
         </Row>
         <Row icon={<L.Square size={18} strokeWidth={1.75} />} title="Corners">
@@ -1123,7 +1238,7 @@ function Customize({ s, set }: P) {
           ] as const
         ).map(([k, label, Icon]) => (
           <Row key={k} icon={<Icon size={18} strokeWidth={1.75} />} title={label}>
-            <Switch on={nt(k)} onChange={(v) => put({ newtab: { ...c.newtab, [k]: v } })} />
+            <Switch on={nt(k) !== false} onChange={(v) => put({ newtab: { ...c.newtab, [k]: v } })} />
           </Row>
         ))}
         <Row icon={<L.ChartColumn size={18} strokeWidth={1.75} />} title="Shields stats">
@@ -1142,7 +1257,8 @@ function Customize({ s, set }: P) {
           }}
           spellCheck={false}
           placeholder={".htab.on {\n  background: hotpink;\n}"}
-          className="field mt-3 h-36 w-full resize-y p-3 font-mono text-[12px] leading-relaxed"
+          rows={10}
+          className="field code mt-3 w-full font-mono text-[12.5px] leading-[1.7]"
         />
         <div className="mt-2 flex justify-end gap-2">
           {c.css && (

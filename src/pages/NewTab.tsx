@@ -7,6 +7,7 @@ import { useSettings } from "@/lib/hooks";
 import { customOf } from "@/lib/custom";
 import { background, ntLayout, themeById, useLook, useTheme, useWallpaper } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
+import { CustomizeNewTab, openCustomize } from "./NewTabCustomize";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -29,7 +30,12 @@ export function NewTab() {
   }, []);
   if (me === undefined) return <div className="h-screen" style={{ background: "var(--page)" }} />;
   if (me?.private) return <PrivateTab />;
-  return <NormalTab />;
+  return (
+    <>
+      <NormalTab />
+      <CustomizeNewTab />
+    </>
+  );
 }
 
 function SearchBox({ placeholder, dark }: { placeholder: string; dark?: boolean }) {
@@ -86,7 +92,8 @@ function NormalTab() {
   const custom = !!wall || !!look.bg;
   const bg = background(picked, wall);
   // light pictures without an own picture: dark text, no shading
-  const light = picked.fg.startsWith("24 ") && !wall && !picked.skin;
+  const lightPick = !!wall && /^css:#(e|f)/i.test(wall);
+  const light = lightPick || (picked.fg.startsWith("24 ") && (!wall || wall === "css:none") && !picked.skin);
   const engine = SEARCH_ENGINES.find((e) => e.id === (settings as Settings | null)?.search)?.name ?? "Google";
   const [bv, bu] = bytes(stats?.bytes ?? 0);
   const [tv, tu] = duration(stats?.seconds ?? 0);
@@ -98,6 +105,9 @@ function NormalTab() {
   if (layout === "xp" || layout === "seven" || layout === "w98") return wrap(layout, <DesktopTab skin={layout} {...props} />);
   if (layout === "classic06") return wrap("classic06", <ClassicTab {...props} />);
   if (layout === "focus") return <FocusTab {...props} pixelated={bg.pixelated} />;
+  const nt = customOf(settings).newtab ?? {};
+  if (layout === "spotlight") return <SpotlightTab {...props} pixelated={bg.pixelated} wordmark={nt.wordmark ?? true} />;
+  if (layout === "feed") return <FeedTab {...props} pixelated={bg.pixelated} feeds={nt.feeds?.length ? nt.feeds : defaultFeeds()} showNews={nt.news ?? true} />;
   if (layout === "launch") return <LaunchTab {...props} pixelated={bg.pixelated} google={(settings as Settings | null)?.search === "google"} />;
 
   return (
@@ -107,7 +117,7 @@ function NormalTab() {
       {!light && <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.45),transparent_28%,transparent_70%,rgba(0,0,0,0.5))]" />}
 
       {/* brave style: your sites on top, the search under them, little cards at the bottom */}
-      <button className="glass absolute right-5 top-4 z-10 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>
+      <button className="glass absolute right-5 top-4 z-30 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => openCustomize()}>
         <Gear size={17} />
       </button>
 
@@ -284,7 +294,7 @@ function LaunchTab({ sites, engine, bgCss, pixelated, google }: SkinProps & { pi
           </div>
         )}
       </div>
-      <button className="absolute bottom-5 left-1/2 -translate-x-1/2 text-[12.5px] text-fg/50 hover:text-fg/80" onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>
+      <button className="absolute bottom-5 z-30 left-1/2 -translate-x-1/2 text-[12.5px] text-fg/50 hover:text-fg/80" onClick={() => openCustomize()}>
         Customize this page
       </button>
     </div>
@@ -308,6 +318,9 @@ function FocusTab({ engine, bgCss, pixelated }: SkinProps & { pixelated: boolean
           <SearchBox placeholder={`Search with ${engine}`} />
         </div>
       </div>
+      <button className="glass absolute right-5 top-4 z-30 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => openCustomize()}>
+        <Gear size={17} />
+      </button>
     </div>
   );
 }
@@ -343,7 +356,7 @@ function BlockTab({ sites, stats, engine, bgCss, version }: SkinProps) {
           ))}
         </div>
         <div className="mt-6 flex gap-1">
-          <MenuButton onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>Themes…</MenuButton>
+          <MenuButton onClick={() => openCustomize()}>Themes…</MenuButton>
           <MenuButton onClick={() => invoke("go", { input: "eywa://settings" })}>Options…</MenuButton>
         </div>
       </div>
@@ -513,6 +526,149 @@ function DesktopTab({ skin, sites, stats, engine, bgCss, custom }: SkinProps & {
           )}
         </span>
       </div>
+    </div>
+  );
+}
+
+/** a site as a round button with its name under it */
+function Shortcut({ s, shape = "round" }: { s: { url: string; title: string }; shape?: "round" | "square" }) {
+  return (
+    <button
+      title={s.url}
+      onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: s.url, background: true }) : invoke("go", { input: s.url }))}
+      onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: s.url, background: true })}
+      className="group flex w-[96px] flex-col items-center gap-2.5 rounded-2xl py-2.5 transition-colors hover:bg-fg/[0.06]"
+    >
+      <span className={`grid place-items-center transition-transform group-hover:scale-105 ${shape === "round" ? "h-12 w-12 rounded-full" : "h-[68px] w-[68px] rounded-[18px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.6)]"}`} style={{ background: "color-mix(in srgb, var(--panel) 92%, white 4%)", border: "1px solid rgb(var(--fg) / 0.08)" }}>
+        <Favicon url={s.url} size={shape === "round" ? 22 : 30} />
+      </span>
+      <span className="max-w-full truncate px-1 text-[12.5px] text-fg/85">{s.title || hostOf(s.url)}</span>
+    </button>
+  );
+}
+
+/** the big search pill most browsers have */
+function BigSearch({ engine, light }: { engine: string; light?: boolean }) {
+  const [q, setQ] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  return (
+    <form
+      className="w-full max-w-[720px]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (q.trim()) invoke("go", { input: q.trim() });
+      }}
+    >
+      <label className={`flex h-[54px] items-center gap-3 rounded-full px-5 shadow-[0_10px_34px_-14px_rgba(0,0,0,0.7)] ${light ? "bg-white text-[#1f1f1f]" : ""}`} style={light ? undefined : { background: "color-mix(in srgb, var(--panel) 90%, white 5%)", border: "1px solid rgb(var(--fg) / 0.1)" }}>
+        <MagnifyingGlass size={19} className={light ? "text-[#5f6368]" : "text-fg/60"} />
+        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} spellCheck={false} placeholder={`Search with ${engine} or type a web address`} className={`h-full flex-1 bg-transparent text-[16px] outline-none ${light ? "placeholder:text-[#70757a]" : "text-fg placeholder:text-fg/45"}`} />
+      </label>
+    </form>
+  );
+}
+
+/** "spotlight": a big name in the middle, one wide white search, round shortcuts under it */
+function SpotlightTab({ sites, engine, bgCss, pixelated, wordmark }: SkinProps & { pixelated: boolean; wordmark: boolean }) {
+  return (
+    <div className="relative h-screen overflow-hidden text-fg">
+      <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <div className="relative z-10 flex h-full flex-col items-center px-6 pt-[17vh]">
+        {wordmark && (
+          <div className="welcome-rise mb-9 flex items-center gap-4">
+            <CometMark size={64} />
+            <span className="text-[86px] font-semibold leading-none tracking-[-0.04em]">eywa</span>
+          </div>
+        )}
+        <div className="welcome-rise w-full max-w-[720px]" style={{ animationDelay: "0.06s" }}>
+          <BigSearch engine={engine} light />
+        </div>
+        {sites.length > 0 && (
+          <div className="welcome-rise mt-10 flex max-w-[780px] flex-wrap justify-center gap-1" style={{ animationDelay: "0.12s" }}>
+            {sites.slice(0, 10).map((s) => (
+              <Shortcut key={s.url} s={s} />
+            ))}
+          </div>
+        )}
+      </div>
+      <button className="absolute bottom-5 right-5 z-30 flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-medium shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)]" style={{ background: "var(--accent)", color: "var(--page)" }} onClick={() => openCustomize()}>
+        <PaintBrush size={15} weight="bold" /> Customize eywa
+      </button>
+    </div>
+  );
+}
+
+type NewsItem = { title: string; link: string; image: string | null; source: string; at: string | null };
+
+/** the feeds the news comes from: yours, or one for your language */
+export function defaultFeeds(): string[] {
+  const lang = (navigator.language || "en").toLowerCase();
+  if (lang.startsWith("de")) return ["https://www.tagesschau.de/index~rss2.xml"];
+  return ["https://feeds.bbci.co.uk/news/world/rss.xml"];
+}
+
+function useNews(feeds: string[], on: boolean) {
+  const [items, setItems] = useState<NewsItem[] | null>(null);
+  const key = feeds.join("|");
+  useEffect(() => {
+    if (!on || !feeds.length) return setItems([]);
+    invoke<NewsItem[]>("news", { feeds }).then(setItems).catch(() => setItems([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, on]);
+  return items;
+}
+
+/** "feed": the logo top left, search, square tiles and your news as cards under it */
+function FeedTab({ sites, engine, bgCss, pixelated, feeds, showNews }: SkinProps & { pixelated: boolean; feeds: string[]; showNews: boolean }) {
+  const news = useNews(feeds, showNews);
+  return (
+    <div className="relative h-screen overflow-y-auto text-fg">
+      <div className={`fixed inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <div className="relative z-10 mx-auto max-w-[1180px] px-8 pb-24">
+        <div className="flex items-center gap-3 pt-8">
+          <CometMark size={46} />
+          <span className="text-[34px] font-semibold tracking-[-0.03em]">eywa</span>
+        </div>
+        <div className="mx-auto mt-10 max-w-[760px]">
+          <BigSearch engine={engine} />
+        </div>
+        {sites.length > 0 && (
+          <div className="mt-12 flex flex-wrap justify-center gap-2">
+            {sites.slice(0, 8).map((s) => (
+              <Shortcut key={s.url} s={s} shape="square" />
+            ))}
+          </div>
+        )}
+        {showNews && (
+          <section className="mx-auto mt-14 max-w-[1100px]">
+            <h2 className="mb-4 text-[18px] font-semibold">Top stories</h2>
+            {news === null ? (
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-[300px] animate-pulse rounded-2xl" style={{ background: "rgb(var(--fg) / 0.05)" }} />
+                ))}
+              </div>
+            ) : news.length === 0 ? (
+              <p className="text-[13.5px] text-fg/50">No news right now. Check the feeds under Customize → Cards.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                {news.slice(0, 16).map((n) => (
+                  <button key={n.link} title={n.title} onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: n.link, background: true }) : invoke("go", { input: n.link }))} className="news-card flex flex-col overflow-hidden rounded-2xl p-3 text-left">
+                    {n.image ? <img src={n.image} alt="" loading="lazy" className="aspect-[16/9] w-full rounded-xl object-cover" /> : <span className="grid aspect-[16/9] w-full place-items-center rounded-xl" style={{ background: "rgb(var(--fg) / 0.05)" }}><CometMark size={28} /></span>}
+                    <span className="mt-3 line-clamp-3 text-[14px] font-semibold leading-snug">{n.title}</span>
+                    <span className="mt-auto flex items-center gap-1.5 pt-3 text-[12px] text-fg/55">
+                      <Favicon url={n.link} size={13} /> {n.source}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+      <button className="fixed bottom-5 right-5 z-30 grid h-11 w-11 place-items-center rounded-full shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)]" style={{ background: "var(--accent)", color: "var(--page)" }} title="Customize" onClick={() => openCustomize()}>
+        <PaintBrush size={18} weight="bold" />
+      </button>
     </div>
   );
 }

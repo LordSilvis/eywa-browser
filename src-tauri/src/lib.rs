@@ -6,10 +6,13 @@
 //!   "overlay"  a small local webview for popups that must sit above the page (address suggestions, shields, menu)
 //! commands below only answer our own pages (ui, overlay, eywa:// tabs). websites can't call them.
 mod browser;
+mod clean;
 mod ext;
 mod import;
+mod news;
 mod shields;
 mod store;
+mod sync;
 mod win;
 
 use browser::{internal_page, label, resolve_input, Bounds, Browser};
@@ -363,6 +366,167 @@ async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: Str
     Ok(())
 }
 
+/// news cards for the new tab, from the feeds picked there
+#[tauri::command]
+async fn news(wv: Webview, feeds: Vec<String>) -> R<Vec<news::Item>> {
+    guard(&wv)?;
+    Ok(news::fetch(&feeds).await)
+}
+
+// ───────────── sync (code words, no account) ─────────────
+
+static SYNC_KICK: once_cell::sync::OnceCell<std::sync::mpsc::Sender<()>> = once_cell::sync::OnceCell::new();
+/// ask for a sync round soon (changes are gathered for a few seconds first)
+fn kick_sync() {
+    if let Some(tx) = SYNC_KICK.get() {
+        let _ = tx.send(());
+    }
+}
+
+/// the sync loop: a round at start, after changes and every 10 minutes
+fn start_sync_loop(app: AppHandle, b: Arc<Browser>) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let _ = SYNC_KICK.set(tx);
+    std::thread::spawn(move || {
+        let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+        std::thread::sleep(Duration::from_secs(6));
+        loop {
+            if sync::load(&b.store).code.is_some() {
+                sync_round(&rt, &app, &b);
+            }
+            match rx.recv_timeout(Duration::from_secs(600)) {
+                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => return,
+            }
+            // gather a burst of changes into one round
+            std::thread::sleep(Duration::from_secs(4));
+            while rx.try_recv().is_ok() {}
+        }
+    });
+}
+
+fn sync_round(rt: &tokio::runtime::Runtime, app: &AppHandle, b: &Arc<Browser>) {
+    b.emit_all(app, "sync", json!({ "busy": true }));
+    match rt.block_on(sync::run(&b.store)) {
+        Ok((marks, settings)) => {
+            if marks {
+                b.emit_all(app, "bookmarks", b.store.bookmarks());
+            }
+            if settings {
+                let s = b.store.settings.lock().clone();
+                b.emit_all(app, "settings", s);
+            }
+        }
+        Err(e) => {
+            let mut st = sync::load(&b.store);
+            if st.code.is_some() {
+                st.last_error = Some(e);
+                sync::save(&b.store, &st);
+            }
+        }
+    }
+    b.emit_all(app, "sync", sync_info(&b.store));
+}
+
+fn sync_info(store: &store::Store) -> Value {
+    let st = sync::load(store);
+    json!({ "on": st.code.is_some(), "last": st.last_sync, "error": st.last_error, "busy": false })
+}
+
+#[tauri::command]
+async fn sync_status(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(sync_info(&b.store))
+}
+/// a fresh code to show (sync isn't on until sync_start)
+#[tauri::command]
+async fn sync_new_code(wv: Webview) -> R<String> {
+    guard(&wv)?;
+    Ok(sync::new_code())
+}
+#[tauri::command]
+async fn sync_start(wv: Webview, app: AppHandle, b: B<'_>, code: String) -> R<Value> {
+    guard(&wv)?;
+    sync::start(&b.store, &code)?;
+    // the first round right away, so a wrong code shows up now
+    let browser = b.inner().clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
+        rt.block_on(sync::run(&browser.store))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    match res {
+        Ok((marks, settings)) => {
+            if marks {
+                b.emit_all(&app, "bookmarks", b.store.bookmarks());
+            }
+            if settings {
+                let s = b.store.settings.lock().clone();
+                b.emit_all(&app, "settings", s);
+            }
+            Ok(sync_info(&b.store))
+        }
+        Err(e) => {
+            // didn't work: sync stays off
+            let _ = sync::stop(&b.store, false).await;
+            Err(e)
+        }
+    }
+}
+#[tauri::command]
+async fn sync_now(wv: Webview) -> R<()> {
+    guard(&wv)?;
+    kick_sync();
+    Ok(())
+}
+/// the code words, to set up another pc
+#[tauri::command]
+async fn sync_code(wv: Webview, b: B<'_>) -> R<Option<String>> {
+    guard(&wv)?;
+    Ok(sync::load(&b.store).code)
+}
+#[tauri::command]
+async fn sync_stop(wv: Webview, app: AppHandle, b: B<'_>, wipe: bool) -> R<()> {
+    guard(&wv)?;
+    sync::stop(&b.store, wipe).await?;
+    b.emit_all(&app, "sync", sync_info(&b.store));
+    Ok(())
+}
+
+/// the link without its tracking bits (share panel's "copy clean link")
+#[tauri::command]
+async fn clean_link(wv: Webview, url: String) -> R<String> {
+    guard(&wv)?;
+    Ok(clean::clean_str(&url))
+}
+
+/// the whole page as a png in Downloads (not just what's on screen), then shows it in its folder
+#[tauri::command]
+async fn screenshot(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>) -> R<String> {
+    guard(&wv)?;
+    let id = tab_or_active(&b, id)?;
+    let t = tab_view(&app, id)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    win::devtools_call(&t, "Page.captureScreenshot", r#"{"format":"png","captureBeyondViewport":true}"#.into(), move |r| {
+        let _ = tx.send(r);
+    });
+    let json = tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(20)))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|_| "the page didn't answer".to_string())??;
+    let data = serde_json::from_str::<serde_json::Value>(&json).ok().and_then(|v| v["data"].as_str().map(str::to_string)).ok_or("no picture came back")?;
+    use base64::Engine as _;
+    let png = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let dir = dirs::download_dir().unwrap_or_else(|| b.store.dir.join("downloads"));
+    let _ = std::fs::create_dir_all(&dir);
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let path = dir.join(format!("eywa-screenshot-{secs}.png"));
+    std::fs::write(&path, png).map_err(|e| e.to_string())?;
+    let _ = app.opener().reveal_item_in_dir(&path);
+    Ok(path.to_string_lossy().into_owned())
+}
+
 const ZOOMS: &[f64] = &[0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
 /// step: 1 bigger, -1 smaller, 0 back to 100%
@@ -527,6 +691,12 @@ async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings)
     guard(&wv)?;
     let old = std::mem::replace(&mut *b.store.settings.lock(), settings.clone());
     b.store.save_settings();
+    // a setting that travels changed: tell sync
+    let (a, z) = (serde_json::to_value(&old).unwrap_or_default(), serde_json::to_value(&settings).unwrap_or_default());
+    if sync::SYNCED_KEYS.iter().any(|k| a.get(*k) != z.get(*k)) {
+        sync::touch_settings(&b.store);
+        kick_sync();
+    }
     // websites dark / light: every tab (private tabs have their own profile)
     if old.site_theme != settings.site_theme {
         let ids: Vec<u32> = b.inner.lock().tabs.iter().map(|t| t.id).collect();
@@ -751,20 +921,34 @@ async fn bookmark_state(wv: Webview, b: B<'_>, url: String) -> R<bool> {
 async fn bookmark_toggle(wv: Webview, app: AppHandle, b: B<'_>, url: String, title: String) -> R<bool> {
     guard(&wv)?;
     let on = b.store.toggle_bookmark(&url, &title);
+    if on {
+        sync::added_bookmark(&b.store, &url);
+    } else {
+        sync::removed_bookmark(&b.store, &url);
+    }
+    kick_sync();
     b.emit_all(&app, "bookmarks", b.store.bookmarks());
     Ok(on)
 }
 #[tauri::command]
 async fn bookmark_edit(wv: Webview, app: AppHandle, b: B<'_>, id: i64, title: String, url: String) -> R<()> {
     guard(&wv)?;
+    if let Some(old) = b.store.bookmark_url(id).filter(|u| *u != url) {
+        sync::removed_bookmark(&b.store, &old);
+    }
     b.store.edit_bookmark(id, &title, &url);
+    kick_sync();
     b.emit_all(&app, "bookmarks", b.store.bookmarks());
     Ok(())
 }
 #[tauri::command]
 async fn bookmark_delete(wv: Webview, app: AppHandle, b: B<'_>, id: i64) -> R<()> {
     guard(&wv)?;
+    if let Some(u) = b.store.bookmark_url(id) {
+        sync::removed_bookmark(&b.store, &u);
+    }
     b.store.delete_bookmark(id);
+    kick_sync();
     b.emit_all(&app, "bookmarks", b.store.bookmarks());
     Ok(())
 }
@@ -1283,6 +1467,7 @@ pub fn run() {
             shields::start(data.clone(), store.settings.lock().block_cookie_banners);
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
+            start_sync_loop(app.handle().clone(), browser.clone());
 
             let window = tauri::window::WindowBuilder::new(app, "main")
                 .title("eywa")
@@ -1543,6 +1728,15 @@ pub fn run() {
             webpanel_hide,
             glance_open,
             glance_close,
+            clean_link,
+            screenshot,
+            news,
+            sync_status,
+            sync_new_code,
+            sync_start,
+            sync_now,
+            sync_code,
+            sync_stop,
         ])
         .run(tauri::generate_context!())
         .expect("eywa failed to start");

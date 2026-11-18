@@ -50,6 +50,10 @@ pub struct Settings {
     pub clear_on_exit: bool,
     /// "lively" | "subtle" | "off": how much the browser moves
     pub animations: String,
+    /// you: name and picture (settings → you and eywa)
+    pub profile: serde_json::Value,
+    /// take tracking bits (utm_source, fbclid …) off links before the page loads
+    pub strip_tracking: bool,
     /// the look you build yourself: browser style, accent, corners, density, tab style, toolbar buttons,
     /// new tab bits, custom css (see src/lib/custom.ts)
     pub custom: serde_json::Value,
@@ -73,7 +77,7 @@ impl Default for Settings {
             show_bookmarks_bar: true,
             restore_session: true,
             block_trackers: true,
-            theme: "eywa".into(),
+            theme: "nova".into(),
             tabs: "top".into(),
             show_stats: true,
             show_home: false,
@@ -88,6 +92,8 @@ impl Default for Settings {
             welcomed: false,
             clear_on_exit: false,
             animations: "lively".into(),
+            strip_tracking: true,
+            profile: serde_json::json!({}),
             custom: serde_json::json!({}),
         }
     }
@@ -252,6 +258,12 @@ impl Store {
     }
     pub fn edit_bookmark(&self, id: i64, title: &str, url: &str) {
         let _ = self.db.lock().execute("UPDATE bookmarks SET title = ?1, url = ?2 WHERE id = ?3", params![title, url, id]);
+    }
+    pub fn remove_bookmark_url(&self, url: &str) {
+        let _ = self.db.lock().execute("DELETE FROM bookmarks WHERE url = ?1", params![url]);
+    }
+    pub fn bookmark_url(&self, id: i64) -> Option<String> {
+        self.db.lock().query_row("SELECT url FROM bookmarks WHERE id = ?1", params![id], |r| r.get(0)).ok()
     }
     pub fn delete_bookmark(&self, id: i64) {
         let _ = self.db.lock().execute("DELETE FROM bookmarks WHERE id = ?1", params![id]);

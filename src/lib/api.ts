@@ -47,7 +47,9 @@ export type Settings = {
   welcomed: boolean;
   clear_on_exit: boolean;
   animations: "lively" | "subtle" | "off";
+  strip_tracking: boolean;
   custom: Record<string, unknown>;
+  profile?: { name?: string; color?: string; picture?: string };
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
 export type Bookmark = { id: number; url: string; title: string; pos: number };

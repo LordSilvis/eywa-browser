@@ -1,14 +1,14 @@
-# builds the windows installer on github's windows machines.
+# builds eywa for windows on github's windows machines: 64-bit (x64), ARM (arm64, snapdragon laptops) and 32-bit (x86).
 #
-# every push to main: the installer is attached to the run (Actions → the run → Artifacts → eywa-setup).
+# every push to main: the setups are attached to the run (Actions → the run → Artifacts → eywa-x64 / -arm64 / -x86).
 # when the version in src-tauri/tauri.conf.json is new (no tag v<version> yet), it also publishes a release
-# v<version>. eywa.lol hands that release to everyone's eywa as an update.
+# v<version>. eywa.lol hands that release to everyone's eywa as an update (each pc gets its own arch).
 #
 # repo secrets (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           the text of eywa-updater.key (made with `npx tauri signer generate`)
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (leave this secret out if the key has no password)
 #   TAURI_UPDATER_PUBKEY                the text of eywa-updater.key.pub
-# without them it still builds, just without updates.
+# without them it still builds, just without updates (and no release).
 name: build
 
 on:
@@ -19,25 +19,37 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
-    permissions:
-      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+            suffix: ""
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
+            suffix: "-arm64"
+          - arch: x86
+            target: i686-pc-windows-msvc
+            suffix: "-x86"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
+          key: ${{ matrix.arch }}
           workspaces: |
             src-tauri
             installer
       - run: npm ci
 
-      - name: version + update signing
+      - name: update signing
         id: v
         shell: bash
         env:
@@ -46,9 +58,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          echo "version=$ver" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
           # try the key on a scrap file first: a wrong password shouldn't kill the whole build.
           # what's printed is safe: the key's length, its comment line (says "secret key" or "public key"), whether a password is set
           if [ -n "$PRIV" ]; then
@@ -72,56 +81,72 @@ jobs:
             echo "::warning::no working signing key: building without updates (no release)"
           fi
 
-      - name: build installer
+      - name: build
         shell: bash
         env:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          T: ${{ matrix.target }}
+          SUF: ${{ matrix.suffix }}
         run: |
           if [ -z "$SKIP_SIGN" ]; then
             export TAURI_SIGNING_PRIVATE_KEY="$KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$KEY_PASSWORD"
           fi
-          npx tauri build --config src-tauri/tauri.release.json
+          rel=src-tauri/target/$T/release
+          npx tauri build --target "$T" --config src-tauri/tauri.release.json
           # the portable one (usb stick): the plain exe. "portable" in its name makes it keep its data next to itself
-          cp src-tauri/target/release/eywa.exe eywa-portable.exe 2>/dev/null || cp src-tauri/target/release/eywa-browser.exe eywa-portable.exe
-          # the same browser as a setup for everyone on the pc (admin). keep the per-user one aside first
           mkdir -p out
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/
-          cp src-tauri/target/release/bundle/nsis/*-setup.exe.sig out/ 2>/dev/null || true
+          cp "$rel/eywa.exe" "out/eywa-portable$SUF.exe" 2>/dev/null || cp "$rel/eywa-browser.exe" "out/eywa-portable$SUF.exe"
+          # tauri names the setups by arch already (eywa_1.0.0_arm64-setup.exe)
+          cp $rel/bundle/nsis/*-setup.exe out/
+          cp $rel/bundle/nsis/*-setup.exe.sig out/ 2>/dev/null || true
+          # the same browser as a setup for everyone on the pc (admin)
           node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('src-tauri/tauri.release.json','utf8'));c.bundle=Object.assign({},c.bundle,{windows:{nsis:{installMode:'perMachine'}}});fs.writeFileSync('src-tauri/tauri.machine.json',JSON.stringify(c))"
-          npx tauri build --bundles nsis --config src-tauri/tauri.machine.json
-          for f in src-tauri/target/release/bundle/nsis/*-setup.exe; do cp "$f" "out/$(basename "${f%-setup.exe}")-machine-setup.exe"; done
-          for f in src-tauri/target/release/bundle/nsis/*-setup.exe.sig; do if [ -f "$f" ]; then cp "$f" "out/$(basename "${f%-setup.exe.sig}")-machine-setup.exe.sig"; fi; done
+          npx tauri build --target "$T" --bundles nsis --config src-tauri/tauri.machine.json
+          for f in $rel/bundle/nsis/*-setup.exe; do cp "$f" "out/$(basename "${f%-setup.exe}")-machine-setup.exe"; done
+          for f in $rel/bundle/nsis/*-setup.exe.sig; do if [ -f "$f" ]; then cp "$f" "out/$(basename "${f%-setup.exe.sig}")-machine-setup.exe.sig"; fi; done
+          # eywa's own installer: our window, with the two setups packed inside
+          cp $(ls out/*-setup.exe | grep -v machine) installer/payload/eywa-setup.exe
+          cp out/*-machine-setup.exe installer/payload/eywa-machine-setup.exe
+          (cd installer && cargo build --release --target "$T")
+          cp "installer/target/$T/release/eywa-installer.exe" "out/eywa-Installer$SUF.exe"
           ls -la out
 
       - name: tests
+        if: matrix.arch == 'x64'
         working-directory: src-tauri
         run: cargo test --lib
 
-      # eywa's own installer: our window, with the setup from above packed inside
-      - name: own installer
-        shell: bash
-        run: |
-          cp $(ls out/*-setup.exe | grep -v machine) installer/payload/eywa-setup.exe
-          cp out/*-machine-setup.exe installer/payload/eywa-machine-setup.exe
-          cd installer && cargo build --release
-          cp target/release/eywa-installer.exe ../eywa-Installer.exe
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: eywa-setup
-          path: |
-            eywa-Installer.exe
-            eywa-portable.exe
-            out/*
-          if-no-files-found: warn
+          name: eywa-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
 
-      - name: publish release
-        if: steps.v.outputs.new == 'true' && steps.v.outputs.signed == 'true'
+  # one release with all three, once every build is done. only when the version is new and everything is signed
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: eywa-*
+          merge-multiple: true
+          path: dist
+      - name: publish
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ver=${{ steps.v.outputs.version }}
-          gh release create "v$ver" eywa-Installer.exe eywa-portable.exe out/* \
-            --title "eywa $ver" --notes "eywa $ver" --target "$GITHUB_SHA"
+          ls -la dist
+          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then echo "v$ver is out already"; exit 0; fi
+          for f in dist/*-setup.exe; do
+            if [ ! -f "$f.sig" ]; then echo "::warning::$f isn't signed: no release (fix the update key secrets)"; exit 0; fi
+          done
+          gh release create "v$ver" dist/* --title "eywa $ver" --notes "eywa $ver" --target "$GITHUB_SHA"

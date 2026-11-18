@@ -53,6 +53,9 @@ pub fn start(dir: PathBuf, cookies: bool) {
         if let Ok(bytes) = fs::read(&cache) {
             let mut e = Engine::default();
             if e.deserialize(&bytes).is_ok() {
+                if let Some(list) = fs::read(dir.join("shields").join("resources.json")).ok().and_then(|b| serde_json::from_slice::<Vec<Resource>>(&b).ok()) {
+                    e.use_resources(list);
+                }
                 *ENGINE.write() = Some(Arc::new(e));
             }
         }
@@ -82,9 +85,8 @@ pub async fn refresh(dir: &Path, cookies: bool) -> Result<(), String> {
         match client.get(*url).send().await.and_then(|r| r.error_for_status()) {
             Ok(r) => match r.text().await {
                 Ok(text) => {
-                    let lines: Vec<&str> = text.lines().collect();
-                    count += lines.len();
-                    set.add_filters(lines, Default::default());
+                    count += text.lines().count();
+                    set.add_filter_list(text, Default::default());
                 }
                 Err(e) => eprintln!("shields: {name}: {e}"),
             },
@@ -94,16 +96,18 @@ pub async fn refresh(dir: &Path, cookies: bool) -> Result<(), String> {
     if count == 0 {
         return Err("no list could be downloaded".into());
     }
-    let mut engine = Engine::from_filter_set(set, true);
+    let mut engine = Engine::new_with_filter_set(set);
+    let _ = fs::create_dir_all(dir.join("shields"));
     if let Ok(r) = client.get(RESOURCES).send().await {
-        if let Ok(list) = r.json::<Vec<Resource>>().await {
-            engine.use_resources(list);
+        if let Ok(text) = r.text().await {
+            if let Ok(list) = serde_json::from_str::<Vec<Resource>>(&text) {
+                engine.use_resources(list);
+                // the engine file doesn't carry these, so keep them next to it
+                let _ = fs::write(dir.join("shields").join("resources.json"), text);
+            }
         }
     }
-    let _ = fs::create_dir_all(dir.join("shields"));
-    if let Ok(bytes) = engine.serialize() {
-        let _ = fs::write(cache_file(dir), bytes);
-    }
+    let _ = fs::write(cache_file(dir), engine.serialize());
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     *INFO.write() = (count, now);
     let _ = fs::write(dir.join("shields").join("info.json"), serde_json::to_vec(&(count, now)).unwrap_or_default());
@@ -122,11 +126,8 @@ pub fn should_block(url: &str, page: &str, kind: &str) -> bool {
         return false;
     }
     let Some(e) = engine() else { return false };
-    match Request::new(url, page, kind) {
-        Ok(req) => {
-            let r = e.check_network_request(&req);
-            r.matched && r.exception.is_none()
-        }
+    match Request::new(url, page, kind, "GET") {
+        Ok(req) => e.check_network_request(&req).should_block(),
         Err(_) => false,
     }
 }
@@ -182,8 +183,8 @@ mod tests {
     #[test]
     fn blocks() {
         let mut set = FilterSet::new(false);
-        set.add_filters(["||ads.example.com^", "@@||ads.example.com/ok.js", "example.org##.ad-box"], Default::default());
-        *ENGINE.write() = Some(Arc::new(Engine::from_filter_set(set, true)));
+        set.add_filter_list("||ads.example.com^\n@@||ads.example.com/ok.js\nexample.org##.ad-box".to_string(), Default::default());
+        *ENGINE.write() = Some(Arc::new(Engine::new_with_filter_set(set)));
         assert!(should_block("https://ads.example.com/x.js", "https://news.site/", "script"));
         assert!(!should_block("https://ads.example.com/ok.js", "https://news.site/", "script"));
         assert!(!should_block("https://cdn.site/app.js", "https://news.site/", "script"));

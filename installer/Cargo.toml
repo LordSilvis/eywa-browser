@@ -1,6 +1,6 @@
 [package]
 name = "eywa-installer"
-version = "0.6.6"
+version = "0.7.0"
 edition = "2021"
 description = "eywa's own installer"
 
@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 # custom-protocol: the ui is packed into the exe (no dev server)
 tauri = { version = "2", features = ["custom-protocol"] }
 serde_json = "1"
-dirs = "5"
+dirs = "7"
 
 [profile.release]
 codegen-units = 1

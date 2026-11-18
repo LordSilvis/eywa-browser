@@ -143,6 +143,17 @@ pub fn eywa_page(u: &Url) -> String {
     clean_page(&format!("{}{}", u.host_str().unwrap_or("newtab"), u.path()).trim_end_matches('/'))
 }
 
+/// chrome's and edge's built-in new tab pages (they don't exist in a webview)
+pub fn is_browser_newtab(u: &Url) -> bool {
+    let s = u.as_str();
+    u.scheme() == "chrome-search"
+        || s.starts_with("chrome://newtab")
+        || s.starts_with("chrome://new-tab-page")
+        || s.starts_with("edge://newtab")
+        || s.starts_with("edge://new-tab-page")
+        || s.starts_with("about:newtab")
+}
+
 /// what the user typed → where to go: a url, one of our pages, or a search
 pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
     let t = input.trim();
@@ -153,6 +164,9 @@ pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
         return Url::parse(&store.settings.lock().search_url(t)).map_err(|e| e.to_string());
     }
     if let Ok(u) = Url::parse(t) {
+        if is_browser_newtab(&u) {
+            return Ok(Url::parse("eywa://newtab").unwrap());
+        }
         if matches!(u.scheme(), "http" | "https" | "file" | "chrome-extension" | "edge") {
             return Ok(u);
         }
@@ -355,6 +369,33 @@ impl Browser {
             .background_color(tauri::webview::Color(13, 13, 16, 255))
             .incognito(private)
             .on_navigation(move |u| {
+                // "Add to eywa" on a store page
+                let from = me_nav.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
+                if let Some(input) = store_install(u, &from) {
+                    let (me, app) = (me_nav.clone(), app_nav.clone());
+                    tauri::async_runtime::spawn(async move {
+                        crate::install_from_store(app, me, input).await;
+                    });
+                    return false;
+                }
+                // extensions and sites that send you to chrome's / edge's own new tab: that's ours here
+                if is_browser_newtab(u) {
+                    let (me, app) = (me_nav.clone(), app_nav.clone());
+                    tauri::async_runtime::spawn(async move {
+                        let _ = me.go(&app, Some(id), "eywa://newtab");
+                    });
+                    return false;
+                }
+                // links with tracking bits (utm_source, fbclid …): load the clean address instead
+                if me_nav.store.settings.lock().strip_tracking {
+                    if let Some(clean) = crate::clean::clean(u) {
+                        let (me, app) = (me_nav.clone(), app_nav.clone());
+                        tauri::async_runtime::spawn(async move {
+                            let _ = me.go(&app, Some(id), clean.as_str());
+                        });
+                        return false;
+                    }
+                }
                 // our error page (shown with NavigateToString): the address bar keeps the address that failed
                 if u.scheme() == "data" || u.as_str() == "about:blank" {
                     if let Some(failed) = me_nav.error_pages.lock().get(&id).cloned() {
@@ -694,6 +735,41 @@ fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
 }
 
 /// after a page finished loading: favicon, back/forward state, and the ad blocker's cosmetic part
+/// on the chrome web store / edge add-ons: hides "Add to Chrome" / "Get" (and edge's own "add to microsoft edge?" box)
+/// and puts an "Add to eywa" button on every extension page. the store is one page app, so it keeps watching
+const STORE_JS: &str = r#"(function(){
+if(window.__eywaStore)return;window.__eywaStore=1;
+var NATIVE=/^(add to chrome|zu chrome hinzuf\u00fcgen|remove from chrome|aus chrome entfernen|switch to chrome|get|abrufen|herunterladen|remove|entfernen|add to microsoft edge|zu microsoft edge hinzuf\u00fcgen)$/i;
+function id(){var m=location.pathname.match(/\/detail\/(?:[^/]+\/)?([a-p]{32})/);return m?m[1]:null}
+function tick(){
+ var x=id(),b=document.getElementById('eywa-add');
+ if(!x){if(b)b.remove();return}
+ document.querySelectorAll('button,a[role=button]').forEach(function(e){if(e.id!=='eywa-add'&&NATIVE.test((e.textContent||'').trim()))e.style.display='none'});
+ if(b&&b.dataset.id===x)return;
+ if(b)b.remove();
+ b=document.createElement('button');b.id='eywa-add';b.dataset.id=x;b.textContent='Add to eywa';
+ b.setAttribute('style','position:fixed;right:24px;top:84px;z-index:2147483647;height:44px;padding:0 22px 0 18px;border:0;border-radius:999px;background:#20b8cd;color:#04161a;font:600 15px/44px system-ui,Segoe UI,sans-serif;box-shadow:0 12px 30px -8px rgba(32,184,205,.6);cursor:pointer');
+ b.onclick=function(){b.textContent='Adding\u2026';b.disabled=true;location.href='https://eywa.lol/__eywa_install/'+x+(location.host.indexOf('microsoftedge')>=0?'?edge=1':'');setTimeout(function(){b.textContent='Add to eywa';b.disabled=false},8000)};
+ document.documentElement.appendChild(b);
+}
+tick();new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true});
+setInterval(tick,800);
+})()"#;
+
+/// the "Add to eywa" button on a store page sends the tab here (and only a store page may)
+fn store_install(u: &Url, from: &str) -> Option<String> {
+    if u.host_str() != Some("eywa.lol") {
+        return None;
+    }
+    let id = u.path().strip_prefix("/__eywa_install/")?;
+    let from = Url::parse(from).ok()?;
+    if !matches!(from.host_str(), Some("chromewebstore.google.com" | "chrome.google.com" | "microsoftedge.microsoft.com")) {
+        return None;
+    }
+    let edge = u.query().map(|q| q.contains("edge=1")).unwrap_or(false);
+    Some(if edge { format!("https://microsoftedge.microsoft.com/addons/detail/x/{id}") } else { id.to_string() })
+}
+
 fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &Url) {
     let me2 = me.clone();
     let app2 = app.clone();
@@ -711,6 +787,10 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
             me2.changed(&app2);
         },
     );
+    // extension stores: their own install buttons talk to chrome / edge, which isn't there. ours instead
+    if matches!(url.host_str(), Some("chromewebstore.google.com" | "chrome.google.com" | "microsoftedge.microsoft.com")) {
+        let _ = wv.eval(STORE_JS);
+    }
     // shields
     let Some(site) = shields::site_of(url.as_str()) else { return };
     let on = {

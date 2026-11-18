@@ -11,7 +11,7 @@ export type Custom = {
   density?: "compact" | "normal" | "roomy";
   tabStyle?: TabStyle;
   toolbar?: { home?: boolean; split?: boolean; reader?: boolean; star?: boolean; downloads?: boolean; shields?: boolean };
-  newtab?: { shortcuts?: boolean; clock?: boolean; wordmark?: boolean };
+  newtab?: { shortcuts?: boolean; clock?: boolean; wordmark?: boolean; news?: boolean; feeds?: string[] };
   css?: string;
   /** the frame glows in the page's own colour */
   ambient?: boolean;

@@ -70,6 +70,10 @@ export function Shell() {
   const omniRef = useRef<{ focus: () => void }>(null);
   // the web panel that's open on the right (a url) and the box rust puts it in
   const [openWeb, setOpenWeb] = useState<string | null>(null);
+  // a panel that was taken off the sidebar closes too
+  useEffect(() => {
+    if (openWeb && settings && !(settings.panels ?? []).includes(openWeb)) setOpenWeb(null);
+  }, [settings, openWeb]);
   const panelBox = useRef<HTMLDivElement>(null);
   const showBars = !compact || revealed;
 
@@ -216,6 +220,8 @@ export function Shell() {
           return invoke("nav", { id, action: "forward" });
         case "bookmark":
           return tab && tab.url.startsWith("http") && invoke("bookmark_toggle", { url: tab.url, title: tab.title });
+        case "screenshot":
+          return invoke("screenshot", { id });
         case "history":
           return invoke("tab_new", { url: "eywa://history" });
         case "downloads":
@@ -270,6 +276,7 @@ export function Shell() {
       else if ((c && k === "l") || (e.altKey && k === "d")) n = "focus-address";
       else if ((c && k === "r") || k === "f5") n = "reload";
       else if (c && k === "d") n = "bookmark";
+      else if (c && e.shiftKey && k === "s") n = "screenshot";
       else if (c && k === "h") n = "history";
       else if (c && k === "j") n = "downloads";
       else if (c && k === "f") n = "find";
@@ -357,7 +364,7 @@ export function Shell() {
   const omniRight = (
     <>
       {tab?.url.startsWith("http") && (
-        <button className="ib !h-7 !w-7" title="Share this page" onClick={toggle("share", 300, 404, { url: tab.url, title: tab.title })}>
+        <button className="ib !h-7 !w-7" title="Share this page" onClick={toggle("share", 300, 444, { url: tab.url, title: tab.title })}>
           <L.Share2 size={15} strokeWidth={1.75} />
         </button>
       )}
@@ -447,20 +454,7 @@ export function Shell() {
   const extras = (
     <>
       {showBar && (
-        <div className="toolbar-bg flex h-[30px] shrink-0 items-center gap-0.5 overflow-hidden px-2" data-nodrag>
-          {bookmarks.slice(0, 40).map((b) => (
-            <button
-              key={b.id}
-              className="bm flex h-[24px] max-w-[170px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-fg/75 hover:bg-fg/10 hover:text-fg"
-              title={b.url}
-              onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: b.url, background: true }) : invoke("go", { input: b.url }))}
-              onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: b.url, background: true })}
-            >
-              <Favicon url={b.url} size={14} />
-              <span className="truncate">{b.title || b.url}</span>
-            </button>
-          ))}
-        </div>
+        <BookmarksBar bookmarks={bookmarks} />
       )}
       {finding && <FindBar onClose={() => setFinding(false)} />}
     </>
@@ -483,11 +477,9 @@ export function Shell() {
         <div className="flex w-[42px] shrink-0 flex-col items-center gap-1 pr-1.5" data-nodrag>
           {panels.map((u) => (
             <button key={u} className={`ib ${openWeb === u ? "on-state" : ""}`} title={hostOf(u)} onClick={() => setOpenWeb(openWeb === u ? null : u)} onContextMenu={(e) => {
+              // a small menu (a confirm() box has no buttons in the frame and got stuck)
               e.preventDefault();
-              if (confirm(`Remove ${hostOf(u)} from the sidebar?`)) {
-                if (openWeb === u) setOpenWeb(null);
-                setSettings({ panels: panels.filter((x) => x !== u) });
-              }
+              openPanel({ kind: "panelmenu", url: u }, new DOMRect(e.clientX, e.clientY, 0, 0), 230, 96, "right");
             }}>
               <Favicon url={u} size={18} />
             </button>
@@ -717,4 +709,58 @@ function DevPreview({ tab, split, all }: { tab: Tab | null; split: [number, numb
     );
   }
   return one(tab);
+}
+
+
+/** the bookmarks bar: as many as fit, the rest behind » at the end (like chrome) */
+function BookmarksBar({ bookmarks }: { bookmarks: { id: number; url: string; title: string }[] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(bookmarks.length);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const items = Array.from(el.querySelectorAll<HTMLElement>("[data-bm]"));
+      const end = (it: HTMLElement) => it.offsetLeft + it.offsetWidth;
+      // all of them fit: no » needed
+      if (!items.length || end(items[items.length - 1]) <= el.clientWidth - 8) return setFit(items.length);
+      const room = el.clientWidth - 40; // leave space for »
+      let n = 0;
+      while (n < items.length && end(items[n]) <= room) n++;
+      setFit(n);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [bookmarks]);
+  const hidden = bookmarks.slice(fit);
+  const open = (b: { url: string }, e: React.MouseEvent) => (e.ctrlKey ? invoke("tab_new", { url: b.url, background: true }) : invoke("go", { input: b.url }));
+  return (
+    <div ref={box} className="toolbar-bg relative flex h-[30px] shrink-0 items-center gap-0.5 overflow-hidden px-2" data-nodrag>
+      {bookmarks.map((b, i) => (
+        <button
+          key={b.id}
+          data-bm
+          className="bm flex h-[24px] max-w-[160px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-fg/75 hover:bg-fg/10 hover:text-fg"
+          style={i >= fit ? { visibility: "hidden" } : undefined}
+          title={`${b.title || b.url}\n${b.url}`}
+          onClick={(e) => open(b, e)}
+          onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: b.url, background: true })}
+        >
+          <Favicon url={b.url} size={14} />
+          <span className="truncate">{b.title || b.url}</span>
+        </button>
+      ))}
+      {hidden.length > 0 && (
+        <button
+          className="ib toolbar-bg absolute right-1.5 top-[3px] !h-[24px] !w-[28px] !rounded-md"
+          title={`${hidden.length} more bookmarks`}
+          onClick={(e) => openPanel({ kind: "bookmarks", items: hidden.map((b) => ({ url: b.url, title: b.title })) }, e.currentTarget, 280, Math.min(460, 16 + hidden.length * 32 + 40), "right")}
+        >
+          <L.ChevronsRight size={15} />
+        </button>
+      )}
+    </div>
+  );
 }

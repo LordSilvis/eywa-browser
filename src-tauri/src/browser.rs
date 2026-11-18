@@ -90,7 +90,7 @@ pub struct Browser {
     dirty: AtomicBool,
 }
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")
@@ -202,7 +202,7 @@ impl Browser {
         }
     }
 
-    fn save_session(&self) {
+    pub fn save_session(&self) {
         let g = self.inner.lock();
         let kept: Vec<&Tab> = g.tabs.iter().filter(|t| !t.private).collect();
         let tabs: Vec<String> = kept.iter().map(|t| t.url.clone()).collect();

@@ -322,3 +322,94 @@ export function tile(name: string): string | null {
   tileCache.set(name, url);
   return url;
 }
+
+// smooth (not pixel) desktop pictures for the retro desktop themes. drawn here, no photos
+const sceneCache = new Map<string, string>();
+const SW = 1600;
+const SH = 900;
+
+function rollingHills(ctx: Ctx) {
+  // a bright sky with soft clouds over green rolling hills
+  const sky = ctx.createLinearGradient(0, 0, 0, SH * 0.7);
+  sky.addColorStop(0, "#2f6fd6");
+  sky.addColorStop(0.55, "#6fa6ec");
+  sky.addColorStop(1, "#bcd8f6");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, SW, SH);
+  const r = rng(42);
+  for (let i = 0; i < 9; i++) {
+    const x = r() * SW;
+    const y = 60 + r() * 260;
+    const w = 180 + r() * 260;
+    const g = ctx.createRadialGradient(x, y, 10, x, y, w);
+    g.addColorStop(0, "rgba(255,255,255,0.85)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, w * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const hill = (y0: number, amp: number, c1: string, c2: string, phase: number) => {
+    const g = ctx.createLinearGradient(0, y0 - amp, 0, SH);
+    g.addColorStop(0, c1);
+    g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, SH);
+    for (let x = 0; x <= SW; x += 10) ctx.lineTo(x, y0 - Math.sin(x / 520 + phase) * amp - Math.sin(x / 230 + phase * 2) * amp * 0.18);
+    ctx.lineTo(SW, SH);
+    ctx.fill();
+  };
+  hill(SH * 0.66, 70, "#7fc34a", "#3f8a22", 0.6);
+  hill(SH * 0.8, 90, "#6db83a", "#2c6e14", 2.2);
+}
+
+function aeroGlow(ctx: Ctx) {
+  // deep blue with bright soft light streaks
+  const g = ctx.createLinearGradient(0, 0, SW, SH);
+  g.addColorStop(0, "#0b3a78");
+  g.addColorStop(0.5, "#1667b8");
+  g.addColorStop(1, "#06274f");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, SW, SH);
+  ctx.globalCompositeOperation = "lighter";
+  const streak = (y: number, h: number, a: number, tilt: number) => {
+    const lg = ctx.createLinearGradient(0, y - h, 0, y + h);
+    lg.addColorStop(0, "rgba(120,200,255,0)");
+    lg.addColorStop(0.5, `rgba(150,215,255,${a})`);
+    lg.addColorStop(1, "rgba(120,200,255,0)");
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.moveTo(0, y - h + tilt);
+    ctx.bezierCurveTo(SW * 0.3, y - h - 120, SW * 0.7, y - h + 160, SW, y - h - tilt);
+    ctx.lineTo(SW, y + h - tilt);
+    ctx.bezierCurveTo(SW * 0.7, y + h + 160, SW * 0.3, y + h - 120, 0, y + h + tilt);
+    ctx.fill();
+  };
+  streak(SH * 0.45, 70, 0.45, 60);
+  streak(SH * 0.55, 30, 0.6, -40);
+  streak(SH * 0.62, 120, 0.18, 90);
+  const glow = ctx.createRadialGradient(SW * 0.62, SH * 0.48, 10, SW * 0.62, SH * 0.48, 420);
+  glow.addColorStop(0, "rgba(200,240,255,0.55)");
+  glow.addColorStop(1, "rgba(200,240,255,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, SW, SH);
+  ctx.globalCompositeOperation = "source-over";
+}
+
+const SCENES: Record<string, (ctx: Ctx) => void> = { hills: rollingHills, aero: aeroGlow };
+
+export function scene(name: string): string | null {
+  if (!SCENES[name]) return null;
+  const hit = sceneCache.get(name);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = SW;
+  c.height = SH;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  SCENES[name](ctx);
+  const url = c.toDataURL("image/jpeg", 0.9);
+  sceneCache.set(name, url);
+  return url;
+}

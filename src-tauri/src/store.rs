@@ -22,7 +22,7 @@ pub struct Settings {
     pub block_trackers: bool,
     /// look of the browser (see src/lib/themes.ts)
     pub theme: String,
-    /// "top" = tabs in a row above the address bar, "side" = tabs on the left
+    /// "top" = tabs in a row above the address bar, "side" / "right" = a tab list on that side, "single" = one bar for address + tabs
     pub tabs: String,
     /// stats (ads blocked …) on the new tab page
     pub show_stats: bool,
@@ -40,6 +40,12 @@ pub struct Settings {
     pub permissions: HashMap<String, bool>,
     /// groups of tabs (zen style). there's always at least one
     pub workspaces: Vec<Workspace>,
+    /// web panels: sites that open beside the page from the right-hand rail (brave / zen style)
+    pub panels: Vec<String>,
+    /// the rail with the web panels
+    pub show_sidebar: bool,
+    /// the welcome page was shown
+    pub welcomed: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -70,6 +76,9 @@ impl Default for Settings {
             compact: false,
             permissions: HashMap::new(),
             workspaces: vec![Workspace { id: 1, name: "Home".into(), icon: "house".into() }],
+            panels: vec![],
+            show_sidebar: true,
+            welcomed: false,
         }
     }
 }
@@ -236,5 +245,35 @@ impl Store {
     }
     pub fn delete_bookmark(&self, id: i64) {
         let _ = self.db.lock().execute("DELETE FROM bookmarks WHERE id = ?1", params![id]);
+    }
+
+    /// bookmarks from another browser. ones you already have are skipped. returns how many were added
+    pub fn add_bookmarks(&self, list: &[(String, String)]) -> usize {
+        let mut db = self.db.lock();
+        let Ok(tx) = db.transaction() else { return 0 };
+        let mut pos: i64 = tx.query_row("SELECT COALESCE(MAX(pos), 0) + 1 FROM bookmarks", [], |r| r.get(0)).unwrap_or(0);
+        let mut n = 0;
+        for (url, title) in list {
+            if tx.execute("INSERT OR IGNORE INTO bookmarks (url, title, pos) VALUES (?1, ?2, ?3)", params![url, title.chars().take(300).collect::<String>(), pos]).unwrap_or(0) > 0 {
+                n += 1;
+                pos += 1;
+            }
+        }
+        let _ = tx.commit();
+        n
+    }
+    /// history from another browser (one entry per page, its last visit)
+    pub fn add_history(&self, list: &[(String, String, i64)]) -> usize {
+        let mut db = self.db.lock();
+        let Ok(tx) = db.transaction() else { return 0 };
+        let mut n = 0;
+        for (url, title, at) in list {
+            let have = tx.query_row("SELECT 1 FROM history WHERE url = ?1 AND at = ?2", params![url, at], |_| Ok(())).is_ok();
+            if !have && tx.execute("INSERT INTO history (url, title, at) VALUES (?1, ?2, ?3)", params![url, title.chars().take(300).collect::<String>(), at]).unwrap_or(0) > 0 {
+                n += 1;
+            }
+        }
+        let _ = tx.commit();
+        n
     }
 }

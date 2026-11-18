@@ -8,6 +8,7 @@ import { DownloadsPage } from "./Downloads";
 import { SettingsPage } from "./Settings";
 import { ExtensionsPage } from "./Extensions";
 import { ShieldsPage } from "./ShieldsPage";
+import { Welcome } from "./Welcome";
 
 export function Pages({ page }: { page: string }) {
   useEffect(() => {
@@ -26,6 +27,8 @@ export function Pages({ page }: { page: string }) {
       return <ExtensionsPage />;
     case "shields":
       return <ShieldsPage />;
+    case "welcome":
+      return <Welcome />;
     default:
       return <NewTab />;
   }

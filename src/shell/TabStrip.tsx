@@ -1,9 +1,10 @@
 // tabs in a row above the toolbar (the default layout)
 import { useRef, useState } from "react";
-import { Detective, Plus, SpeakerHigh, SpeakerSlash, X } from "@phosphor-icons/react";
+import { Detective, SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
 import { openPanel } from "@/lib/panel";
 import { Favicon } from "@/lib/ui";
+import { IClose, IPlus } from "@/lib/icons";
 
 export function TabIcon({ t, size = 16 }: { t: Tab; size?: number }) {
   if (t.private && t.url.startsWith("eywa://")) return <Detective size={size} weight="fill" className="text-[#c9a2ff]" />;
@@ -36,7 +37,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
   };
 
   return (
-    <div ref={strip} className="flex min-w-0 flex-1 items-end gap-px self-stretch pl-2 pt-1.5" onMouseDown={onDrag} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
+    <div ref={strip} data-tabstrip className="flex min-w-0 flex-1 items-end gap-px self-stretch pl-2 pt-1.5" onMouseDown={onDrag} onDragOver={(e) => e.preventDefault()} onDrop={drop}>
       {tabs.map((t) => (
         <div
           key={t.id}
@@ -79,7 +80,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
                   invoke("tab_close", { id: t.id });
                 }}
               >
-                <X size={12} />
+                <IClose size={13} />
               </button>
             </>
           )}
@@ -87,7 +88,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
         </div>
       ))}
       <button className="ib mb-0.5 ml-1 shrink-0 !rounded-full" title="New tab (Ctrl+T)" data-nodrag onClick={() => invoke("tab_new", {})}>
-        <Plus size={16} />
+        <IPlus size={16} />
       </button>
     </div>
   );

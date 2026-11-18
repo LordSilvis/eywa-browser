@@ -1,13 +1,13 @@
 // browser themes. colours for the frame + a picture for the new tab page.
 // `art` is a picture made in art.ts, "comet" is eywa's sky photo, anything else is a css background
 import { useEffect, useState } from "react";
-import { art, tile } from "./art";
+import { art, scene, tile } from "./art";
 import { invoke, on, type Settings } from "./api";
 
 export type Theme = {
   id: string;
   name: string;
-  group: "eywa" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  group: "eywa" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -21,7 +21,7 @@ export type Theme = {
   /** blocky font for the new tab clock */
   pixel?: boolean;
   /** a whole different frame style: "block" = pixel game menus, "classic06" = a 2006 website */
-  skin?: "block" | "classic06";
+  skin?: "block" | "classic06" | "xp" | "seven" | "w98";
   /** texture for the tab strip / toolbar (block skin) */
   stripTile?: string;
   toolbarTile?: string;
@@ -32,6 +32,9 @@ const light = { fg: "24 26 32" };
 
 export const THEMES: Theme[] = [
   { id: "eywa", name: "eywa", group: "eywa", strip: "#090b11", toolbar: "#141821", field: "#0b0e15", page: "#0b0d13", panel: "#171b25", accent: "#a5c8ff", art: "comet", ...dark },
+  { id: "xp", name: "XP Luna", group: "Retro desktop", strip: "#0b52d6", toolbar: "#ece9d8", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#316ac5", art: "hills", skin: "xp", ...light },
+  { id: "seven", name: "Seven Aero", group: "Retro desktop", strip: "#5d8fc7", toolbar: "#dbe7f5", field: "#ffffff", page: "#ffffff", panel: "#f5f9fd", accent: "#2b78d6", art: "aero", skin: "seven", ...light },
+  { id: "w98", name: "Classic 98", group: "Retro desktop", strip: "#000080", toolbar: "#c0c0c0", field: "#ffffff", page: "#ffffff", panel: "#c0c0c0", accent: "#000080", art: "#008080", skin: "w98", ...light },
   { id: "blockworld", name: "Block World", group: "Game worlds", strip: "#2a1f15", toolbar: "#3a3a3a", field: "#000000", page: "#1d1a16", panel: "#100010", accent: "#ffff55", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
   { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
@@ -79,6 +82,8 @@ export function setWallpaper(dataUrl: string | null) {
 export function background(t: Theme, wallpaper: string | null): { css: string; pixelated: boolean } {
   if (wallpaper) return { css: `url("${wallpaper}") center / cover no-repeat`, pixelated: false };
   if (t.art === "comet") return { css: `url("/comet-sky.jpg") center 35% / cover no-repeat`, pixelated: false };
+  const sc = scene(t.art);
+  if (sc) return { css: `url("${sc}") center / cover no-repeat`, pixelated: false };
   const a = art(t.art);
   if (a) return { css: `url("${a}") center bottom / cover no-repeat`, pixelated: true };
   return { css: t.art, pixelated: false };
@@ -145,4 +150,57 @@ export function useWallpaper(): string | null {
     };
   }, []);
   return w;
+}
+
+// ───── new tab look: keep a theme's layout, swap its background (or the other way round) ─────
+
+export type NtLayout = "theme" | "eywa" | "focus" | "xp" | "seven" | "w98" | "block" | "classic06";
+export const NT_LAYOUTS: { id: NtLayout; name: string }[] = [
+  { id: "theme", name: "Same as theme" },
+  { id: "eywa", name: "eywa" },
+  { id: "focus", name: "Just search" },
+  { id: "xp", name: "XP desktop" },
+  { id: "seven", name: "Seven desktop" },
+  { id: "w98", name: "98 desktop" },
+  { id: "block", name: "Game menu" },
+  { id: "classic06", name: "2006 site" },
+];
+/** bg = id of the theme whose picture to use (null = the current theme's own) */
+export type Look = { layout: NtLayout; bg: string | null };
+const LOOK_KEY = "eywa.look";
+
+function getLook(): Look {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null");
+    if (v && typeof v === "object") return { layout: NT_LAYOUTS.some((l) => l.id === v.layout) ? v.layout : "theme", bg: typeof v.bg === "string" ? v.bg : null };
+  } catch {
+    /* nothing kept */
+  }
+  return { layout: "theme", bg: null };
+}
+export function setLook(patch: Partial<Look>) {
+  try {
+    localStorage.setItem(LOOK_KEY, JSON.stringify({ ...getLook(), ...patch }));
+    window.dispatchEvent(new Event("eywa-look"));
+  } catch {
+    /* no storage */
+  }
+}
+export function useLook(): Look {
+  const [l, setL] = useState(getLook);
+  useEffect(() => {
+    const f = () => setL(getLook());
+    window.addEventListener("eywa-look", f);
+    window.addEventListener("storage", f);
+    return () => {
+      window.removeEventListener("eywa-look", f);
+      window.removeEventListener("storage", f);
+    };
+  }, []);
+  return l;
+}
+/** which layout the new tab really uses */
+export function ntLayout(theme: Theme, look: Look): Exclude<NtLayout, "theme"> {
+  if (look.layout !== "theme") return look.layout;
+  return theme.skin ?? "eywa";
 }

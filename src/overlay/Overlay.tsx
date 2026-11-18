@@ -43,7 +43,7 @@ import { TabIcon } from "@/shell/TabStrip";
 import { useSettings } from "@/lib/hooks";
 import { pageMenu, type PageTarget } from "@/lib/pagemenu";
 import { WS_ICONS, WsIcon } from "@/lib/workspace";
-import { Switch } from "@/lib/ui";
+import { Favicon, Switch } from "@/lib/ui";
 import type { Item } from "@/shell/Omnibox";
 
 type Panel = {
@@ -73,7 +73,7 @@ export function Overlay() {
   // clicking anywhere else (the page, the frame) closes popups that took the focus
   useEffect(() => {
     // a page's question (alert / permission) has to be answered, it doesn't close on its own
-    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission") return;
+    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "glancebar") return;
     const f = () => close();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("blur", f);
@@ -101,6 +101,10 @@ export function Overlay() {
         return <TabSearch />;
       case "downloads":
         return <DownloadsPanel />;
+      case "glancebar":
+        return <GlanceBar url={(p as { url?: string }).url ?? ""} />;
+      case "addpanel":
+        return <AddPanel current={(p as { current?: string | null }).current ?? null} />;
       case "pagemenu":
         return p.target ? <PageMenu t={p.target} /> : null;
       case "dialog":
@@ -423,6 +427,8 @@ function PageMenu({ t }: { t: PageTarget }) {
         return invoke("tab_new", { url: t.link, private: true });
       case "link-split":
         return invoke("tab_new", { url: t.link, background: true }).then((nid) => invoke("tab_split", { other: nid }));
+      case "link-glance":
+        return invoke("glance_open", { url: t.link });
       case "link-copy":
         return copy(t.link);
       case "src-tab":
@@ -765,13 +771,13 @@ function UpdatePanel({ version }: { version: string }) {
     <div className="p-4">
       <div className="flex items-center gap-2">
         <ArrowCircleUp size={18} weight="fill" style={{ color: "var(--accent)" }} />
-        <span className="text-[13.5px] font-semibold">eywa {version} is ready</span>
+        <span className="text-[13.5px] font-semibold">Update to {version}</span>
       </div>
-      <p className="mt-1 text-[12.5px] text-fg/55">eywa closes for a moment, updates and opens your tabs again.</p>
+      <p className="mt-1 text-[12.5px] text-fg/55">It's already downloaded. eywa restarts and your tabs come back.</p>
       {err && <p className="mt-2 text-[12px] text-red-400">{err}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <button className="btn" onClick={close}>
-          Later
+          Not now
         </button>
         <button
           className="btn primary"
@@ -787,9 +793,72 @@ function UpdatePanel({ version }: { version: string }) {
             }
           }}
         >
-          {busy ? (pct != null ? `Downloading ${pct}%` : "Starting…") : "Restart and update"}
+          {busy ? (pct != null && pct < 100 ? `Downloading ${pct}%` : "Restarting…") : "Restart now"}
         </button>
       </div>
+    </div>
+  );
+}
+
+function GlanceBar({ url }: { url: string }) {
+  return (
+    <div className="flex h-full items-center gap-2 px-3">
+      <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg/70">{url.replace(/^https?:\/\//, "")}</span>
+      <button className="btn !h-7 !px-3 !text-[12px]" onClick={() => invoke("glance_close", { asTab: true })}>
+        Open as tab
+      </button>
+      <button className="ib !h-7 !w-7" title="Close" onClick={() => invoke("glance_close", { asTab: false })}>
+        <X size={14} />
+      </button>
+    </div>
+  );
+}
+
+const PANEL_SUGGESTIONS: [string, string][] = [
+  ["Discord", "https://discord.com/app"],
+  ["Spotify", "https://open.spotify.com"],
+  ["YouTube Music", "https://music.youtube.com"],
+  ["WhatsApp", "https://web.whatsapp.com"],
+  ["Twitch", "https://www.twitch.tv"],
+  ["eywa.lol", "https://eywa.lol"],
+];
+
+/** add a site to the web panel rail */
+function AddPanel({ current }: { current: string | null }) {
+  const [settings, set] = useSettings();
+  const [url, setUrl] = useState("");
+  if (!settings) return null;
+  const have = new Set(settings.panels);
+  const add = (u: string) => {
+    let v = u.trim();
+    if (!v) return;
+    if (!/^https?:\/\//.test(v)) v = `https://${v}`;
+    if (!have.has(v)) set({ panels: [...settings.panels, v].slice(0, 12) });
+    close();
+  };
+  return (
+    <div className="flex h-full flex-col p-1.5">
+      <p className="px-2.5 pb-1 pt-2 text-[12px] font-semibold text-fg/50">Add a web panel</p>
+      {current && !have.has(current) && (
+        <button className="row text-left text-[13px]" onClick={() => add(current)}>
+          <Plus size={15} className="text-fg/55" /> This page
+        </button>
+      )}
+      {PANEL_SUGGESTIONS.filter(([, u]) => !have.has(u)).map(([n, u]) => (
+        <button key={u} className="row text-left text-[13px]" onClick={() => add(u)}>
+          <Favicon url={u} size={16} /> {n}
+        </button>
+      ))}
+      <form
+        className="mt-auto flex gap-1.5 p-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add(url);
+        }}
+      >
+        <input className="field !h-8 min-w-0 flex-1" placeholder="any site, e.g. x.com" value={url} onChange={(e) => setUrl(e.target.value)} />
+        <button className="btn primary !h-8">Add</button>
+      </form>
     </div>
   );
 }

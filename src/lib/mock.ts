@@ -8,7 +8,7 @@ const now = Date.now();
 function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
-const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }] };
+const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "eywa", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0" };
 const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
@@ -148,6 +148,16 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         return { blocked: 18342, since: now - 20 * 86_400_000, bytes: 18342 * 48000, seconds: 917 };
       case "whoami":
         return tabs.find((t) => t.id === active) ?? null;
+      case "import_sources":
+        return [
+          { id: "chrome:Default", browser: "Google Chrome", profile: "Person 1", bookmarks: true, history: true, extensions: 4 },
+          { id: "edge:Default", browser: "Microsoft Edge", profile: "Profile 1", bookmarks: true, history: true, extensions: 0 },
+          { id: "firefox:x.default-release", browser: "Firefox", profile: "default-release", bookmarks: true, history: true, extensions: 0 },
+        ];
+      case "import_run":
+        return { bookmarks: 42, history: 1830, extensions: 3 };
+      case "update_check":
+        return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
         return { version: "0.2.0", os: "windows" };
       case "overlay_panel":

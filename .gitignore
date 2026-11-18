@@ -6,3 +6,7 @@ src-tauri/gen
 *.key.pub
 .env*
 src-tauri/tauri.release.json
+
+installer/gen
+installer/payload/*.exe
+installer/target

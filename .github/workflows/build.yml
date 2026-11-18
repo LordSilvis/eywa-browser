@@ -6,7 +6,7 @@
 #
 # repo secrets (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           the text of eywa-updater.key (made with `npx tauri signer generate`)
-#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (leave this secret out if the key has no password)
 #   TAURI_UPDATER_PUBKEY                the text of eywa-updater.key.pub
 # without them it still builds, just without updates.
 name: build
@@ -32,7 +32,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            installer
       - run: npm ci
 
       - name: version + update signing
@@ -41,36 +43,63 @@ jobs:
         env:
           PRIV: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           PUB: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+          # try the key on a scrap file first: a wrong password shouldn't kill the whole build
+          if [ -n "$PRIV" ]; then
+            echo probe > probe.txt
+            if ! npx tauri signer sign probe.txt >/dev/null 2>signer.log; then
+              echo "::error::TAURI_SIGNING_PRIVATE_KEY can't be opened with TAURI_SIGNING_PRIVATE_KEY_PASSWORD (wrong password, or not the whole key file). Building without updates."
+              cat signer.log
+              PRIV=""
+            fi
+            rm -f probe.txt probe.txt.sig signer.log
+          fi
           if [ -n "$PRIV" ] && [ -n "$PUB" ]; then
             node -e "require('fs').writeFileSync('src-tauri/tauri.release.json', JSON.stringify({plugins:{updater:{pubkey:process.env.PUB}}}))"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo '{"bundle":{"createUpdaterArtifacts":false}}' > src-tauri/tauri.release.json
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::no signing secrets: building without updates"
+            echo "SKIP_SIGN=1" >> "$GITHUB_ENV"
+            echo "::warning::no working signing key: building without updates (no release)"
           fi
 
       - name: build installer
+        shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npx tauri build --config src-tauri/tauri.release.json
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SKIP_SIGN" ]; then
+            export TAURI_SIGNING_PRIVATE_KEY="$KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$KEY_PASSWORD"
+          fi
+          npx tauri build --config src-tauri/tauri.release.json
 
       - name: tests
         working-directory: src-tauri
         run: cargo test --lib
 
+      # eywa's own installer: our window, with the setup from above packed inside
+      - name: own installer
+        shell: bash
+        run: |
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe installer/payload/eywa-setup.exe
+          cd installer && cargo build --release
+          cp target/release/eywa-installer.exe ../eywa-Installer.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: eywa-setup
           path: |
+            eywa-Installer.exe
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/nsis/*.sig
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: publish release
         if: steps.v.outputs.new == 'true' && steps.v.outputs.signed == 'true'
@@ -79,5 +108,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ver=${{ steps.v.outputs.version }}
-          gh release create "v$ver" src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/nsis/*-setup.exe.sig \
+          gh release create "v$ver" eywa-Installer.exe src-tauri/target/release/bundle/nsis/*-setup.exe src-tauri/target/release/bundle/nsis/*-setup.exe.sig \
             --title "eywa $ver" --notes "eywa $ver" --target "$GITHUB_SHA"

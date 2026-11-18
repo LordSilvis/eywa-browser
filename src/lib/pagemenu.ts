@@ -6,7 +6,7 @@ export function pageMenu(t: PageTarget): MenuItem[] {
   const out: MenuItem[] = [];
   const sel = t.selection.trim();
   if (t.link) {
-    out.push({ id: "link-tab", label: "Open link in new tab" }, { id: "link-private", label: "Open link in private tab" }, { id: "link-split", label: "Open link in split view" }, { id: "link-copy", label: "Copy link address" }, "sep");
+    out.push({ id: "link-tab", label: "Open link in new tab" }, { id: "link-glance", label: "Open link in Glance" }, { id: "link-private", label: "Open link in private tab" }, { id: "link-split", label: "Open link in split view" }, { id: "link-copy", label: "Copy link address" }, "sep");
   }
   if (t.src && (t.kind === "image" || t.kind === "video" || t.kind === "audio")) {
     const what = t.kind === "image" ? "image" : t.kind;

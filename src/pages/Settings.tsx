@@ -24,10 +24,12 @@ import {
   Lightning,
   X,
 } from "@phosphor-icons/react";
-import { invoke, SEARCH_ENGINES, type Settings } from "@/lib/api";
+import { invoke, on, SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
-import { background, setWallpaper, THEMES, useWallpaper, type Theme } from "@/lib/themes";
+import { background, NT_LAYOUTS, setLook, setWallpaper, THEMES, useLook, useWallpaper, type Theme } from "@/lib/themes";
 import { CometMark, Switch } from "@/lib/ui";
+import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
+import { ImportFrom } from "./ImportFrom";
 
 const SECTIONS = [
   { id: "start", name: "Get started", icon: Compass },
@@ -124,9 +126,12 @@ function Start({ s, set }: P) {
           <Switch on={s.restore_session} onChange={(v) => set({ restore_session: v })} />
         </Row>
       </div>
-      <H>Import</H>
-      <div className="card">
-        <Row icon={<BookmarkSimple size={18} />} title="Bookmarks from another browser" sub="Export them there as an HTML file (Bookmarks → Export), then pick the file here.">
+      <H>Bring your stuff over</H>
+      <div className="card p-4">
+        <ImportFrom />
+      </div>
+      <div className="card mt-3">
+        <Row icon={<BookmarkSimple size={18} />} title="Bookmarks file" sub="An HTML bookmarks export from any browser.">
           <ImportBookmarks />
         </Row>
       </div>
@@ -169,10 +174,11 @@ function ImportBookmarks() {
   );
 }
 
-const GROUPS: Theme["group"][] = ["eywa", "Game worlds", "Plain", "Colour", "Block worlds", "Brick worlds"];
+const GROUPS: Theme["group"][] = ["eywa", "Retro desktop", "Game worlds", "Plain", "Colour", "Block worlds", "Brick worlds"];
 
 function Appearance({ s, set }: P) {
   const wall = useWallpaper();
+  const look = useLook();
   const file = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState<string | null>(null);
   return (
@@ -189,9 +195,38 @@ function Appearance({ s, set }: P) {
         </div>
       ))}
 
-      <H>New tab picture</H>
-      <div className="card">
-        <Row icon={<ImageSquare size={18} />} title="Your own picture" sub={wall ? "Shown on every new tab instead of the theme's picture." : "Any picture from your computer. It stays on this computer."}>
+      <H>New tab</H>
+      <p className="-mt-1 mb-3 text-[12.5px] text-fg/50">Keep a theme's layout with a different picture, or the other way round.</p>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<Rows size={18} />} title="Layout">
+          <select className="field h-8 px-2 text-[13px]" value={look.layout} onChange={(e) => setLook({ layout: e.target.value as typeof look.layout })}>
+            {NT_LAYOUTS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <div className="px-4 py-3.5">
+          <p className="mb-2.5 flex items-center gap-4 text-[13.5px]">
+            <span className="text-fg/60">
+              <ImageSquare size={18} />
+            </span>
+            Picture{wall ? <span className="text-[12px] text-fg/45">your own picture is on (remove it below to use these)</span> : null}
+          </p>
+          <div className={`flex flex-wrap gap-2 pl-[34px] ${wall ? "opacity-40" : ""}`}>
+            <button onClick={() => setLook({ bg: null })} className="grid h-12 w-[72px] place-items-center rounded-lg border-2 text-[11px]" style={{ borderColor: look.bg == null ? "var(--accent)" : "rgb(var(--fg) / 0.12)" }} title="The theme's own picture">
+              Theme's
+            </button>
+            {THEMES.map((t) => {
+              const bg = background(t, null);
+              return <button key={t.id} title={t.name} onClick={() => setLook({ bg: t.id })} className={`h-12 w-[72px] rounded-lg border-2 ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css, borderColor: look.bg === t.id ? "var(--accent)" : "transparent" }} />;
+            })}
+          </div>
+        </div>
+      </div>
+      <div className="card mt-3">
+        <Row icon={<ImageSquare size={18} />} title="Your own picture" sub={wall ? "Shown on every new tab, inside whatever layout you picked." : "Any picture from your computer. The layout stays, only the picture changes."}>
           <input
             ref={file}
             type="file"
@@ -222,23 +257,28 @@ function Appearance({ s, set }: P) {
       </div>
 
       <H>Layout</H>
+      <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {LAYOUTS.map((l) => (
+          <button key={l.id} onClick={() => set({ tabs: l.id })} title={l.hint} className={`rounded-xl border-2 p-2 text-left transition-colors ${s.tabs === l.id ? "" : "border-transparent hover:border-fg/20"}`} style={s.tabs === l.id ? { borderColor: "var(--accent)" } : undefined}>
+            <LayoutPreview id={l.id} h={70} />
+            <p className="mt-2 flex items-center gap-1.5 text-[12.5px]">
+              {s.tabs === l.id && <CheckCircle size={14} weight="fill" style={{ color: "var(--accent)" }} />}
+              {l.name}
+            </p>
+          </button>
+        ))}
+      </div>
       <div className="card divide-y divide-fg/10">
-        <Row icon={<Rows size={18} />} title="Tabs" sub="In a row on top, or as a list on the left.">
-          <div className="flex rounded-lg bg-fg/[0.06] p-0.5">
-            {(["top", "side"] as const).map((v) => (
-              <button key={v} onClick={() => set({ tabs: v })} className={`h-7 rounded-md px-3 text-[12.5px] ${s.tabs === v ? "bg-fg/15 font-semibold" : "text-fg/60"}`}>
-                {v === "top" ? "On top" : "On the left"}
-              </button>
-            ))}
-          </div>
-        </Row>
-        {s.tabs === "side" && (
+        {(s.tabs === "side" || s.tabs === "right") && (
           <Row icon={<SidebarSimple size={18} />} title="Small tab list" sub="Only the icons. Ctrl+B switches.">
             <Switch on={s.sidebar_collapsed} onChange={(v) => set({ sidebar_collapsed: v })} />
           </Row>
         )}
         <Row icon={<BookmarkSimple size={18} />} title="Bookmarks bar">
           <Switch on={s.show_bookmarks_bar} onChange={(v) => set({ show_bookmarks_bar: v })} />
+        </Row>
+        <Row icon={<SidebarSimple size={18} />} title="Web panels" sub="A rail on the right: Discord, Spotify and other sites open beside the page.">
+          <Switch on={s.show_sidebar} onChange={(v) => set({ show_sidebar: v })} />
         </Row>
         <Row icon={<House size={18} />} title="Home button">
           <Switch on={s.show_home} onChange={(v) => set({ show_home: v })} />
@@ -404,9 +444,18 @@ function Privacy({ s, set }: P) {
 
 function About() {
   const [info, setInfo] = useState<{ version: string } | null>(null);
-  const [up, setUp] = useState<"idle" | "checking" | "none" | { version: string } | "error">("idle");
+  const [up, setUp] = useState<"idle" | "checking" | "none" | { version: string; ready?: boolean } | "error">("idle");
+  const [pct, setPct] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     invoke<{ version: string }>("app_info").then(setInfo).catch(() => {});
+    invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => u && setUp(u)).catch(() => {});
+    const a = on<{ version: string; ready?: boolean }>("update", setUp);
+    const b = on<number>("update-progress", setPct);
+    return () => {
+      a();
+      b();
+    };
   }, []);
   return (
     <>
@@ -414,9 +463,13 @@ function About() {
       <div className="card">
         <Row icon={<CometMark size={22} />} title={`eywa ${info?.version ?? ""}`} sub="Runs on Microsoft Edge WebView2. Ad blocking by adblock-rust.">
           {typeof up === "object" ? (
-            <button className="btn primary" onClick={() => invoke("update_install")}>
-              <ArrowCircleUp size={15} /> Update to {up.version}
-            </button>
+            up.ready ? (
+              <button className="btn primary" onClick={() => invoke("update_install").catch((e) => setErr(String(e)))}>
+                <ArrowCircleUp size={15} /> Restart to update to {up.version}
+              </button>
+            ) : (
+              <span className="text-[12.5px] text-fg/55">Downloading {up.version}{pct != null ? ` · ${pct}%` : "…"}</span>
+            )
           ) : (
             <button
               className="btn"
@@ -424,7 +477,7 @@ function About() {
               onClick={async () => {
                 setUp("checking");
                 try {
-                  const u = await invoke<{ version: string } | null>("update_check");
+                  const u = await invoke<{ version: string; ready?: boolean } | null>("update_check", { fresh: true });
                   setUp(u ?? "none");
                 } catch {
                   setUp("error");
@@ -436,7 +489,8 @@ function About() {
           )}
         </Row>
       </div>
-      <p className="mt-3 text-[12px] text-fg/45">eywa looks for updates by itself a little after it starts and every few hours.</p>
+      {err && <p className="mt-3 text-[12px] text-red-400">{err}</p>}
+      <p className="mt-3 text-[12px] text-fg/45">eywa checks for updates every time it opens and downloads them in the background. You decide when to restart.</p>
     </>
   );
 }

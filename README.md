@@ -7,7 +7,10 @@ A fast browser for Windows, written in Rust (Tauri 2 + Microsoft Edge WebView2).
 - **eywa search** (eywa.lol/search) by default, or Google / DuckDuckGo / Brave / Bing
 - Address bar suggestions from history, bookmarks and search
 - Bookmarks + bookmarks bar, history, downloads, zoom, find on page, print, devtools
-- Extensions from the Chrome Web Store (WebView2 supports part of the extension API)
+- Extensions from Edge Add-ons / the Chrome Web Store ("Add to eywa" in the address bar)
+- Workspaces, split view, web panels, glance, compact mode, reader mode, memory saver
+- Themes: eywa, plain, colour, retro desktop (XP / Seven / 98 style), block and brick game worlds
+- Own installer (`installer/`): our window, the NSIS setup runs silently inside
 
 ## Run it
 

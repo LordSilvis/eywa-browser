@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>eywa Setup</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        user-select: none;
+        cursor: default;
+      }
+      body {
+        font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+        color: #ececee;
+        background: #1b1b1f;
+        display: flex;
+        flex-direction: column;
+      }
+      .bar {
+        height: 34px;
+        display: flex;
+        align-items: center;
+        padding-left: 14px;
+        font-size: 12px;
+        color: #8d8d96;
+        flex: none;
+      }
+      .bar .sp {
+        flex: 1;
+        height: 100%;
+      }
+      .bar button {
+        width: 44px;
+        height: 34px;
+        border: 0;
+        background: none;
+        color: #a9a9b2;
+        font-size: 13px;
+      }
+      .bar button:hover {
+        background: #2c2c32;
+      }
+      .bar button.x:hover {
+        background: #c42b1c;
+        color: #fff;
+      }
+      main {
+        flex: 1;
+        padding: 18px 36px 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .head img {
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 600;
+      }
+      .muted {
+        color: #9a9aa3;
+        font-size: 13px;
+        margin: 2px 0 0;
+      }
+      .opts {
+        margin-top: 26px;
+        display: grid;
+        gap: 10px;
+        font-size: 13px;
+        color: #c9c9cf;
+      }
+      .opts label {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .opts input {
+        width: 15px;
+        height: 15px;
+        accent-color: #7ea6f5;
+        margin: 0;
+      }
+      footer {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 20px;
+        background: #161619;
+        border-top: 1px solid #26262b;
+      }
+      footer .sp {
+        flex: 1;
+        font-size: 11.5px;
+        color: #6f6f78;
+      }
+      .btn {
+        height: 32px;
+        padding: 0 16px;
+        border-radius: 6px;
+        border: 1px solid #3a3a42;
+        background: #2a2a30;
+        color: #ececee;
+        font: 600 13px "Segoe UI", sans-serif;
+      }
+      .btn:hover {
+        background: #33333a;
+      }
+      .btn.primary {
+        background: #7ea6f5;
+        border-color: #7ea6f5;
+        color: #0e1424;
+      }
+      .btn.primary:hover {
+        background: #93b5f7;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+      }
+      .track {
+        margin-top: 30px;
+        height: 4px;
+        border-radius: 2px;
+        background: #2c2c33;
+        overflow: hidden;
+        position: relative;
+      }
+      /* indeterminate: we don't know how far along windows is, so we don't pretend */
+      .track i {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 30%;
+        border-radius: 2px;
+        background: #7ea6f5;
+        animation: slide 1.3s ease-in-out infinite;
+      }
+      @keyframes slide {
+        from {
+          left: -30%;
+        }
+        to {
+          left: 100%;
+        }
+      }
+      .err {
+        margin-top: 14px;
+        padding: 10px 12px;
+        border-radius: 6px;
+        background: #3a1f22;
+        color: #ffb4b4;
+        font-size: 12.5px;
+        user-select: text;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bar" data-tauri-drag-region>
+      <span data-tauri-drag-region>eywa Setup</span>
+      <div class="sp" data-tauri-drag-region></div>
+      <button title="Minimize" id="min">&#xE921;</button>
+      <button title="Close" class="x" id="close">&#xE8BB;</button>
+    </div>
+
+    <main>
+      <div class="head">
+        <img src="icon.png" alt="" />
+        <div>
+          <h1 id="title">Install eywa</h1>
+          <p class="muted" id="sub">A fast browser that blocks ads and trackers.</p>
+        </div>
+      </div>
+
+      <div id="s-start" class="opts">
+        <label><input type="checkbox" id="opt-default" /> Make eywa my default browser</label>
+        <label><input type="checkbox" id="opt-open" checked /> Open eywa when it's done</label>
+      </div>
+
+      <div id="s-busy" hidden>
+        <div class="track"><i></i></div>
+        <p class="muted" style="margin-top: 10px" id="status">Installing…</p>
+      </div>
+
+      <div id="err" class="err" hidden></div>
+    </main>
+
+    <footer>
+      <span class="sp" id="note">For your Windows account only, no admin rights needed.</span>
+      <button class="btn" id="cancel">Cancel</button>
+      <button class="btn primary" id="go">Install</button>
+    </footer>
+
+    <script>
+      const T = window.__TAURI__;
+      const invoke = (c, a) => T.core.invoke(c, a);
+      const win = T.window.getCurrentWindow();
+      const $ = (id) => document.getElementById(id);
+      // segoe's own window glyphs (they're in every windows install)
+      for (const b of document.querySelectorAll(".bar button")) b.style.fontFamily = "'Segoe Fluent Icons', 'Segoe MDL2 Assets', sans-serif";
+      $("min").onclick = () => win.minimize();
+      $("close").onclick = () => win.close();
+      $("cancel").onclick = () => win.close();
+
+      let update = false;
+      invoke("installed").then((yes) => {
+        if (!yes) return;
+        update = true;
+        $("title").textContent = "Update eywa";
+        $("sub").textContent = "Your tabs, bookmarks and settings stay as they are.";
+        $("go").textContent = "Update";
+        $("opt-default").parentElement.hidden = true;
+      });
+
+      async function run() {
+        $("s-start").hidden = true;
+        $("s-busy").hidden = false;
+        $("err").hidden = true;
+        $("go").disabled = true;
+        $("cancel").disabled = true;
+        $("title").textContent = update ? "Updating eywa" : "Installing eywa";
+        $("sub").textContent = "Usually done in a few seconds.";
+        $("status").textContent = "Installing…";
+        try {
+          await invoke("install");
+          $("s-busy").hidden = true;
+          $("title").textContent = update ? "eywa is up to date" : "eywa is installed";
+          $("sub").textContent = "You'll find it in the Start menu.";
+          $("note").textContent = "";
+          $("cancel").hidden = true;
+          $("go").disabled = false;
+          $("go").textContent = "Open eywa";
+          $("go").onclick = () => invoke("launch");
+          if ($("opt-default").checked) invoke("default_browser");
+          if ($("opt-open").checked) setTimeout(() => invoke("launch"), 600);
+        } catch (e) {
+          $("s-busy").hidden = true;
+          $("title").textContent = "That didn't work";
+          $("sub").textContent = "Something went wrong. You can try again.";
+          $("err").textContent = String(e);
+          $("err").hidden = false;
+          $("go").disabled = false;
+          $("cancel").disabled = false;
+          $("go").textContent = "Try again";
+        }
+      }
+      $("go").onclick = run;
+    </script>
+  </body>
+</html>

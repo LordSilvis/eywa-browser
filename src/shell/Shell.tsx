@@ -2,35 +2,23 @@
 // rounded card. the page itself is a native view rust lays over the box we measure here (#content)
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  ArrowClockwise,
-  ArrowLeft,
-  ArrowRight,
-  ArrowCircleUp,
-  BookOpenText,
   CaretDown,
   CaretUp,
   Copy as Restore,
-  DotsThreeVertical,
-  DownloadSimple,
-  House,
   MagnifyingGlass,
   Minus,
   PlusCircle,
-  PuzzlePiece,
-  ShieldCheck,
-  ShieldSlash,
   SidebarSimple,
-  SquareSplitHorizontal,
   Square,
-  Star,
   X,
 } from "@phosphor-icons/react";
-import { inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Tab } from "@/lib/api";
+import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Tab } from "@/lib/api";
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
+import { IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
 import { WsIcon } from "@/lib/workspace";
 import { Omnibox } from "./Omnibox";
 import { TabList } from "./TabList";
@@ -57,7 +45,11 @@ export function Shell() {
   // pinned tabs show in every workspace (like zen's essentials)
   const tabs = allTabs.filter((t) => t.pinned || t.workspace === ws.id);
   const tab = allTabs.find((t) => t.id === active) ?? null;
-  const side = settings?.tabs === "side";
+  const layout = settings?.tabs ?? "top";
+  // tabs as a list: left (zen) or right
+  const side = layout === "side" || layout === "right";
+  const right = layout === "right";
+  const single = layout === "single";
   const collapsed = settings?.sidebar_collapsed ?? false;
   const compact = settings?.compact ?? false;
   const radius = theme.skin ? 0 : 10;
@@ -66,13 +58,16 @@ export function Shell() {
   const [maxed, setMaxed] = useState(false);
   const [panel, setPanel] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
-  const [update, setUpdate] = useState<{ version: string } | null>(null);
+  const [update, setUpdate] = useState<{ version: string; ready?: boolean } | null>(null);
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [exts, setExts] = useState<Extension[]>([]);
   const [pins, setPins] = useState<string[]>(loadPins);
   const [revealed, setRevealed] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const omniRef = useRef<{ focus: () => void }>(null);
+  // the web panel that's open on the right (a url) and the box rust puts it in
+  const [openWeb, setOpenWeb] = useState<string | null>(null);
+  const panelBox = useRef<HTMLDivElement>(null);
   const showBars = !compact || revealed;
 
   // tell rust where the page goes whenever the box moves or resizes
@@ -97,11 +92,41 @@ export function Shell() {
     };
   }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius]);
 
+  // the web panel follows its box
+  useLayoutEffect(() => {
+    const el = panelBox.current;
+    if (!openWeb || !el) {
+      invoke("webpanel_hide").catch(() => {});
+      return;
+    }
+    const r0 = el.getBoundingClientRect();
+    invoke("webpanel_show", { url: openWeb, x: r0.left, y: r0.top, w: r0.width, h: r0.height }).catch(() => {});
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      invoke("webpanel_layout", { x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [openWeb, showBars]);
+
+  // glance: the bar above the floating card
+  useEffect(() => {
+    const a = on<{ url: string; x: number; y: number; w: number }>("glance", (g) => {
+      setPanel("glancebar");
+      openPanel({ kind: "glancebar", url: g.url }, new DOMRect(g.x, g.y - 6, 0, 0), g.w, 34, "left");
+    });
+    const b = on("glance-closed", () => closePanel());
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+
   useEffect(() => on<boolean>("maximized", setMaxed), []);
   useEffect(() => on("overlay-closed", () => setPanel(null)), []);
   useEffect(() => {
-    invoke<{ version: string } | null>("update_check").then((u) => u && setUpdate(u)).catch(() => {});
-    return on<{ version: string }>("update", setUpdate);
+    invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => u && setUpdate(u)).catch(() => {});
+    return on<{ version: string; ready?: boolean }>("update", setUpdate);
   }, []);
   useEffect(() => {
     invoke<Download[]>("downloads").then(setDownloads).catch(() => {});
@@ -340,11 +365,11 @@ export function Shell() {
       )}
       {tab?.url.startsWith("http") && (
         <button className="ib !h-7 !w-7" title="Reader mode" onClick={() => run("reader")}>
-          <BookOpenText size={15} />
+          <IReader size={16} />
         </button>
       )}
       <button className="ib !h-7 !w-7" title={starred ? "Remove bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
-        <Star size={15} weight={starred ? "fill" : "regular"} style={starred ? { color: "var(--accent)" } : undefined} />
+        <IStar size={16} filled={starred} style={starred ? { color: "var(--accent)" } : undefined} />
       </button>
     </>
   );
@@ -352,17 +377,17 @@ export function Shell() {
   const toolbar = (
     <div className="toolbar-bg flex h-[44px] shrink-0 items-center gap-0.5 pl-1.5" onMouseDown={side ? drag : undefined}>
       <button className="ib" title="Back (Alt+←)" disabled={!tab?.canBack} onClick={() => run("back")}>
-        <ArrowLeft size={17} />
+        <IBack />
       </button>
       <button className="ib" title="Forward (Alt+→)" disabled={!tab?.canForward} onClick={() => run("forward")}>
-        <ArrowRight size={17} />
+        <IForward />
       </button>
       <button className="ib" title={tab?.loading ? "Stop" : "Reload (Ctrl+R)"} onClick={() => invoke("nav", { id: active, action: tab?.loading ? "stop" : "reload" })}>
-        {tab?.loading ? <X size={17} /> : <ArrowClockwise size={17} />}
+        {tab?.loading ? <IStop /> : <IReload />}
       </button>
       {settings?.show_home && (
         <button className="ib" title="Home" onClick={() => invoke("go", { input: "eywa://newtab" })}>
-          <House size={17} />
+          <IHome />
         </button>
       )}
       <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
@@ -370,31 +395,31 @@ export function Shell() {
       </div>
       <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />
       <button className={`ib ${inSplit ? "on-state" : ""}`} title={inSplit ? "Close split view" : "Split view"} onClick={() => run("split")}>
-        <SquareSplitHorizontal size={17} weight={inSplit ? "fill" : "regular"} />
+        <ISplit filled={inSplit} />
       </button>
       {pinned.map((e) => (
         <button key={e.id} className="ib" title={e.name} onClick={(ev) => openExt(e, ev.currentTarget)}>
-          {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <PuzzlePiece size={17} />}
+          {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
       ))}
       <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
-        <PuzzlePiece size={17} />
+        <IPuzzle />
       </button>
       {downloads.length > 0 && (
         <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, 300)}>
-          <DownloadSimple size={17} />
+          <IDownload />
           {running > 0 && <span className="absolute bottom-1 right-1 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />}
         </button>
       )}
-      {update && (
-        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold" title={`eywa ${update.version} is ready`} onClick={toggle("update", 300, 170, { update })}>
-          <ArrowCircleUp size={15} weight="bold" /> Update
+      {update?.ready && (
+        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" title={`eywa ${update.version} is downloaded`} onClick={toggle("update", 300, 150, { update })}>
+          <IUpdate size={15} /> Update
         </button>
       )}
       <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 270, 556)}>
-        <DotsThreeVertical size={19} weight="bold" />
+        <IMenu size={19} />
       </button>
-      {side && windowButtons}
+      {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
     </div>
   );
 
@@ -421,11 +446,36 @@ export function Shell() {
   );
 
   // the page card: rust clips the page itself to the same rounded corners
+  const panels = settings?.panels ?? [];
+  const rail = (settings?.show_sidebar ?? true) && !fullscreen;
   const page = (
-    <div className={`toolbar-bg relative min-h-0 flex-1 ${fullscreen ? "" : "px-2 pb-2"} ${showBar || finding ? "pt-0" : "pt-0.5"}`}>
-      <div ref={content} id="content" className="page-frame relative h-full overflow-hidden" style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
+    <div className={`toolbar-bg relative flex min-h-0 flex-1 gap-2 ${fullscreen ? "" : "pb-2 pl-2"} ${rail ? "pr-0" : "pr-2"} ${showBar || finding ? "pt-0" : "pt-0.5"}`}>
+      <div ref={content} id="content" className="page-frame relative h-full min-w-0 flex-1 overflow-hidden" style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
         {!inTauri && <DevPreview tab={tab} split={inSplit ? split : null} all={allTabs} />}
       </div>
+      {openWeb && (
+        <div ref={panelBox} className="page-frame relative h-full w-[400px] shrink-0 overflow-hidden" style={{ background: "var(--page)", borderRadius: radius }}>
+          {!inTauri && <div className="grid h-full place-items-center text-fg/40">{openWeb}</div>}
+        </div>
+      )}
+      {rail && (
+        <div className="flex w-[42px] shrink-0 flex-col items-center gap-1 pr-1.5" data-nodrag>
+          {panels.map((u) => (
+            <button key={u} className={`ib ${openWeb === u ? "on-state" : ""}`} title={hostOf(u)} onClick={() => setOpenWeb(openWeb === u ? null : u)} onContextMenu={(e) => {
+              e.preventDefault();
+              if (confirm(`Remove ${hostOf(u)} from the sidebar?`)) {
+                if (openWeb === u) setOpenWeb(null);
+                setSettings({ panels: panels.filter((x) => x !== u) });
+              }
+            }}>
+              <Favicon url={u} size={18} />
+            </button>
+          ))}
+          <button className="ib" title="Add a web panel" onClick={toggle("addpanel", 300, 384, { current: tab?.url.startsWith("http") ? tab.url : null }, "right")}>
+            <IPlus size={16} />
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -442,18 +492,19 @@ export function Shell() {
 
   if (side)
     return (
-      <div className="strip-bg flex h-full">
+      <div className={`strip-bg flex h-full ${right ? "flex-row-reverse" : ""}`}>
         {(!compact || revealed) && (
           <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
-            <div className="flex h-[44px] shrink-0 items-center gap-2 px-4" onMouseDown={drag}>
+            <div className={`flex h-[44px] shrink-0 items-center gap-2 ${right && !collapsed ? "pl-3" : "px-4"}`} onMouseDown={drag}>
               <CometMark size={18} />
               {!collapsed && <span className="brand text-[14px] font-semibold">eywa</span>}
               <div className="flex-1" />
               {!collapsed && (
                 <button className="ib" title="Small sidebar (Ctrl+B)" onClick={() => setSettings({ sidebar_collapsed: true })}>
-                  <SidebarSimple size={16} />
+                  <SidebarSimple size={16} mirrored={right} />
                 </button>
               )}
+              {right && !collapsed && windowButtons}
             </div>
             {collapsed && (
               <div className="mb-1 flex justify-center">
@@ -491,6 +542,55 @@ export function Shell() {
       </div>
     );
 
+  // one row: address bar, then the tabs as pills (safari / comet compact style)
+  if (single)
+    return (
+      <div className="strip-bg single flex h-full flex-col">
+        {compact && !revealed ? (
+          <div className="h-2 shrink-0" onMouseEnter={reveal} />
+        ) : (
+          <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
+            <div className="toolbar-bg flex h-[46px] shrink-0 items-center gap-0.5 pl-1.5" onMouseDown={drag}>
+              {workspaces.length > 1 && (
+                <button className="ib" title={`Workspace: ${ws.name}`} data-nodrag onClick={toggle("workspaces", 260, 92 + workspaces.length * 38, {}, "left")}>
+                  <WsIcon name={ws.icon} size={16} weight="fill" />
+                </button>
+              )}
+              <button className="ib" title="Back (Alt+←)" disabled={!tab?.canBack} onClick={() => run("back")}>
+                <IBack />
+              </button>
+              <button className="ib" title="Forward (Alt+→)" disabled={!tab?.canForward} onClick={() => run("forward")}>
+                <IForward />
+              </button>
+              <button className="ib" title={tab?.loading ? "Stop" : "Reload (Ctrl+R)"} onClick={() => invoke("nav", { id: active, action: tab?.loading ? "stop" : "reload" })}>
+                {tab?.loading ? <IStop /> : <IReload />}
+              </button>
+              <div ref={omniBox} className="mx-1.5 w-[30%] min-w-[220px] max-w-[440px] shrink-0" data-nodrag>
+                <Omnibox ref={omniRef} tab={tab} right={omniRight} />
+              </div>
+              <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
+              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 320, 312)} />
+              <button className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
+                <IPuzzle />
+              </button>
+              {update?.ready && (
+                <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" onClick={toggle("update", 300, 150, { update })}>
+                  <IUpdate size={15} /> Update
+                </button>
+              )}
+              <button className="ib" title="Menu" onClick={toggle("menu", 270, 556)}>
+                <IMenu size={19} />
+              </button>
+              {windowButtons}
+            </div>
+            {extras}
+          </div>
+        )}
+        {page}
+        {!inTauri && <Overlay />}
+      </div>
+    );
+
   return (
     <div className="strip-bg flex h-full flex-col">
       {compact && !revealed ? (
@@ -521,7 +621,7 @@ function ShieldsButton({ tab, on, offSites, onClick }: { tab: Tab | null; on: bo
   const n = tab?.blocked ?? 0;
   return (
     <button className="ib relative" title={up ? `Shields up · ${n} blocked on this page` : "Shields are down for this site"} onClick={onClick}>
-      {up ? <ShieldCheck size={19} weight={host ? "fill" : "regular"} style={host ? { color: "var(--accent)" } : undefined} /> : <ShieldSlash size={19} className="text-fg/45" />}
+      {up ? <IShield size={19} filled={!!host} style={host ? { color: "var(--accent)" } : undefined} /> : <IShieldOff size={19} className="text-fg/45" />}
       {up && host && n > 0 && (
         <span className="badge absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]">{n > 99 ? "99+" : n}</span>
       )}

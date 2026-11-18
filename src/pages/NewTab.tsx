@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Detective, MagnifyingGlass, PaintBrush } from "@phosphor-icons/react";
 import { hostOf, invoke, SEARCH_ENGINES, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
-import { background, useTheme, useWallpaper } from "@/lib/themes";
+import { background, ntLayout, themeById, useLook, useTheme, useWallpaper } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
@@ -53,6 +53,7 @@ function SearchBox({ placeholder, dark }: { placeholder: string; dark?: boolean 
 function NormalTab() {
   const theme = useTheme();
   const wall = useWallpaper();
+  const look = useLook();
   const [settings] = useSettings();
   const [now, setNow] = useState(() => new Date());
   const [sites, setSites] = useState<{ url: string; title: string }[]>([]);
@@ -77,15 +78,25 @@ function NormalTab() {
     invoke<{ version: string }>("app_info").then((i) => setVersion(i.version)).catch(() => {});
   }, []);
 
-  const bg = background(theme, wall);
-  // light themes without an own picture: dark text, no shading
-  const light = theme.fg.startsWith("24 ") && !wall;
+  const layout = ntLayout(theme, look);
+  // the picture: yours > one you picked from another theme > the layout's own > the theme's
+  const home: Record<string, string> = { xp: "xp", seven: "seven", w98: "w98", classic06: "classic06", block: theme.skin === "block" ? theme.id : "blockworld" };
+  const picked = look.bg ? themeById(look.bg) : layout !== (theme.skin ?? "eywa") && home[layout] ? themeById(home[layout]) : theme;
+  const custom = !!wall || !!look.bg;
+  const bg = background(picked, wall);
+  // light pictures without an own picture: dark text, no shading
+  const light = picked.fg.startsWith("24 ") && !wall && !picked.skin;
   const engine = SEARCH_ENGINES.find((e) => e.id === (settings as Settings | null)?.search)?.name ?? "Google";
   const [bv, bu] = bytes(stats?.bytes ?? 0);
   const [tv, tu] = duration(stats?.seconds ?? 0);
+  const props = { sites, stats, engine, bgCss: bg.css, version, custom };
 
-  if (theme.skin === "block" && !wall) return <BlockTab sites={sites} stats={stats} engine={engine} bgCss={bg.css} version={version} />;
-  if (theme.skin === "classic06" && !wall) return <ClassicTab sites={sites} stats={stats} engine={engine} bgCss={bg.css} version={version} />;
+  // a layout from another theme gets that theme's look for its own buttons and boxes
+  const wrap = (skin: string, el: React.ReactNode) => (theme.skin === skin ? el : <div data-skin={skin}>{el}</div>);
+  if (layout === "block") return wrap("block", <BlockTab {...props} />);
+  if (layout === "xp" || layout === "seven" || layout === "w98") return wrap(layout, <DesktopTab skin={layout} {...props} />);
+  if (layout === "classic06") return wrap("classic06", <ClassicTab {...props} />);
+  if (layout === "focus") return <FocusTab {...props} pixelated={bg.pixelated} />;
 
   return (
     <div className={`relative h-screen overflow-hidden text-fg ${light ? "nt-light" : ""}`} style={light ? undefined : ({ "--fg": "255 255 255" } as React.CSSProperties)}>
@@ -131,7 +142,7 @@ function NormalTab() {
         )}
       </div>
 
-      <span className="absolute bottom-4 left-6 z-10 text-[12px] text-fg/60">{wall ? "Your picture" : `${theme.name} theme`}</span>
+      <span className="absolute bottom-4 left-6 z-10 text-[12px] text-fg/60">{wall ? "Your picture" : picked.id !== theme.id ? `${theme.name} · ${picked.name} picture` : `${theme.name} theme`}</span>
       <button className="glass absolute bottom-3 right-5 z-10 flex h-8 items-center gap-2 rounded-lg px-3 text-[12.5px]" onClick={() => invoke("go", { input: "eywa://settings/appearance" })}>
         <PaintBrush size={14} /> Customize
       </button>
@@ -173,7 +184,7 @@ function PrivateTab() {
   );
 }
 
-type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string };
+type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string; custom?: boolean };
 
 const SPLASHES = ["Now with tabs!", "Made in Rust!", "Ads not included!", "Shields up!", "Also try eywa.lol!", "Comet powered!", "Zero trackers!", "100% blocky!", "Blocks ads, not fun!", "Tabs in every direction!"];
 
@@ -182,6 +193,27 @@ function MenuButton({ children, onClick, wide }: { children: React.ReactNode; on
     <button className={`btn !h-10 justify-center !text-[16px] ${wide ? "w-[404px]" : "w-[200px]"}`} onClick={onClick}>
       {children}
     </button>
+  );
+}
+
+/** just the picture and a search box. nothing else */
+function FocusTab({ engine, bgCss, pixelated }: SkinProps & { pixelated: boolean }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 20_000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
+      <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <div className="absolute inset-0 bg-black/20" />
+      <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
+        <p className="mb-7 text-[64px] font-extralight leading-none tabular-nums [text-shadow:0_2px_16px_rgba(0,0,0,0.45)]">{now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+        <div className="w-full max-w-[560px]">
+          <SearchBox placeholder={`Search with ${engine}`} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -306,6 +338,86 @@ function ClassicTab({ sites, stats, engine, bgCss }: SkinProps) {
         </div>
       </div>
       <p className="pb-6 text-center text-[10px] text-[#777]">eywa · a browser with shields up</p>
+    </div>
+  );
+}
+
+/** xp / seven / 98: the new tab is a little desktop — your sites as desktop icons, a search window, a taskbar */
+function DesktopTab({ skin, sites, stats, engine, bgCss, custom }: SkinProps & { skin: "xp" | "seven" | "w98" }) {
+  const [q, setQ] = useState("");
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 20_000);
+    return () => clearInterval(t);
+  }, []);
+  const icons = [
+    ...sites.slice(0, 8).map((s) => ({ key: s.url, label: s.title || hostOf(s.url), icon: <Favicon url={s.url} size={22} />, go: s.url })),
+    { key: "bm", label: "Bookmarks", icon: <span className="text-[20px]">★</span>, go: "eywa://bookmarks" },
+    { key: "dl", label: "Downloads", icon: <span className="text-[20px]">⬇</span>, go: "eywa://downloads" },
+    { key: "set", label: "Settings", icon: <span className="text-[20px]">⚙</span>, go: "eywa://settings" },
+  ];
+  const font = skin === "seven" ? "'Segoe UI', Tahoma, sans-serif" : "Tahoma, sans-serif";
+  return (
+    <div className={`desk ${skin}`} style={{ background: skin === "w98" && !custom ? "#008080" : bgCss, fontFamily: font }}>
+      <div className="desk-icons">
+        {icons.map((i) => (
+          <button key={i.key} className="desk-icon" onDoubleClick={() => invoke("go", { input: i.go })} title="Double-click to open">
+            <span className="ic text-[#1d3f7a]">{i.icon}</span>
+            <span className="line-clamp-2 break-words">{i.label}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="desk-win">
+        <div className="desk-title">
+          <CometMark size={16} />
+          <span>eywa – Search</span>
+        </div>
+        <div className={skin === "seven" ? "desk-body p-4" : "p-4"}>
+          <p className="mb-2 text-[12px] text-[#222]">Type what you're looking for, or a web address:</p>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (q.trim()) invoke("go", { input: q.trim() });
+            }}
+          >
+            <input autoFocus className="field !h-7 min-w-0 flex-1 !text-[12px]" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search with ${engine}`} spellCheck={false} />
+            <button className="btn primary !h-7 !px-4 !text-[12px]" type="submit">
+              Search
+            </button>
+          </form>
+          {stats && (
+            <p className="mt-3 text-[11px] text-[#555]">
+              Shields have blocked <b>{stats.blocked.toLocaleString()}</b> ads &amp; trackers so far.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="desk-task">
+        <button className="desk-start" onClick={() => invoke("go", { input: "eywa://settings" })} title="Settings">
+          {skin === "seven" ? (
+            <span className="desk-orb">
+              <CometMark size={20} />
+            </span>
+          ) : (
+            <>
+              <CometMark size={skin === "w98" ? 14 : 18} />
+              eywa
+            </>
+          )}
+        </button>
+        <span className={`desk-clock ${skin === "seven" ? "leading-tight" : ""}`}>
+          {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          {skin === "seven" && (
+            <>
+              <br />
+              {now.toLocaleDateString()}
+            </>
+          )}
+        </span>
+      </div>
     </div>
   );
 }

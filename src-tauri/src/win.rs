@@ -535,6 +535,13 @@ mod imp {
                         if let Some(p) = app.get_webview("extpopup") {
                             let _ = p.hide();
                         }
+                        // … and a glance card (the frame hides its bar)
+                        if let Some(g) = app.get_webview("glance") {
+                            if crate::GLANCE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                                let _ = g.hide();
+                                let _ = app.emit_to(EventTarget::webview("ui"), "glance-closed", ());
+                            }
+                        }
                         let b = b.clone();
                         let app2 = app.clone();
                         std::thread::spawn(move || b.focused(&app2, id));

@@ -7,6 +7,7 @@
 //! commands below only answer our own pages (ui, overlay, eywa:// tabs). websites can't call them.
 mod browser;
 mod ext;
+mod import;
 mod shields;
 mod store;
 mod win;
@@ -15,7 +16,13 @@ use browser::{internal_page, label, resolve_input, Bounds, Browser};
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 use store::{Settings, Store};
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, State, Url, Webview, WebviewBuilder, WebviewUrl, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
@@ -23,6 +30,9 @@ use tauri_plugin_updater::UpdaterExt;
 
 type B<'a> = State<'a, Arc<Browser>>;
 type R<T> = Result<T, String>;
+
+/// a glance card is open (a click into the page closes it)
+pub static GLANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// what the popup layer is showing right now
 static PANEL: Lazy<Mutex<Value>> = Lazy::new(|| Mutex::new(Value::Null));
@@ -755,34 +765,130 @@ async fn make_default(wv: Webview, app: AppHandle) -> R<()> {
     app.opener().open_url("ms-settings:defaultapps?registeredAppUser=eywa", None::<&str>).map_err(|e| e.to_string())
 }
 
-// ───────────── updates ─────────────
+// ───────────── import from other browsers ─────────────
 
-static UPDATE: Lazy<Mutex<Option<Value>>> = Lazy::new(|| Mutex::new(None));
-
-async fn check_update(app: &AppHandle) -> R<Option<Value>> {
-    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-    let info = up.map(|u| json!({ "version": u.version, "notes": u.body }));
-    *UPDATE.lock() = info.clone();
-    if let (Some(i), Some(b)) = (&info, app.try_state::<Arc<Browser>>()) {
-        b.emit_all(app, "update", i.clone());
-    }
-    Ok(info)
+#[tauri::command]
+async fn import_sources(wv: Webview) -> R<Value> {
+    guard(&wv)?;
+    Ok(json!(tauri::async_runtime::spawn_blocking(import::sources).await.map_err(|e| e.to_string())?))
 }
 
 #[tauri::command]
-async fn update_check(wv: Webview, app: AppHandle) -> R<Option<Value>> {
+async fn import_run(wv: Webview, app: AppHandle, b: B<'_>, id: String, bookmarks: bool, history: bool, extensions: bool) -> R<Value> {
     guard(&wv)?;
-    if let Some(v) = UPDATE.lock().clone() {
-        return Ok(Some(v));
+    let found = tauri::async_runtime::spawn_blocking(move || import::read(&id, bookmarks, history, extensions)).await.map_err(|e| e.to_string())??;
+    let nb = b.store.add_bookmarks(&found.bookmarks);
+    let nh = b.store.add_history(&found.history);
+    // extensions: copy the other browser's copy (works offline, and for edge's own store too)
+    let mut ne = 0;
+    let base = b.store.dir.clone();
+    let tab = any_tab(&app, &b);
+    for (eid, folder) in &found.extensions {
+        let to = ext::dir(&base).join(eid);
+        if to.exists() || base.join("extensions-off").join(eid).exists() {
+            continue;
+        }
+        if import::copy_dir(folder, &to).is_err() {
+            let _ = std::fs::remove_dir_all(&to);
+            continue;
+        }
+        ne += 1;
+        if let Some(t) = &tab {
+            let (tx, rx) = std::sync::mpsc::channel();
+            win::ext_add(t, to.clone(), move |r| {
+                let _ = tx.send(r);
+            });
+            let _ = rx.recv_timeout(Duration::from_secs(15));
+        }
+    }
+    b.emit_all(&app, "bookmarks", b.store.bookmarks());
+    if ne > 0 {
+        b.emit_all(&app, "extensions", ext::installed(&base));
+    }
+    Ok(json!({ "bookmarks": nb, "history": nh, "extensions": ne }))
+}
+
+// ───────────── updates ─────────────
+
+static UPDATE: Lazy<Mutex<Option<Value>>> = Lazy::new(|| Mutex::new(None));
+/// a downloaded update, waiting for a restart
+static READY: Lazy<Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>> = Lazy::new(|| Mutex::new(None));
+static FETCHING: AtomicBool = AtomicBool::new(false);
+
+fn tell_update(app: &AppHandle, info: &Value) {
+    if let Some(b) = app.try_state::<Arc<Browser>>() {
+        b.emit_all(app, "update", info.clone());
+    }
+}
+
+/// ask eywa.lol for a newer version. if there is one, fetch it quietly in the background;
+/// the toolbar then says "restart to update" (nothing is installed until you say so)
+async fn check_update(app: &AppHandle) -> R<Option<Value>> {
+    if READY.lock().is_some() {
+        return Ok(UPDATE.lock().clone());
+    }
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let Some(u) = up else {
+        *UPDATE.lock() = None;
+        return Ok(None);
+    };
+    let info = json!({ "version": u.version, "notes": u.body, "ready": false });
+    *UPDATE.lock() = Some(info.clone());
+    tell_update(app, &info);
+    if !FETCHING.swap(true, Ordering::SeqCst) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut got = 0usize;
+            let app2 = app.clone();
+            let res = u
+                .download(
+                    move |n, total| {
+                        got += n;
+                        if let (Some(t), Some(b)) = (total, app2.try_state::<Arc<Browser>>()) {
+                            b.emit_all(&app2, "update-progress", (got as f64 / t as f64 * 100.0).round());
+                        }
+                    },
+                    || {},
+                )
+                .await;
+            FETCHING.store(false, Ordering::SeqCst);
+            match res {
+                Ok(bytes) => {
+                    let info = json!({ "version": u.version, "notes": u.body, "ready": true });
+                    *READY.lock() = Some((u, bytes));
+                    *UPDATE.lock() = Some(info.clone());
+                    tell_update(&app, &info);
+                }
+                Err(e) => eprintln!("update download: {e}"),
+            }
+        });
+    }
+    Ok(Some(info))
+}
+
+/// what the ui asks: the known update, or a fresh check when `fresh` is set
+#[tauri::command]
+async fn update_check(wv: Webview, app: AppHandle, fresh: Option<bool>) -> R<Option<Value>> {
+    guard(&wv)?;
+    if !fresh.unwrap_or(false) {
+        if let Some(v) = UPDATE.lock().clone() {
+            return Ok(Some(v));
+        }
     }
     check_update(&app).await
 }
 
-/// download the new version and install it (eywa closes, the installer runs, eywa opens again)
+/// install the new version (eywa closes, the installer runs, eywa opens again with your tabs)
 #[tauri::command]
 async fn update_install(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
     guard(&wv)?;
-    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("no update")?;
+    b.save_session();
+    let ready = READY.lock().take();
+    if let Some((u, bytes)) = ready {
+        u.install(bytes).map_err(|e| e.to_string())?;
+        app.restart();
+    }
+    let up = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("You already have the newest version.")?;
     let app2 = app.clone();
     let b2 = b.inner().clone();
     let mut got = 0usize;
@@ -798,6 +904,109 @@ async fn update_install(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
     .await
     .map_err(|e| e.to_string())?;
     app.restart();
+}
+
+// ───────────── web panels + glance ─────────────
+
+fn rect(x: f64, y: f64, w: f64, h: f64) -> tauri::Rect {
+    tauri::Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(w.max(1.0), h.max(1.0)).into() }
+}
+
+/// a site beside the page (the right-hand rail). same profile as the tabs, so you stay signed in
+#[tauri::command]
+async fn webpanel_show(wv: Webview, app: AppHandle, url: String, x: f64, y: f64, w: f64, h: f64) -> R<()> {
+    guard(&wv)?;
+    let u = Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("only websites".into());
+    }
+    match app.get_webview("webpanel") {
+        Some(p) => {
+            if p.url().map(|cur| cur.host_str() != u.host_str()).unwrap_or(true) {
+                let _ = p.navigate(u);
+            }
+            let _ = p.set_bounds(rect(x, y, w, h));
+            let _ = p.show();
+            win::round_corners(&p, 10.0);
+        }
+        None => {
+            let window = app.get_window("main").ok_or("no window")?;
+            let builder = WebviewBuilder::new("webpanel", WebviewUrl::External(u)).browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
+            let p = window.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(w.max(1.0), h.max(1.0))).map_err(|e| e.to_string())?;
+            win::round_corners(&p, 10.0);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn webpanel_layout(wv: Webview, app: AppHandle, x: f64, y: f64, w: f64, h: f64) -> R<()> {
+    guard(&wv)?;
+    if let Some(p) = app.get_webview("webpanel") {
+        let _ = p.set_bounds(rect(x, y, w, h));
+        win::round_corners(&p, 10.0);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn webpanel_hide(wv: Webview, app: AppHandle) -> R<()> {
+    guard(&wv)?;
+    if let Some(p) = app.get_webview("webpanel") {
+        let _ = p.hide();
+    }
+    Ok(())
+}
+
+/// glance (zen style): a link opens in a floating card over the page instead of a new tab
+#[tauri::command]
+async fn glance_open(wv: Webview, app: AppHandle, b: B<'_>, url: String) -> R<()> {
+    guard(&wv)?;
+    let u = Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("only websites".into());
+    }
+    close_overlay(&app, &b);
+    let (pos, size) = b.content_rect();
+    let (w, h) = ((size.width * 0.82).min(1200.0), size.height * 0.84);
+    let (x, y) = (pos.x + (size.width - w) / 2.0, pos.y + size.height * 0.11);
+    match app.get_webview("glance") {
+        Some(g) => {
+            let _ = g.navigate(u.clone());
+            let _ = g.set_bounds(rect(x, y, w, h));
+            let _ = g.show();
+            win::bring_to_front(&g);
+            win::round_corners(&g, 12.0);
+        }
+        None => {
+            let window = app.get_window("main").ok_or("no window")?;
+            let builder = WebviewBuilder::new("glance", WebviewUrl::External(u.clone())).browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
+            let g = window.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
+            win::bring_to_front(&g);
+            win::round_corners(&g, 12.0);
+        }
+    }
+    GLANCE.store(true, std::sync::atomic::Ordering::Relaxed);
+    // the bar above it (open as tab / close) lives in the popup layer
+    b.emit_all(&app, "glance", json!({ "url": u.as_str(), "x": x, "y": y - 40.0, "w": w }));
+    Ok(())
+}
+
+#[tauri::command]
+async fn glance_close(wv: Webview, app: AppHandle, b: B<'_>, as_tab: bool) -> R<()> {
+    guard(&wv)?;
+    GLANCE.store(false, std::sync::atomic::Ordering::Relaxed);
+    let Some(g) = app.get_webview("glance") else { return Ok(()) };
+    let url = g.url().ok();
+    let _ = g.hide();
+    let _ = g.navigate(Url::parse("about:blank").unwrap());
+    close_overlay(&app, &b);
+    if as_tab {
+        if let Some(u) = url.filter(|u| u.scheme().starts_with("http")) {
+            b.inner().open(&app, u, true)?;
+        }
+    }
+    Ok(())
 }
 
 /// open an extension's popup (under its toolbar button) or its settings page (in a tab)
@@ -999,7 +1208,10 @@ pub fn run() {
                     let _ = b.open(&h, u, true);
                     opened += 1;
                 }
-                if opened == 0 {
+                // the very first start: the welcome page (look, theme, default browser)
+                if !b.store.settings.lock().welcomed {
+                    let _ = b.open(&h, Url::parse("eywa://welcome").unwrap(), true);
+                } else if opened == 0 {
                     let _ = b.open(&h, Url::parse("eywa://newtab").unwrap(), true);
                 }
             });
@@ -1056,16 +1268,16 @@ pub fn run() {
                 }
             });
 
-            // updates: shortly after start, then every 6 hours. the ui shows an "update" button when there is one
+            // updates: every time eywa opens (as soon as the window is up), then every 4 hours
             if !cfg!(debug_assertions) {
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(20)).await;
+                    tokio::time::sleep(Duration::from_secs(2)).await;
                     loop {
                         if let Err(e) = check_update(&h).await {
                             eprintln!("update check: {e}");
                         }
-                        tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+                        tokio::time::sleep(Duration::from_secs(4 * 3600)).await;
                     }
                 });
             }
@@ -1134,6 +1346,8 @@ pub fn run() {
             clear_data,
             make_default,
             update_check,
+            import_sources,
+            import_run,
             update_install,
             page_key,
             dialog_answer,
@@ -1145,6 +1359,11 @@ pub fn run() {
             tab_workspace,
             ext_open,
             ext_popup_close,
+            webpanel_show,
+            webpanel_layout,
+            webpanel_hide,
+            glance_open,
+            glance_close,
         ])
         .run(tauri::generate_context!())
         .expect("eywa failed to start");

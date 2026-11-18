@@ -32,7 +32,7 @@ export type Settings = {
   restore_session: boolean;
   block_trackers: boolean;
   theme: string;
-  tabs: "top" | "side";
+  tabs: "top" | "side" | "right" | "single";
   show_stats: boolean;
   show_home: boolean;
   memory_saver: boolean;
@@ -41,6 +41,9 @@ export type Settings = {
   compact: boolean;
   permissions: Record<string, boolean>;
   workspaces: Workspace[];
+  panels: string[];
+  show_sidebar: boolean;
+  welcomed: boolean;
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
 export type Bookmark = { id: number; url: string; title: string; pos: number };
@@ -115,6 +118,7 @@ export const PAGE_TITLES: Record<string, string> = {
   settings: "Settings",
   extensions: "Extensions",
   shields: "Shields",
+  welcome: "Welcome",
 };
 
 /** the title a tab shows in the list */

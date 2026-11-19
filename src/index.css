@@ -72,6 +72,14 @@ textarea,
 button {
   cursor: default;
 }
+/* eywa's pages (new tab, settings …): the hand over everything you can click, like on a website */
+body.page-body button:not(:disabled),
+body.page-body [role="button"],
+body.page-body a[href],
+body.page-body label:has(> input[type="checkbox"]),
+body.page-body .tile {
+  cursor: pointer;
+}
 :focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
   outline-offset: 1px;
@@ -544,7 +552,8 @@ textarea:focus-visible {
 /* popups: the dark tooltip box with a purple frame */
 [data-skin="block"] .pop {
   border-radius: 0;
-  background: rgb(16 0 16 / 0.96);
+  /* fully solid: the popup layer is see-through, a bit of transparency there shows the page right through */
+  background: #100010;
   border: 2px solid #100010;
   box-shadow:
     inset 0 0 0 2px #2d0a6b,
@@ -1678,12 +1687,37 @@ html[data-anim="off"] .welcome-streak {
 }
 
 /* ambient mode: the frame glows in the page's colour (settings → make it yours) */
+@property --amb {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
 .ambient-glow {
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  transition: background 0.6s;
+  background:
+    radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, var(--amb) 55%, transparent), transparent 75%),
+    radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, var(--amb) 30%, transparent), transparent 75%),
+    var(--strip);
+  /* the colour flows from one to the next instead of jumping */
+  transition: --amb 0.9s ease;
+}
+/* a video is playing: the frame glows brighter and breathes a little with it */
+.ambient-glow.video {
+  background:
+    radial-gradient(1500px 600px at 50% -14%, color-mix(in srgb, var(--amb) 75%, transparent), transparent 75%),
+    radial-gradient(1000px 460px at 50% 114%, color-mix(in srgb, var(--amb) 45%, transparent), transparent 75%),
+    radial-gradient(600px 900px at -6% 50%, color-mix(in srgb, var(--amb) 30%, transparent), transparent 70%),
+    radial-gradient(600px 900px at 106% 50%, color-mix(in srgb, var(--amb) 30%, transparent), transparent 70%),
+    var(--strip);
+  animation: amb-breathe 4s ease-in-out infinite alternate;
+}
+@keyframes amb-breathe {
+  to {
+    filter: brightness(1.18) saturate(1.15);
+  }
 }
 html[data-ambient]:not([data-skin]) .strip-bg {
   background: transparent;
@@ -2389,5 +2423,679 @@ input.seek::-webkit-slider-thumb {
   .wn-sky,
   .wn-glow {
     animation: none !important;
+  }
+}
+
+/* private window: a purple sheen on the frame and a chip in front of the tabs */
+.pw-chip {
+  background: linear-gradient(135deg, rgba(160, 110, 255, 0.28), rgba(110, 60, 200, 0.2));
+  color: #e2d2ff;
+  box-shadow: inset 0 0 0 1px rgba(190, 150, 255, 0.35);
+  animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+[data-private-window] body {
+  background-image: radial-gradient(80% 140px at 10% 0, rgba(140, 90, 255, 0.16), transparent 70%);
+}
+.wn-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px);
+  animation: wn-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wn-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  filter: saturate(1.6) brightness(1.4);
+}
+
+/* new tab shortcuts: a little edit button on hover */
+.tile-edit {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(20, 22, 30, 0.85);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+  opacity: 0;
+  transform: scale(0.7);
+  transition:
+    opacity 0.15s,
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.tile:hover .tile-edit {
+  opacity: 1;
+  transform: scale(1);
+}
+.pill-outline {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition: background 0.15s;
+}
+.pill-outline:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* extensions panel rows */
+.ext-row {
+  transition: background 0.15s;
+  animation: stagger-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.ext-row:hover {
+  background: rgb(var(--fg) / 0.05);
+}
+.ext-menu {
+  background: color-mix(in srgb, var(--panel) 96%, white 3%);
+  box-shadow:
+    0 0 0 1px rgb(var(--fg) / 0.1),
+    0 16px 40px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* ── the main menu, comet style ── */
+.menu-root > * {
+  animation: menu-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.menu-root > *:nth-child(1) { animation-delay: 0ms; }
+.menu-root > *:nth-child(2) { animation-delay: 25ms; }
+.menu-root > *:nth-child(n + 3) { animation-delay: 50ms; }
+.menu-root > *:nth-child(n + 8) { animation-delay: 75ms; }
+.menu-root > *:nth-child(n + 16) { animation-delay: 100ms; }
+.menu-root > *:nth-child(n + 24) { animation-delay: 125ms; }
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.menu-me {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    rgb(var(--fg) / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.07);
+  transition: background 0.2s;
+}
+.menu-me:hover {
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+    rgb(var(--fg) / 0.06);
+}
+.menu-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 2px 7px;
+  border-radius: 14px;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.menu-tile:hover {
+  background: rgb(var(--fg) / 0.06);
+}
+.menu-tile:active {
+  transform: scale(0.95);
+}
+.menu-tile-ic {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: rgb(var(--fg) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.06);
+  color: rgb(var(--fg) / 0.85);
+  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.menu-tile:hover .menu-tile-ic {
+  transform: translateY(-2px);
+}
+.menu-zoom {
+  background: rgb(var(--fg) / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.07);
+}
+.zoom-num {
+  animation: zoom-pop 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes zoom-pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-root > *,
+  .zoom-num {
+    animation: none;
+  }
+}
+
+/* new tab "clock" and "orbit" */
+.clock-time {
+  text-shadow: 0 10px 60px rgba(165, 200, 255, 0.25);
+}
+.orbit-wrap {
+  container-type: size;
+}
+.orbit-line {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+.orbit-spin {
+  animation: orbit-spin 120s linear infinite;
+}
+.orbit-counter {
+  animation: orbit-spin 120s linear infinite reverse;
+}
+.orbit-wrap:hover .orbit-spin,
+.orbit-wrap:hover .orbit-counter {
+  animation-play-state: paused;
+}
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-spin,
+  .orbit-counter {
+    animation: none;
+  }
+}
+
+/* "add extension?" box */
+.ext-ask-ic {
+  background: rgb(var(--fg) / 0.06);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--fg) / 0.08),
+    0 10px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: ext-pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes ext-pop {
+  from {
+    transform: scale(0.4) rotate(-12deg);
+    opacity: 0;
+  }
+}
+.ext-ask-perm {
+  animation: stagger-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+/* developer cards on eywa://extensions */
+.dev-card {
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1),
+    box-shadow 0.2s;
+}
+.dev-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 34px -18px rgba(0, 0, 0, 0.7);
+}
+.dev-ic {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.dev-card:hover .dev-ic {
+  transform: rotate(-6deg) scale(1.06);
+}
+
+/* app icon picker */
+.appicon-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 92px;
+  padding: 12px 6px 9px;
+  border-radius: 18px;
+  background: rgb(var(--fg) / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.08);
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1),
+    box-shadow 0.2s,
+    background 0.2s;
+}
+.appicon-tile:hover {
+  transform: translateY(-2px);
+  background: rgb(var(--fg) / 0.07);
+}
+.appicon-tile.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.appicon-tile img {
+  transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35));
+}
+.appicon-tile:hover img {
+  transform: scale(1.06) rotate(-3deg);
+}
+.appicon-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--page);
+  animation: pop-in 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* a roomier frame (bigger tabs, toolbar and address bar, like brave / comet) */
+.htab {
+  height: 38px;
+  padding: 0 7px 0 12px;
+  border-radius: 10px 10px 0 0;
+  font-size: 13px;
+}
+.ib {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.omni {
+  height: 38px;
+  border-radius: 19px;
+}
+.sync-invite {
+  position: relative;
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(255, 122, 198, 0.35), transparent 55%),
+    radial-gradient(120% 160% at 0% 100%, rgba(34, 184, 207, 0.4), transparent 60%),
+    linear-gradient(135deg, #2a1a5e, #141a3a);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  animation: menu-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.sync-invite::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.12) 45%, transparent 60%);
+  transform: translateX(-100%);
+  animation: sync-shine 3.5s 0.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes sync-shine {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+.sync-invite-ic {
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.sync-invite-btn {
+  background: #fff;
+  color: #141a3a;
+  transition: transform 0.15s;
+}
+.sync-invite-btn:active {
+  transform: scale(0.95);
+}
+
+/* sidebar assistant */
+.ai-panel {
+  animation: slide-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ai-pick-glow {
+  background:
+    radial-gradient(60% 100% at 30% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    radial-gradient(50% 90% at 80% 0%, rgba(160, 110, 255, 0.18), transparent 70%);
+}
+.ai-pick-ic {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+    0 12px 34px -12px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: ext-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.ai-btn svg {
+  transition: transform 0.4s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ai-btn:hover svg {
+  transform: rotate(18deg) scale(1.1);
+}
+.ai-btn.on-state {
+  color: var(--accent);
+}
+
+/* ── settings, comet style ── */
+.settings-glow {
+  background:
+    radial-gradient(40% 100% at 55% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    radial-gradient(30% 80% at 85% 0%, rgba(150, 100, 255, 0.08), transparent 70%);
+}
+.settings-head {
+  background: color-mix(in srgb, var(--strip) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(1.2);
+}
+.settings-nav .nav-item {
+  position: relative;
+  border-radius: 12px;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.settings-nav .nav-item svg {
+  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.settings-nav .nav-item:hover svg {
+  transform: scale(1.1);
+}
+.settings-nav .nav-item.sel {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.settings-nav .nav-item.sel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  animation: nav-bar 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes nav-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+.settings-body {
+  animation: stagger-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.settings-intro h1 {
+  background: linear-gradient(90deg, rgb(var(--fg)), color-mix(in srgb, rgb(var(--fg)) 60%, var(--accent)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.settings-page .card {
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgb(var(--fg) / 0.045), rgb(var(--fg) / 0.025));
+  border: 1px solid rgb(var(--fg) / 0.085);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 16px 40px -28px rgba(0, 0, 0, 0.6);
+}
+.settings-page .card > .row,
+.settings-page .card > div > .row {
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-body,
+  .settings-nav .nav-item.sel::before {
+    animation: none;
+  }
+}
+
+/* closing a tab: it shrinks and fades away, then the others slide over */
+.htab.closing {
+  animation: tab-out 0.17s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+  pointer-events: none;
+}
+@keyframes tab-out {
+  to {
+    flex-basis: 0;
+    max-width: 0;
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+.side-tab.closing {
+  animation: side-tab-out 0.17s ease forwards;
+  pointer-events: none;
+}
+@keyframes side-tab-out {
+  to {
+    height: 0;
+    min-height: 0;
+    opacity: 0;
+    margin: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    transform: translateX(-12px);
+  }
+}
+/* the sound button on a tab: brave's, a plain speaker right after the icon */
+.tab-audio {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 -2px 0 -4px;
+  border-radius: 6px;
+  color: rgb(var(--fg) / 0.9);
+  transition: background 0.12s;
+}
+.tab-audio:hover {
+  background: rgb(var(--fg) / 0.12);
+}
+.tab-audio.muted {
+  color: rgb(var(--fg) / 0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+  .htab.closing {
+    animation-duration: 0.01s;
+  }
+}
+/* assistant picker, comet edition */
+.ai-pick-sky {
+  background:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1px 1px at 78% 10%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 88% 34%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1px 1px at 30% 40%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1px 1px at 62% 26%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(70% 40% at 50% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 75%),
+    radial-gradient(60% 35% at 90% 5%, rgba(160, 110, 255, 0.16), transparent 75%);
+  animation: wn-twinkle 5s ease-in-out infinite alternate;
+}
+.ai-orb {
+  animation: ext-pop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.ai-orb-ring {
+  box-shadow: inset 0 0 0 1px rgba(165, 200, 255, 0.22);
+}
+.ai-orb-ring2 {
+  box-shadow: inset 0 0 0 1px rgba(165, 200, 255, 0.12);
+}
+.ai-orb-moon {
+  animation: orbit-spin 6s linear infinite;
+}
+.ai-orb-moon::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.ai-orb-core {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 0 40px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.ai-row {
+  background: rgb(var(--fg) / 0.035);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.08);
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1),
+    background 0.15s,
+    box-shadow 0.2s;
+}
+.ai-row:hover {
+  transform: translateY(-1px);
+  background: rgb(var(--fg) / 0.06);
+}
+.ai-row.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent),
+    0 10px 28px -14px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.ai-row-ic {
+  background: rgb(var(--fg) / 0.07);
+  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ai-row:hover .ai-row-ic {
+  transform: scale(1.08) rotate(-4deg);
+}
+.ai-check {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--fg) / 0.25);
+  color: var(--page);
+  transition: background 0.15s;
+}
+.ai-row.on .ai-check {
+  background: var(--accent);
+  box-shadow: none;
+  animation: pop-in 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.ai-go {
+  background: linear-gradient(180deg, #fff, #e2e9f6);
+  color: #0b0d13;
+  box-shadow: 0 14px 34px -14px rgba(165, 200, 255, 0.8);
+  transition:
+    transform 0.15s,
+    opacity 0.2s;
+}
+.ai-go:disabled {
+  opacity: 0.35;
+}
+.ai-go:not(:disabled):active {
+  transform: scale(0.97);
+}
+/* the assistant big in the middle of the page */
+.ai-center {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 5%;
+  bottom: 5%;
+  width: min(760px, 76%);
+  transform: translateX(-50%);
+  box-shadow:
+    0 0 0 1px rgb(var(--fg) / 0.1),
+    0 40px 90px -30px rgba(0, 0, 0, 0.85);
+  animation: ai-center-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+@keyframes ai-center-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.96) translateY(10px);
+  }
+}
+.ai-stage {
+  background: #05060a;
+  margin: 0 0 8px 8px;
+  animation: page-in 0.3s ease both;
+}
+/* new tab layout picker with little previews */
+.layout-tile {
+  background: rgb(var(--fg) / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.1);
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1),
+    box-shadow 0.2s;
+}
+.layout-tile:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--fg) / 0.2),
+    0 14px 30px -18px rgba(0, 0, 0, 0.7);
+}
+.layout-tile.on {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 14px 30px -16px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.layout-thumb > * {
+  transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.layout-tile:hover .layout-thumb > * {
+  transform: scale(1.06);
+}
+
+/* popups in the popup layer are always solid (the layer itself is see-through) */
+body.overlay-body .pop {
+  opacity: 1;
+}
+/* the comet on the assistant picker */
+.ai-hero-glow {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 35%, transparent), transparent);
+  filter: blur(14px);
+  animation: wn-breathe 3.5s ease-in-out infinite alternate;
+}
+.ai-comet {
+  filter: drop-shadow(0 0 18px rgba(165, 200, 255, 0.55));
+  animation:
+    ai-comet-in 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) both,
+    ai-float 5s 0.9s ease-in-out infinite alternate;
+}
+@keyframes ai-comet-in {
+  from {
+    opacity: 0;
+    transform: translate(-150%, 20%) scale(0.6) rotate(-8deg);
+  }
+}
+@keyframes ai-float {
+  to {
+    transform: translate(-46%, -56%) rotate(3deg);
+  }
+}
+.ai-star {
+  width: 3px;
+  height: 3px;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: 0 0 6px 1px rgba(200, 220, 255, 0.8);
+  animation: ai-twinkle 2.6s ease-in-out infinite;
+}
+@keyframes ai-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.6);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
   }
 }

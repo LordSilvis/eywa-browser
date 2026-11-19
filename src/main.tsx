@@ -36,7 +36,13 @@ function App() {
   useEffect(() => {
     if (r !== "shell" && r !== "overlay") return;
     const f = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest("input,textarea")) e.preventDefault();
+      const field = (e.target as HTMLElement).closest("input,textarea");
+      if (!field) return e.preventDefault();
+      // the address bar and other fields in the frame get eywa's own edit menu, not edge's
+      if (r === "shell") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("eywa-edit-menu", { detail: { x: e.clientX, y: e.clientY } }));
+      }
     };
     window.addEventListener("contextmenu", f);
     return () => window.removeEventListener("contextmenu", f);

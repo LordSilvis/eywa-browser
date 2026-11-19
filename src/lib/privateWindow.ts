@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 // is this eywa a private window (a second app window where every tab is private)?
 import { inTauri, invoke } from "./api";
 
@@ -8,3 +9,12 @@ export const privateWindow: Promise<boolean> = inTauri
 privateWindow.then((pw) => {
   if (pw) document.documentElement.dataset.privateWindow = "";
 });
+
+/** for components: true in a private window */
+export function usePrivateWindow() {
+  const [pw, setPw] = useState(false);
+  useEffect(() => {
+    privateWindow.then(setPw);
+  }, []);
+  return pw;
+}

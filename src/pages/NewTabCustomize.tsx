@@ -77,7 +77,12 @@ export function CustomizeNewTab() {
           {nav === "bg" && <Backgrounds />}
           {nav === "layout" && <Layouts />}
           {nav === "search" && <SearchPick />}
-          {nav === "sites" && <Toggles keys={[["shortcuts", "Show top sites", "Your most visited sites and bookmarks."]]} title="Top sites" />}
+          {nav === "sites" && (
+            <>
+              <Toggles keys={[["shortcuts", "Show shortcuts", "The sites at the top of the new tab page."]]} title="Shortcuts" />
+              <SitesMode />
+            </>
+          )}
           {nav === "clock" && <Toggles keys={[["clock", "Show the clock", "Time and date on the new tab."]]} title="Clock" />}
           {nav === "cards" && <Cards />}
         </div>
@@ -206,15 +211,18 @@ function Backgrounds() {
 
 function Layouts() {
   const look = useLook();
-  const pick: NtLayout[] = ["theme", "launch", "spotlight", "feed", "eywa", "focus", "xp", "seven", "w98", "block", "classic06"];
+  const pick: NtLayout[] = ["theme", "launch", "spotlight", "clock", "orbit", "feed", "eywa", "focus", "xp", "seven", "w98", "block", "classic06"];
   return (
     <>
       <Title>Layout</Title>
       <div className="grid grid-cols-3 gap-3">
-        {NT_LAYOUTS.filter((l) => pick.includes(l.id)).map((l) => (
-          <button key={l.id} onClick={() => setLook({ layout: l.id })} className={`flex h-[52px] items-center justify-between rounded-xl px-4 text-left text-[13.5px] ring-1 transition ${look.layout === l.id ? "font-semibold ring-2" : "ring-fg/10 hover:ring-fg/25"}`} style={look.layout === l.id ? ({ ["--tw-ring-color" as string]: "var(--accent)" } as React.CSSProperties) : undefined}>
-            {l.name}
-            {look.layout === l.id && <L.Check size={15} style={{ color: "var(--accent)" }} />}
+        {NT_LAYOUTS.filter((l) => pick.includes(l.id)).map((l, i) => (
+          <button key={l.id} onClick={() => setLook({ layout: l.id })} className={`layout-tile stagger flex flex-col overflow-hidden rounded-2xl text-left ${look.layout === l.id ? "on" : ""}`} style={{ animationDelay: `${i * 25}ms` }}>
+            <LayoutThumb id={l.id} />
+            <span className="flex items-center justify-between px-3 py-2.5 text-[13px]">
+              <span className={look.layout === l.id ? "font-semibold" : ""}>{l.name}</span>
+              {look.layout === l.id && <L.Check size={14} style={{ color: "var(--accent)" }} />}
+            </span>
           </button>
         ))}
       </div>
@@ -332,5 +340,126 @@ function Feeds() {
         </form>
       </div>
     </div>
+  );
+}
+
+/** which sites the shortcuts are: only yours, or the most visited ones */
+function SitesMode() {
+  const [s, set] = useSettings();
+  const c = customOf(s);
+  const mode = c.newtab?.sites ?? "mine";
+  const opt = (id: "mine" | "auto", name: string, sub: string) => (
+    <button key={id} className={`engine-row flex w-full items-center gap-3.5 rounded-xl px-4 py-3 text-left ${mode === id ? "on" : ""}`} onClick={() => set({ custom: { ...c, newtab: { ...c.newtab, sites: id } } } as Partial<Settings>)}>
+      <span className="flex-1">
+        <span className="block text-[14px]">{name}</span>
+        <span className="mt-0.5 block text-[12px] text-fg/50">{sub}</span>
+      </span>
+      <span className="radio" />
+    </button>
+  );
+  return (
+    <div className="card mt-3 p-1">
+      {opt("mine", "My shortcuts", "Only sites you add yourself. Use “Add shortcut” on the new tab page.")}
+      {opt("auto", "Most visited sites", "Filled in from your history and bookmarks.")}
+    </div>
+  );
+}
+
+/** a tiny drawing of each new tab layout, so you see what you pick */
+function LayoutThumb({ id }: { id: NtLayout }) {
+  const bar = (w: string, cls = "") => <span className={`block h-[7px] rounded-full bg-white/80 ${cls}`} style={{ width: w }} />;
+  const dot = (k: number, cls = "h-3 w-3") => <span key={k} className={`block rounded-full bg-white/35 ${cls}`} />;
+  const sky = "radial-gradient(60% 70% at 15% 30%, #2d86c455, transparent 60%), radial-gradient(50% 60% at 90% 90%, #8a3fa855, transparent 60%), #07080d";
+  const inner = (() => {
+    switch (id) {
+      case "theme":
+        return <span className="text-[22px] font-semibold text-white/80">Aa</span>;
+      case "eywa":
+        return (
+          <div className="flex w-full flex-col items-center gap-1.5 px-4">
+            <div className="flex gap-1">{[0, 1, 2, 3, 4].map((k) => dot(k, "h-2.5 w-2.5 rounded-[4px]"))}</div>
+            <span className="serif text-[15px] leading-none text-white">Eywa</span>
+            {bar("70%", "!bg-white/20 h-[9px]")}
+            <div className="mt-1 flex w-[80%] justify-between">
+              <span className="h-3 w-[60%] rounded bg-white/15" />
+              <span className="h-3 w-[30%] rounded bg-white/15" />
+            </div>
+          </div>
+        );
+      case "launch":
+        return (
+          <div className="flex w-full flex-col items-center gap-1.5 px-4">
+            <span className="serif text-[16px] leading-none text-white">Eywa</span>
+            <span className="h-[14px] w-[78%] rounded-[6px] bg-white/15" />
+            <div className="flex gap-1">{[0, 1, 2, 3].map((k) => <span key={k} className="h-2 w-6 rounded-full bg-white/20" />)}</div>
+          </div>
+        );
+      case "spotlight":
+        return (
+          <div className="flex w-full flex-col items-center gap-1.5 px-4">
+            <span className="text-[17px] font-bold leading-none text-white">Eywa</span>
+            <span className="h-[10px] w-[78%] rounded-full bg-white" />
+            <div className="flex gap-1.5">{[0, 1, 2, 3, 4].map((k) => dot(k))}</div>
+          </div>
+        );
+      case "clock":
+        return (
+          <div className="flex flex-col items-center gap-1">
+            <span className="text-[6px] tracking-[0.2em] text-white/50">THURSDAY</span>
+            <span className="text-[22px] font-extralight leading-none text-white">19:05</span>
+            {bar("72px", "!bg-white/20 h-[8px]")}
+          </div>
+        );
+      case "orbit":
+        return (
+          <div className="relative grid h-[62px] w-[62px] place-items-center">
+            <span className="absolute inset-0 rounded-full ring-1 ring-white/20" />
+            {[0, 1, 2, 3, 4, 5].map((k) => {
+              const a = (k / 6) * Math.PI * 2;
+              return <span key={k} className="absolute h-2.5 w-2.5 rounded-full bg-white/45" style={{ left: 31 + Math.cos(a) * 31 - 5, top: 31 + Math.sin(a) * 31 - 5 }} />;
+            })}
+            <span className="h-[7px] w-8 rounded-full bg-white/70" />
+          </div>
+        );
+      case "feed":
+        return (
+          <div className="flex w-full flex-col items-center gap-1.5 px-3">
+            {bar("60%", "!bg-white/25")}
+            <div className="grid w-full grid-cols-3 gap-1">{[0, 1, 2, 3, 4, 5].map((k) => <span key={k} className="h-4 rounded bg-white/15" />)}</div>
+          </div>
+        );
+      case "focus":
+        return <span className="h-[12px] w-[70%] rounded-full bg-white/25" />;
+      case "xp":
+      case "seven":
+      case "w98":
+        return (
+          <div className="flex h-full w-full flex-col">
+            <div className="flex flex-1 flex-col gap-1 p-2">{[0, 1, 2].map((k) => <span key={k} className="h-3 w-3 rounded-sm bg-white/60" />)}</div>
+            <span className="h-2.5 w-full" style={{ background: id === "xp" ? "#245edb" : id === "seven" ? "#1d3a5a" : "#c0c0c0" }} />
+          </div>
+        );
+      case "block":
+        return (
+          <div className="flex flex-col items-center gap-1">
+            {[0, 1, 2].map((k) => <span key={k} className="h-[9px] w-16 bg-[#8b8b8b] shadow-[inset_0_-2px_0_#555]" />)}
+          </div>
+        );
+      case "classic06":
+        return (
+          <div className="flex h-full w-full flex-col bg-white">
+            <span className="h-3 w-full bg-[#1d4f9c]" />
+            <div className="grid flex-1 grid-cols-3 gap-1 p-1.5">{[0, 1, 2].map((k) => <span key={k} className="rounded-sm bg-[#d8e3f3]" />)}</div>
+          </div>
+        );
+      default:
+        return null;
+    }
+  })();
+  const bg = id === "xp" ? "linear-gradient(#5b8fd8,#7fc35a)" : id === "seven" ? "linear-gradient(135deg,#1d6fb8,#5fb3e0)" : id === "w98" ? "#008080" : id === "block" ? "#5a7d3a" : id === "classic06" ? "#fff" : id === "theme" ? "linear-gradient(135deg, var(--accent), #1a1d24)" : sky;
+  return (
+    <span className="layout-thumb grid aspect-[16/10] w-full place-items-center overflow-hidden" style={{ background: bg }}>
+      {inner}
+    </span>
   );
 }

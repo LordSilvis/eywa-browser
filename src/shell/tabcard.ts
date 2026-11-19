@@ -16,7 +16,7 @@ on("overlay-closed", () => {
   showing = false;
 });
 
-export function cardEnter(e: React.MouseEvent, t: Tab, side: "below" | "right" = "below") {
+export function cardEnter(e: React.MouseEvent, t: Tab, side: "below" | "right" = "below", memory = true) {
   const el = e.currentTarget as HTMLElement;
   window.clearTimeout(timer);
   // moving from one tab to the next while a card is up: swap it right away
@@ -26,7 +26,7 @@ export function cardEnter(e: React.MouseEvent, t: Tab, side: "below" | "right" =
       const r = el.getBoundingClientRect();
       const rect = side === "right" ? new DOMRect(r.right + 6, r.top + 6, 0, 0) : r;
       showing = true;
-      openPanel({ kind: "tabcard", tab: t }, rect, 280, 112, "left");
+      openPanel({ kind: "tabcard", tab: t }, rect, 280, memory ? 112 : 76, "left");
     },
     showing ? 60 : 650,
   );

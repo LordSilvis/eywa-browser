@@ -6,6 +6,7 @@
 //!   "overlay"  a small local webview for popups that must sit above the page (address suggestions, shields, menu)
 //! commands below only answer our own pages (ui, overlay, eywa:// tabs). websites can't call them.
 mod browser;
+mod ambient;
 mod clean;
 mod ext;
 mod import;
@@ -67,6 +68,31 @@ impl WebDir for WebviewBuilder<tauri::Wry> {
     }
 }
 
+/// what every page gets before its own scripts: ambient mode (switched on / off later), your languages,
+/// global privacy control, "save image" under links, the focus ring. windows adds it through WebView2, other
+/// systems as tauri's initialization script
+pub fn page_init_js(s: &store::Settings) -> String {
+    let mut js = ambient::script(ambient::is_on(&s.custom));
+    // window.open() with no address first and the address set afterwards (trading sites, payment pages do that):
+    // a tab can't hand back a window, so a stand-in catches the address and opens the tab with it then
+    js.push_str(OPEN_FIX_JS);
+    let langs = store::clean_languages(&s.languages);
+    if !langs.is_empty() {
+        let list = serde_json::to_string(&langs).unwrap_or_else(|_| "[]".into());
+        js.push_str(&format!("try{{var L={list};Object.defineProperty(Navigator.prototype,'languages',{{get:function(){{return L.slice()}},configurable:true}});Object.defineProperty(Navigator.prototype,'language',{{get:function(){{return L[0]}},configurable:true}})}}catch(e){{}};"));
+    }
+    if s.gpc {
+        js.push_str("try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true})}catch(e){};");
+    }
+    js.push_str("document.addEventListener('contextmenu',function(e){try{var s='';var l=document.elementsFromPoint(e.clientX,e.clientY);for(var i=0;i<l.length&&i<12;i++){var el=l[i];if(el.tagName==='IMG'&&(el.currentSrc||el.src)){s=el.currentSrc||el.src;break}}window.__eywaCtxImg=s.length<4e6?s:''}catch(_){}},true);");
+    if s.focus_ring {
+        js.push_str("(function(){var s=document.createElement('style');s.textContent=':focus{outline:2px solid #4c9dff!important;outline-offset:2px!important;border-radius:2px}';(document.head||document.documentElement).appendChild(s);document.addEventListener('DOMContentLoaded',function(){document.head&&document.head.appendChild(s)})})();");
+    }
+    js
+}
+
+const OPEN_FIX_JS: &str = r#"(function(){if(window.__eywaOpen)return;window.__eywaOpen=1;var o=window.open;window.open=function(u,n,f){if(u&&String(u)!=='about:blank')return o.apply(window,arguments);var done=false;var go=function(x){if(done||!x)return;done=true;try{x=new URL(String(x),location.href).href}catch(e){}o.call(window,x,n&&n!=='_self'?n:'_blank',f)};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});var doc={write:function(){},writeln:function(){},open:function(){return doc},close:function(){},body:{},head:{},title:''};var w={closed:false,opener:window,document:doc,focus:function(){},blur:function(){},close:function(){done=true;w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){}};Object.defineProperty(w,'location',{get:function(){return loc},set:go});setTimeout(function(){if(!done&&!w.closed){}},0);return w}})();"#;
+
 /// the browser switches every webview starts with (they all need the same ones). worked out once at the start
 /// from the settings, so "hardware acceleration" and "languages" take effect after a restart
 pub static START_ARGS: once_cell::sync::OnceCell<String> = once_cell::sync::OnceCell::new();
@@ -109,12 +135,61 @@ async fn theme_sync(wv: Webview, page: String, fg: String, accent: String) -> R<
 pub async fn install_from_store(app: AppHandle, b: Arc<Browser>, id: String) {
     match do_ext_install(&app, &b, &id).await {
         Ok(v) => b.emit_all(&app, "ext-installed", json!({ "ok": true, "name": v["name"] })),
+        Err(e) if e == CANCELLED => {}
         Err(e) => b.emit_all(&app, "ext-installed", json!({ "ok": false, "error": e })),
     }
 }
 
+const CANCELLED: &str = "cancelled";
+/// "add this extension?" boxes waiting for a yes or no
+static EXT_ASK: Lazy<Mutex<std::collections::HashMap<u64, std::sync::mpsc::Sender<bool>>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// shows eywa's own "Add “…” to Eywa?" box (name, icon, what it may do) and waits for the answer
+async fn ask_install(app: &AppHandle, b: &Arc<Browser>, info: Value) -> bool {
+    let token: u64 = rand_u64();
+    let (tx, rx) = std::sync::mpsc::channel();
+    EXT_ASK.lock().insert(token, tx);
+    let mut info = info;
+    info["token"] = json!(token);
+    b.emit_all(app, "ext-confirm", info);
+    let ok = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(300)).unwrap_or(false)).await.unwrap_or(false);
+    EXT_ASK.lock().remove(&token);
+    ok
+}
+
+fn rand_u64() -> u64 {
+    let mut b = [0u8; 8];
+    let _ = getrandom::getrandom(&mut b);
+    u64::from_le_bytes(b) >> 11
+}
+
+#[tauri::command]
+async fn ext_confirm(wv: Webview, token: u64, ok: bool) -> R<()> {
+    guard(&wv)?;
+    if let Some(tx) = EXT_ASK.lock().remove(&token) {
+        let _ = tx.send(ok);
+    }
+    Ok(())
+}
+
+/// asks, then installs a downloaded / picked extension waiting in `tmp`, and loads it right away
+async fn finish_install(app: &AppHandle, b: &Arc<Browser>, id: &str, tmp: std::path::PathBuf, dev: bool) -> R<Value> {
+    let mut info = ext::describe(&tmp);
+    info["dev"] = json!(dev);
+    if !ask_install(app, b, info).await {
+        let _ = std::fs::remove_dir_all(&tmp);
+        return Err(CANCELLED.into());
+    }
+    let folder = ext::commit(&b.store.dir, id, &tmp)?;
+    load_ext(app, b, folder).await
+}
+
 async fn do_ext_install(app: &AppHandle, b: &Arc<Browser>, input: &str) -> R<Value> {
-    let folder = ext::install(&b.store.dir, input).await?;
+    let (id, tmp) = ext::download(&b.store.dir, input).await?;
+    finish_install(app, b, &id, tmp, false).await
+}
+
+async fn load_ext(app: &AppHandle, b: &Arc<Browser>, folder: std::path::PathBuf) -> R<Value> {
     // load it right away (tabs opened later pick up the whole folder by themselves)
     let mut live = Value::Null;
     if let Some(t) = any_tab(app, b) {
@@ -145,17 +220,23 @@ static UNINSTALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 /// this eywa is a private window (started with --private-window): its own app window next to the normal one,
 /// every tab private, nothing of it is written down (session, settings, history)
 static PRIVATE_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// a private window started "with tor": its first tab is a tor tab
+static TOR_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn is_private_window() -> bool {
     PRIVATE_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// open a private window: a second eywa next to this one (like brave's / comet's "new private window")
 #[tauri::command]
-async fn window_private(wv: Webview, url: Option<String>) -> R<()> {
+async fn window_private(wv: Webview, url: Option<String>, tor: Option<bool>) -> R<()> {
     guard(&wv)?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--private-window");
+    // "new private window with tor": its first tab goes through tor
+    if tor.unwrap_or(false) {
+        cmd.arg("--tor");
+    }
     if let Some(u) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
         cmd.arg(u);
     }
@@ -279,7 +360,7 @@ async fn layout(wv: Webview, app: AppHandle, b: B<'_>, x: f64, y: f64, w: f64, h
 async fn tab_new(wv: Webview, app: AppHandle, b: B<'_>, url: Option<String>, background: Option<bool>, private: Option<bool>) -> R<u32> {
     guard(&wv)?;
     let target = match url {
-        Some(u) if !u.trim().is_empty() => resolve_input(&u, &b.store)?,
+        Some(u) if !u.trim().is_empty() => resolve_input(&u, &b.store, private.unwrap_or(false) || is_private_window())?,
         _ => Url::parse("eywa://newtab").unwrap(),
     };
     close_overlay(&app, &b);
@@ -535,6 +616,9 @@ async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: Str
             let ours = t.url().ok().map(|u| internal_page(&u).is_some()).unwrap_or(false);
             if cfg!(debug_assertions) || !ours {
                 t.open_devtools();
+                if let Some(w) = app.get_window("main") {
+                    win::dock_devtools(&w);
+                }
             }
         }
         "focus" => {
@@ -742,6 +826,79 @@ async fn tab_memory(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<Option<
     Ok(tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(4))).await.ok().and_then(|r| r.ok()).flatten())
 }
 
+/// is eywa pinned to the taskbar? (windows keeps a shortcut for every pinned app in this folder)
+#[tauri::command]
+async fn is_pinned(wv: Webview) -> R<bool> {
+    guard(&wv)?;
+    let Some(dir) = dirs::data_dir().map(|d| d.join("Microsoft").join("Internet Explorer").join("Quick Launch").join("User Pinned").join("TaskBar")) else { return Ok(true) };
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Ok(true) };
+    Ok(rd.flatten().any(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("eywa")))
+}
+
+// ───────────── app icons ─────────────
+const APP_ICONS: &[(&str, &[u8], &[u8])] = &[
+    ("comet", include_bytes!("../icons/app/comet.png"), include_bytes!("../icons/app/comet.ico")),
+    ("teal-solo", include_bytes!("../icons/app/teal-solo.png"), include_bytes!("../icons/app/teal-solo.ico")),
+    ("violet-solo", include_bytes!("../icons/app/violet-solo.png"), include_bytes!("../icons/app/violet-solo.ico")),
+    ("rose-solo", include_bytes!("../icons/app/rose-solo.png"), include_bytes!("../icons/app/rose-solo.ico")),
+    ("gold-solo", include_bytes!("../icons/app/gold-solo.png"), include_bytes!("../icons/app/gold-solo.ico")),
+    ("mint-solo", include_bytes!("../icons/app/mint-solo.png"), include_bytes!("../icons/app/mint-solo.ico")),
+    ("night", include_bytes!("../icons/app/night.png"), include_bytes!("../icons/app/night.ico")),
+    ("teal", include_bytes!("../icons/app/teal.png"), include_bytes!("../icons/app/teal.ico")),
+    ("nebula", include_bytes!("../icons/app/nebula.png"), include_bytes!("../icons/app/nebula.ico")),
+    ("sunrise", include_bytes!("../icons/app/sunrise.png"), include_bytes!("../icons/app/sunrise.ico")),
+    ("aurora", include_bytes!("../icons/app/aurora.png"), include_bytes!("../icons/app/aurora.ico")),
+    ("gold", include_bytes!("../icons/app/gold.png"), include_bytes!("../icons/app/gold.ico")),
+    ("mono", include_bytes!("../icons/app/mono.png"), include_bytes!("../icons/app/mono.ico")),
+];
+
+/// the window / taskbar icon right away; the desktop, start menu and taskbar shortcuts too
+fn apply_app_icon(app: &AppHandle, dir: &std::path::Path, id: &str, shortcuts: bool) {
+    let Some((_, png, ico)) = APP_ICONS.iter().find(|(k, _, _)| *k == id) else { return };
+    if let Some(w) = app.get_window("main") {
+        if let Ok(img) = tauri::image::Image::from_bytes(png) {
+            let _ = w.set_icon(img);
+        }
+    }
+    #[cfg(windows)]
+    if shortcuts {
+        let target = if id == "comet" {
+            // back to the icon inside eywa.exe
+            std::env::current_exe().map(|p| format!("{},0", p.display())).unwrap_or_default()
+        } else {
+            let f = dir.join("app-icon.ico");
+            if std::fs::write(&f, ico).is_err() {
+                return;
+            }
+            format!("{},0", f.display())
+        };
+        if target.is_empty() {
+            return;
+        }
+        let ps = format!(
+            "$i='{}';$w=New-Object -ComObject WScript.Shell;foreach($p in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'),\"$env:APPDATA\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\",$env:PUBLIC+'\\Desktop')){{$f=Join-Path $p 'Eywa.lnk';if(Test-Path $f){{$s=$w.CreateShortcut($f);$s.IconLocation=$i;$s.Save()}}}};ie4uinit.exe -show",
+            target.replace('\'', "''")
+        );
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("powershell").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps]).creation_flags(0x0800_0000).spawn();
+    }
+    #[cfg(not(windows))]
+    let _ = (dir, ico, shortcuts);
+}
+
+#[tauri::command]
+async fn set_app_icon(wv: Webview, app: AppHandle, b: B<'_>, id: String) -> R<()> {
+    guard(&wv)?;
+    if !APP_ICONS.iter().any(|(k, _, _)| *k == id) {
+        return Err("unknown icon".into());
+    }
+    b.store.settings.lock().app_icon = id.clone();
+    b.store.save_settings();
+    apply_app_icon(&app, &b.store.dir, &id, true);
+    b.emit_all(&app, "settings", b.store.settings.lock().clone());
+    Ok(())
+}
+
 /// windows' proxy settings (eywa uses the same proxy as the rest of the pc)
 #[tauri::command]
 async fn open_proxy_settings(wv: Webview) -> R<()> {
@@ -935,6 +1092,20 @@ async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings)
             }
         }
     }
+    // ambient mode on / off: every open page right away
+    if ambient::is_on(&old.custom) != ambient::is_on(&settings.custom) {
+        let on = ambient::is_on(&settings.custom);
+        let ids: Vec<u32> = b.inner.lock().tabs.iter().map(|t| t.id).collect();
+        for id in ids {
+            if let Some(t) = app.get_webview(&label(id)) {
+                let _ = t.eval(ambient::toggle_js(on));
+            }
+        }
+        if !on {
+            b.inner.lock().tabs.iter_mut().for_each(|t| t.vtint = None);
+            b.changed(&app);
+        }
+    }
     // the cookie-banner lists switched: build the ad blocker again
     if old.block_cookie_banners != settings.block_cookie_banners {
         let dir = b.store.dir.clone();
@@ -951,19 +1122,48 @@ async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings)
 
 // ───────────── page menu, dialogs, permissions ─────────────
 
-/// copy / cut / paste / select all inside a page (from our right-click menu)
+/// copy / cut / paste / select all … inside a page or eywa's own frame (from our right-click menu)
 #[tauri::command]
-async fn page_key(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, key: String) -> R<()> {
+async fn page_key(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, key: String, ui: Option<bool>) -> R<()> {
     guard(&wv)?;
-    let id = tab_or_active(&b, id)?;
-    let k = match key.as_str() {
-        "copy" => 'c',
-        "cut" => 'x',
-        "paste" => 'v',
-        "all" => 'a',
+    let target = if ui.unwrap_or(false) { app.get_webview("ui").ok_or("no frame")? } else { tab_view(&app, tab_or_active(&b, id)?)? };
+    let (mods, k): (&[&str], char) = match key.as_str() {
+        "copy" => (&["ctrl"], 'c'),
+        "cut" => (&["ctrl"], 'x'),
+        "paste" => (&["ctrl"], 'v'),
+        "paste-plain" => (&["ctrl", "shift"], 'v'),
+        "all" => (&["ctrl"], 'a'),
+        "undo" => (&["ctrl"], 'z'),
+        "redo" => (&["ctrl"], 'y'),
+        "emoji" => (&["win"], '.'),
         _ => return Err("unknown".into()),
     };
-    win::send_ctrl(&tab_view(&app, id)?, k);
+    win::send_keys(&target, mods, k);
+    Ok(())
+}
+
+/// "copy image": the picture itself onto the clipboard (as png), not just its address
+#[tauri::command]
+async fn copy_image(wv: Webview, src: String) -> R<()> {
+    guard(&wv)?;
+    let bytes: Vec<u8> = if let Some(data) = src.strip_prefix("data:") {
+        let (_, b64) = data.split_once(";base64,").ok_or("not a picture")?;
+        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64.trim()).map_err(|e| e.to_string())?
+    } else if src.starts_with("http://") || src.starts_with("https://") {
+        let r = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().map_err(|e| e.to_string())?.get(&src).send().await.map_err(|e| e.to_string())?;
+        r.bytes().await.map_err(|e| e.to_string())?.to_vec()
+    } else {
+        return Err("This picture can't be copied".into());
+    };
+    #[cfg(windows)]
+    {
+        let img = image::load_from_memory(&bytes).map_err(|_| "That picture format can't be copied".to_string())?.to_rgba8();
+        let (w, h) = img.dimensions();
+        let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        cb.set_image(arboard::ImageData { width: w as usize, height: h as usize, bytes: std::borrow::Cow::Owned(img.into_raw()) }).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    let _ = bytes;
     Ok(())
 }
 
@@ -1230,6 +1430,33 @@ fn any_tab(app: &AppHandle, b: &Browser) -> Option<Webview> {
 async fn ext_install(wv: Webview, app: AppHandle, b: B<'_>, input: String) -> R<Value> {
     guard(&wv)?;
     do_ext_install(&app, b.inner(), &input).await
+}
+
+/// developer mode: "load unpacked" (a folder with a manifest.json) or a .crx / .zip file from your pc
+#[tauri::command]
+async fn ext_load_local(wv: Webview, app: AppHandle, b: B<'_>, kind: String) -> R<Value> {
+    guard(&wv)?;
+    #[cfg(windows)]
+    {
+        let b = b.inner().clone();
+        if kind == "folder" {
+            let Some(folder) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title("Pick your extension's folder (the one with manifest.json)").pick_folder()).await.ok().flatten() else { return Err(CANCELLED.into()) };
+            let (id, tmp) = ext::load_unpacked(&b.store.dir, &folder)?;
+            return finish_install(&app, &b, &id, tmp, true).await;
+        }
+        let Some(file) = tauri::async_runtime::spawn_blocking(|| rfd::FileDialog::new().set_title("Pick an extension package").add_filter("Extension", &["crx", "zip"]).pick_file()).await.ok().flatten() else { return Err(CANCELLED.into()) };
+        let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+        use sha2::Digest;
+        let h = sha2::Sha256::digest(file.to_string_lossy().to_lowercase().as_bytes());
+        let id: String = h.iter().take(16).flat_map(|x| [x >> 4, x & 15]).map(|n| (b'a' + n) as char).collect();
+        let tmp = ext::unpack(&b.store.dir, &id, &bytes)?;
+        return finish_install(&app, &b, &id, tmp, true).await;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, b, kind);
+        Err("only on windows".into())
+    }
 }
 
 /// on = Some(bool) switch, None = remove
@@ -1693,6 +1920,9 @@ pub fn run() {
     }
     if args.iter().any(|a| a == "--private-window") {
         PRIVATE_WINDOW.store(true, std::sync::atomic::Ordering::SeqCst);
+        if args.iter().any(|a| a == "--tor") {
+            TOR_WINDOW.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
     }
     let uninstalling = UNINSTALL.load(std::sync::atomic::Ordering::SeqCst);
     let builder = tauri::Builder::default();
@@ -1756,6 +1986,13 @@ pub fn run() {
                 .decorations(false)
                 .center()
                 .build()?;
+            // your app icon (the window and taskbar take it right away; shortcuts were set when you picked it)
+            {
+                let icon = browser.store.settings.lock().app_icon.clone();
+                if icon != "comet" {
+                    apply_app_icon(app.handle(), &browser.store.dir, &icon, false);
+                }
+            }
             let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
             browser.inner.lock().window_size = (size.width, size.height);
 
@@ -1818,7 +2055,7 @@ pub fn run() {
                     let _ = b.open(&h, u, true);
                     opened += 1;
                 }
-                // the very first start: the welcome page (look, theme, default browser)
+                let mut whats_new = false;
                 // after an update: what's new (not on the very first start, that's the welcome page)
                 if !is_private_window() {
                     let now = h.package_info().version.to_string();
@@ -1827,13 +2064,26 @@ pub fn run() {
                     if seen.trim() != now {
                         let _ = std::fs::write(&file, &now);
                         if b.store.settings.lock().welcomed {
-                            let _ = b.open(&h, Url::parse("eywa://whats-new").unwrap(), true);
-                            opened += 1;
+                            whats_new = true;
                         }
                     }
                 }
                 if !b.store.settings.lock().welcomed && !is_private_window() {
                     let _ = b.open(&h, Url::parse("eywa://welcome").unwrap(), true);
+                } else if whats_new {
+                    // what's new comes first: the very front of the tab bar (right after pinned tabs), and shown
+                    if let Ok(id) = b.open(&h, Url::parse("eywa://whats-new").unwrap(), true) {
+                        let mut g = b.inner.lock();
+                        if let Some(i) = g.tabs.iter().position(|t| t.id == id) {
+                            let t = g.tabs.remove(i);
+                            let at = g.tabs.iter().take_while(|x| x.pinned).count();
+                            g.tabs.insert(at, t);
+                        }
+                        drop(g);
+                        b.changed(&h);
+                    }
+                } else if opened == 0 && TOR_WINDOW.load(std::sync::atomic::Ordering::SeqCst) && tor::start(&h).is_ok() {
+                    let _ = b.open_full(&h, Url::parse("eywa://tor").unwrap(), true, true, true);
                 } else if opened == 0 {
                     let _ = b.open(&h, Url::parse("eywa://newtab").unwrap(), true);
                 }
@@ -1850,6 +2100,25 @@ pub fn run() {
                     b.flush_dirty(&h);
                     b.flush_session();
                     n += 1;
+                    // ambient mode: the frame takes the colour of the video in the active tab
+                    if n % 2 == 0 && ambient::is_on(&b.store.settings.lock().custom) {
+                        let active = b.inner.lock().active;
+                        if let Some(id) = active {
+                            if let Some(t) = h.get_webview(&label(id)) {
+                                let b2 = b.clone();
+                                let h2 = h.clone();
+                                let _ = t.eval_with_callback("window.__eywaTint||''", move |res| {
+                                    let c: String = serde_json::from_str(&res).unwrap_or_default();
+                                    let c = Some(c).filter(|c| !c.is_empty() && c.len() < 40 && c.chars().all(|ch| ch.is_ascii_digit() || "rgb(),".contains(ch)));
+                                    let same = b2.inner.lock().tabs.iter().any(|t| t.id == id && t.vtint == c);
+                                    if !same {
+                                        b2.update(id, |t| t.vtint = c);
+                                        b2.changed(&h2);
+                                    }
+                                });
+                            }
+                        }
+                    }
                     // the all-time counter is written to disk every ~15 s when it changed
                     if n % 38 == 0 {
                         let now = b.store.stats.lock().blocked;
@@ -1884,16 +2153,33 @@ pub fn run() {
             let h = handle.clone();
             std::thread::spawn(move || loop {
                 std::thread::sleep(Duration::from_secs(60));
-                if !b.store.settings.lock().memory_saver {
+                let (on, after, keep) = {
+                    let s = b.store.settings.lock();
+                    let mins = match s.memory_level.as_str() {
+                        "moderate" => 60,
+                        "maximum" => 5,
+                        _ => 15,
+                    };
+                    (s.memory_saver, Duration::from_secs(mins * 60), s.keep_active.clone())
+                };
+                if !on {
                     continue;
                 }
+                // "always keep these sites active"
+                let kept = |url: &str| {
+                    let host = Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string())).unwrap_or_default();
+                    keep.iter().any(|k| {
+                        let k = k.trim().trim_start_matches("www.");
+                        !k.is_empty() && (host == k || host.ends_with(&format!(".{k}")))
+                    })
+                };
                 let sleepy: Vec<u32> = {
                     let g = b.inner.lock();
                     let seen = b.last_seen.lock();
                     g.tabs
                         .iter()
-                        .filter(|t| !t.asleep && !t.audible && t.url.starts_with("http") && !g.tab_rects.contains_key(&t.id))
-                        .filter(|t| seen.get(&t.id).map(|s| s.elapsed() > Duration::from_secs(15 * 60)).unwrap_or(false))
+                        .filter(|t| !t.asleep && !t.audible && t.url.starts_with("http") && !g.tab_rects.contains_key(&t.id) && !kept(&t.url))
+                        .filter(|t| seen.get(&t.id).map(|s| s.elapsed() > after).unwrap_or(false))
                         .map(|t| t.id)
                         .collect()
                 };
@@ -2017,7 +2303,12 @@ pub fn run() {
             settings_reset,
             tab_memory,
             window_private,
+            ext_confirm,
+            copy_image,
+            set_app_icon,
+            ext_load_local,
             open_proxy_settings,
+            is_pinned,
             import_sources,
             import_run,
             update_install,

@@ -1,5 +1,5 @@
 // what our right-click menu on a page shows (the frame uses it for the size, the popup layer draws it)
-export type PageTarget = { tab: number; x: number; y: number; kind: "page" | "image" | "video" | "audio" | "text"; link: string; src: string; selection: string; editable: boolean; page: string; translate?: string | null };
+export type PageTarget = { ui?: boolean; tab: number; x: number; y: number; kind: "page" | "image" | "video" | "audio" | "text"; link: string; src: string; selection: string; editable: boolean; page: string; translate?: string | null };
 export type MenuItem = { id: string; label: string; keys?: string } | "sep";
 
 export function pageMenu(t: PageTarget): MenuItem[] {
@@ -22,12 +22,29 @@ export function pageMenu(t: PageTarget): MenuItem[] {
   }
   if (t.src && (t.kind === "image" || t.kind === "video" || t.kind === "audio")) {
     const what = t.kind === "image" ? "image" : t.kind;
-    out.push({ id: "src-tab", label: `Open ${what} in new tab` }, { id: "src-save", label: `Save ${what} as…` }, { id: "src-copy", label: `Copy ${what} address` });
-    if (t.kind === "image" && !t.link) out.push({ id: "src-qr", label: "QR code for this image" });
+    const web = /^https?:/.test(t.src);
+    if (web) out.push({ id: "src-tab", label: `Open ${what} in new tab` });
+    out.push({ id: "src-save", label: `Save ${what} as…` });
+    if (t.kind === "image") out.push({ id: "img-copy", label: "Copy image" });
+    if (web) out.push({ id: "src-copy", label: `Copy ${what} address` });
+    if (t.kind === "image" && web) out.push({ id: "img-lens", label: "Search image with Google Lens" });
     out.push("sep");
   }
   if (t.editable) {
-    out.push({ id: "cut", label: "Cut", keys: "Ctrl+X" }, { id: "copy", label: "Copy", keys: "Ctrl+C" }, { id: "paste", label: "Paste", keys: "Ctrl+V" }, { id: "all", label: "Select all", keys: "Ctrl+A" }, "sep");
+    out.push(
+      { id: "emoji", label: "Emoji", keys: "Win+." },
+      "sep",
+      { id: "undo", label: "Undo", keys: "Ctrl+Z" },
+      { id: "redo", label: "Redo", keys: "Ctrl+Y" },
+      "sep",
+      { id: "cut", label: "Cut", keys: "Ctrl+X" },
+      { id: "copy", label: "Copy", keys: "Ctrl+C" },
+      { id: "paste", label: "Paste", keys: "Ctrl+V" },
+      { id: "paste-plain", label: "Paste as plain text", keys: "Ctrl+Shift+V" },
+      { id: "all", label: "Select all", keys: "Ctrl+A" },
+    );
+    if (t.ui) return out;
+    out.push("sep");
   } else if (sel) {
     const short = sel.length > 24 ? `${sel.slice(0, 24)}…` : sel;
     out.push({ id: "copy", label: "Copy", keys: "Ctrl+C" }, { id: "search", label: `Search for “${short}”` }, "sep");

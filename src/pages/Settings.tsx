@@ -69,6 +69,7 @@ const SECTIONS = [
   { id: "tabs", name: "Tabs and layout", icon: L.AppWindow },
   { id: "search", name: "Search engine", icon: L.Search },
   { id: "default", name: "Default browser", icon: L.Monitor },
+  { id: "autofill", name: "Autofill and passwords", icon: L.KeyRound },
   { id: "startup", name: "On startup", icon: L.Power },
   { id: "languages", name: "Languages", icon: L.Languages },
   { id: "accessibility", name: "Accessibility", icon: L.Accessibility },
@@ -81,6 +82,27 @@ const SECTIONS = [
   { id: "extensions", name: "Extensions", icon: IPuzzle },
   { id: "about", name: "About Eywa", icon: L.Info },
 ] as const;
+
+/** the big title + one line on top of each section (comet style) */
+const INTRO: Record<string, [string, string]> = {
+  you: ["You and Eywa", "Your profile, sync across your devices and bringing things over from another browser."],
+  privacy: ["Privacy and security", "Shields, cookies, what sites may do and what Eywa keeps."],
+  performance: ["Performance", "Memory saver, sites that stay awake and the tab hover card."],
+  customize: ["Make it yours", "The buttons in your toolbar, corners, animations and your own styles."],
+  appearance: ["Themes and new tab", "The app icon, the theme and what a new tab looks like."],
+  tabs: ["Tabs and layout", "Where your tabs go and how the window is laid out."],
+  search: ["Search engine", "Where searches from the address bar go, in normal and private windows."],
+  default: ["Default browser", "Open links from other apps in Eywa."],
+  autofill: ["Autofill and passwords", "Saving passwords and filling in forms, kept on this PC."],
+  startup: ["On startup", "What Eywa shows when it opens."],
+  languages: ["Languages", "The languages websites use, and translating pages."],
+  accessibility: ["Accessibility", "Making pages easier to see and to use."],
+  system: ["System", "Graphics acceleration and your computer's proxy."],
+  downloads: ["Downloads", "Where files go and whether Eywa asks first."],
+  shortcuts: ["Keyboard shortcuts", "Everything you can do from the keyboard."],
+  reset: ["Reset settings", "Put Eywa's settings back to how they came."],
+  about: ["About Eywa", "The version you have, updates and the people behind it."],
+};
 
 /** the section on screen ("*" while searching: everything, filtered) */
 const Sec = createContext("you");
@@ -191,9 +213,10 @@ export function SettingsPage() {
   return (
     <Query.Provider value="">
       <Sec.Provider value={query ? "*" : sec}>
-        <div className="min-h-screen" style={{ background: "var(--strip)" }}>
+        <div className="settings-page relative min-h-screen" style={{ background: "var(--strip)" }}>
+          <div aria-hidden className="settings-glow pointer-events-none absolute inset-x-0 top-0 h-[360px]" />
           {/* the bar across the top: title left, search in the middle (like comet) */}
-          <header className="sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ background: "var(--strip)", borderColor: "var(--line)" }}>
+          <header className="settings-head sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ borderColor: "var(--line)" }}>
             <p className="flex w-[250px] shrink-0 items-center gap-2.5">
               <CometMark size={22} />
               <span className="text-[19px] font-semibold tracking-[-0.01em]">Settings</span>
@@ -213,7 +236,7 @@ export function SettingsPage() {
             <div className="w-[250px] shrink-0" />
           </header>
           <div className="flex">
-            <nav className="sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 overflow-y-auto px-3 py-4">
+            <nav className="settings-nav sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 overflow-y-auto px-3 py-4">
               {SECTIONS.map((x, i) =>
                 x.id === "-" ? (
                   <div key={i} className="mx-3 my-3 h-px" style={{ background: "var(--line)" }} />
@@ -221,8 +244,7 @@ export function SettingsPage() {
                   <button
                     key={x.id}
                     onClick={() => go(x.id)}
-                    className={`row mb-0.5 w-full text-left text-[14px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}
-                    style={!query && sec === x.id ? { color: "var(--accent)" } : undefined}
+                    className={`nav-item row mb-0.5 w-full text-left text-[14px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}
                   >
                     {x.id === "about" ? <CometMark size={18} /> : <x.icon size={18} strokeWidth={1.75} />}
                     <span className="flex-1">{x.name}</span>
@@ -234,7 +256,13 @@ export function SettingsPage() {
             </nav>
             <main data-searching={query ? "" : undefined} className="min-w-0 flex-1 px-10 pb-24 pt-8">
               <SearchFilter query={query} dep={s} />
-              <div id="settings-body" className="mx-auto max-w-[720px]">
+              <div id="settings-body" key={query ? "q" : sec} className="settings-body relative mx-auto max-w-[720px]">
+                {!query && INTRO[sec] && (
+                  <div className="settings-intro">
+                    <h1 className="text-[28px] font-semibold tracking-[-0.02em]">{INTRO[sec][0]}</h1>
+                    <p className="mt-1.5 text-[13.5px] text-fg/55">{INTRO[sec][1]}</p>
+                  </div>
+                )}
                 <Start s={s} set={set} />
                 <Privacy s={s} set={set} />
                 <Customize s={s} set={set} />
@@ -451,6 +479,7 @@ function Appearance({ s, set }: P) {
   return (
     <>
       <Part id="appearance">
+      <AppIcon s={s} />
       <H>Theme</H>
       {has("theme themes colour color dark light retro xp windows") &&
         GROUPS.map((g) => (
@@ -746,35 +775,66 @@ function ThemeCard({
 }
 
 function Search({ s, set }: P) {
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<null | "normal" | "private">(null);
   const cur = SEARCH_ENGINES.find((e) => e.id === s.search) ?? SEARCH_ENGINES[0];
+  const priv = SEARCH_ENGINES.find((e) => e.id === s.search_private);
+  const line = (title: string, sub: string, e: { url: string; name: string } | undefined, which: "normal" | "private") => (
+    <div className="px-4 py-3.5">
+      <p className="text-[13.5px]">{title}</p>
+      <p className="mt-0.5 text-[12px] text-fg/50">{sub}</p>
+      <div className="mt-3 flex items-center gap-3">
+        <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-fg/[0.06]">{e ? <Favicon url={e.url} size={17} /> : <L.Copy size={15} className="text-fg/50" />}</span>
+        <span className="flex-1 text-[13.5px] font-medium">{e ? e.name : `Same as normal windows (${cur.name})`}</span>
+        <button className="pill-outline" onClick={() => setPicking(which)}>
+          Change
+        </button>
+      </div>
+    </div>
+  );
   return (
     <Part id="search">
       <H>Search engine</H>
       <div className="card divide-y divide-fg/10">
-        <Row icon={<MagnifyingGlass size={18} />} title="Search engine used in the address bar" sub="What you type that isn't a web address is searched here.">
-          <button className="btn !pl-2.5" onClick={() => setPicking(true)}>
-            <Favicon url={cur.url} size={16} />
-            {cur.name}
-            <L.ChevronDown size={14} className="text-fg/45" />
-          </button>
-        </Row>
+        {line("Normal windows", "The search engine used in the address bar.", cur, "normal")}
+        {line("Private windows and tabs", "The search engine used in the address bar of private tabs and windows.", priv, "private")}
         <Row icon={<L.TextCursorInput size={18} />} title="Show search suggestions" sub="While you type in the address bar. What you type is sent to DuckDuckGo for the suggestions.">
           <Switch on={s.search_suggestions ?? true} onChange={(v) => set({ search_suggestions: v })} />
         </Row>
       </div>
-      {picking && <EnginePicker value={s.search} onClose={() => setPicking(false)} onPick={(id) => (set({ search: id }), setPicking(false))} />}
+      {picking && (
+        <EnginePicker
+          value={picking === "normal" ? s.search : s.search_private || ""}
+          same={picking === "private" ? cur.name : undefined}
+          onClose={() => setPicking(null)}
+          onPick={(id) => {
+            set(picking === "normal" ? { search: id } : { search_private: id });
+            setPicking(null);
+          }}
+        />
+      )}
     </Part>
   );
 }
 
 /** comet's "choose your search engine" box: every engine with its icon, pick one, then set it */
-function EnginePicker({ value, onPick, onClose }: { value: string; onPick: (id: string) => void; onClose: () => void }) {
+function EnginePicker({ value, onPick, onClose, same }: { value: string; onPick: (id: string) => void; onClose: () => void; same?: string }) {
   const [sel, setSel] = useState(value);
   return (
     <Modal title="Choose your search engine" onClose={onClose} w={480}>
       <p className="mx-auto mt-1.5 max-w-[360px] text-center text-[12.5px] leading-relaxed text-fg/55">Used when you search from the address bar. You can change it here any time.</p>
       <div className="mx-5 mt-5 max-h-[52vh] overflow-y-auto rounded-2xl p-1 ring-1 ring-fg/10">
+        {same !== undefined && (
+          <button onClick={() => setSel("")} className={`engine-row stagger flex h-[52px] w-full items-center gap-3.5 rounded-xl px-3.5 text-left ${sel === "" ? "on" : ""}`}>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-fg/[0.06]">
+              <L.Copy size={16} className="text-fg/60" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium">Same as normal windows</span>
+              <span className="block truncate text-[11.5px] text-fg/40">{same}</span>
+            </span>
+            <span className="radio" />
+          </button>
+        )}
         {SEARCH_ENGINES.map((e, i) => (
           <button
             key={e.id}
@@ -845,7 +905,7 @@ function Languages({ s, set }: P) {
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           {changed ? (
             <span className="flex items-center gap-2 text-[12.5px] text-fg/60">
-              <L.RotateCw size={14} style={{ color: "var(--accent)" }} /> Takes effect when Eywa restarts
+              <L.Check size={14} style={{ color: "var(--accent)" }} /> Saved. Pages you load from now on use it
             </span>
           ) : (
             <span />
@@ -1070,21 +1130,8 @@ function Privacy({ s, set }: P) {
         </Row>
       </div>
       </Part>
-      <Part id="performance">
-      <H>Performance</H>
-      <div className="card">
-        <Row
-          icon={<Lightning size={18} />}
-          title="Memory saver"
-          sub="Tabs you haven't opened for 15 minutes sleep and wake up when you click them."
-        >
-          <Switch
-            on={s.memory_saver}
-            onChange={(v) => set({ memory_saver: v })}
-          />
-        </Row>
-      </div>
-      </Part>
+      <Performance s={s} set={set} />
+      <Autofill s={s} set={set} />
       <Part id="privacy">
       <H>Site settings</H>
       <div className="card p-1.5">
@@ -1471,7 +1518,7 @@ function Customize({ s, set }: P) {
         <Row icon={<L.Rows3 size={18} strokeWidth={1.75} />} title="Density" sub="How tall the tab and address bars are.">
           <Seg value={c.density ?? "normal"} options={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} onChange={(v) => put({ density: v })} />
         </Row>
-        <Row icon={<L.Sun size={18} strokeWidth={1.75} />} title="Ambient mode" sub="The frame around the page glows in the site's own colour.">
+        <Row icon={<L.Sun size={18} strokeWidth={1.75} />} title="Ambient mode" sub="Playing videos light up the page around them with their own colours, and the frame glows along with the site and the video.">
           <Switch on={!!c.ambient} onChange={(v) => put({ ambient: v })} />
         </Row>
         <Row icon={<L.PanelTop size={18} strokeWidth={1.75} />} title="Tab style" sub="For tabs on top and the one-row layout.">
@@ -1486,6 +1533,7 @@ function Customize({ s, set }: P) {
             ["shields", "Shields", L.ShieldCheck],
             ["split", "Split view", L.Columns2],
             ["ambient", "Ambient mode on / off", L.SunMedium],
+            ["assistant", "Assistant", L.Sparkles],
             ["reader", "Reader mode (in the address bar)", L.BookOpenText],
             ["star", "Bookmark star (in the address bar)", L.Star],
             ["downloads", "Downloads (after a download)", L.Download],
@@ -1557,4 +1605,174 @@ function Customize({ s, set }: P) {
       </div>
     </Part>
   );
+}
+
+function Performance({ s, set }: P) {
+  const [adding, setAdding] = useState(false);
+  const [site, setSite] = useState("");
+  const keep = s.keep_active ?? [];
+  const level = s.memory_level ?? "balanced";
+  const levels: [NonNullable<Settings["memory_level"]>, string, string][] = [
+    ["moderate", "Moderate", "Tabs sleep after an hour without you looking at them."],
+    ["balanced", "Balanced (recommended)", "Tabs sleep after 15 minutes."],
+    ["maximum", "Maximum", "Tabs sleep after 5 minutes. Saves the most memory."],
+  ];
+  return (
+    <Part id="performance">
+      <H>Memory</H>
+      <div className="card">
+        <Row icon={<Lightning size={18} />} title="Memory saver" sub="Eywa frees the memory of tabs you aren't using, so the tabs you are using stay fast. They wake up as soon as you click them.">
+          <Switch on={s.memory_saver} onChange={(v) => set({ memory_saver: v })} />
+        </Row>
+        <div className={`px-3 pb-3 transition-opacity ${s.memory_saver ? "" : "pointer-events-none opacity-40"}`}>
+          {levels.map(([id, name, sub]) => (
+            <button key={id} className={`engine-row flex w-full items-center gap-3.5 rounded-xl px-3 py-2.5 text-left ${level === id ? "on" : ""}`} onClick={() => set({ memory_level: id })}>
+              <span className="radio" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13.5px]">{name}</span>
+                <span className="block text-[12px] text-fg/50">{sub}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="card mt-3">
+        <div className="flex items-center gap-4 px-4 py-3.5">
+          <span className="text-fg/60">
+            <L.Pin size={18} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px]">Always keep these sites active</span>
+            <span className="block text-[12px] text-fg/50">They never go to sleep (music, chats, dashboards).</span>
+          </span>
+          <button className="pill-outline" onClick={() => setAdding(true)}>
+            Add
+          </button>
+        </div>
+        <div className="border-t border-fg/10 p-1.5">
+          {keep.length === 0 && <p className="px-3 py-2.5 text-[12.5px] text-fg/45">No sites added</p>}
+          {keep.map((k) => (
+            <div key={k} className="row stagger">
+              <Favicon url={`https://${k}`} size={16} />
+              <span className="flex-1 text-[13px]">{k}</span>
+              <button className="ib !h-7 !w-7" title="Remove" onClick={() => set({ keep_active: keep.filter((x) => x !== k) })}>
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+      <H>Tab hover card</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.PanelTop size={18} />} title="Show a card when you rest the mouse on a tab" sub="The page title and the site.">
+          <Switch on={s.hover_card ?? true} onChange={(v) => set({ hover_card: v })} />
+        </Row>
+        <Row icon={<L.Gauge size={18} />} title="Show memory usage on the card" sub="How much memory the tab uses right now.">
+          <Switch on={s.hover_memory ?? true} onChange={(v) => set({ hover_memory: v })} />
+        </Row>
+      </div>
+      {adding && (
+        <Modal title="Keep a site active" onClose={() => setAdding(false)} w={400}>
+          <form
+            className="px-6 pb-6 pt-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              let h = site.trim().toLowerCase();
+              try {
+                h = new URL(/^[a-z]+:\/\//.test(h) ? h : `https://${h}`).hostname.replace(/^www\./, "");
+              } catch {
+                return;
+              }
+              if (h && !keep.includes(h)) set({ keep_active: [...keep, h] });
+              setSite("");
+              setAdding(false);
+            }}
+          >
+            <label className="block text-[12px] font-medium text-fg/60">Site</label>
+            <input autoFocus className="field mt-1.5 h-10 w-full rounded-xl px-3.5 text-[13.5px]" value={site} onChange={(e) => setSite(e.target.value)} placeholder="open.spotify.com" spellCheck={false} />
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" className="btn" onClick={() => setAdding(false)}>
+                Cancel
+              </button>
+              <button className="btn primary" disabled={!site.trim()}>
+                Add
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </Part>
+  );
+}
+
+/** windows' own password manager and autofill, as they work inside pages */
+function Autofill({ s, set }: P) {
+  return (
+    <Part id="autofill">
+      <H>Autofill and passwords</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.KeyRound size={18} />} title="Offer to save passwords" sub="When you sign in, Eywa offers to remember the password and fills it in next time. Kept on this PC.">
+          <Switch on={s.save_passwords ?? true} onChange={(v) => set({ save_passwords: v })} />
+        </Row>
+        <Row icon={<L.TextCursorInput size={18} />} title="Fill in forms" sub="Names, addresses and other things you typed into forms before.">
+          <Switch on={s.autofill ?? true} onChange={(v) => set({ autofill: v })} />
+        </Row>
+      </div>
+      <p className="mt-2 px-1 text-[12px] text-fg/45">Switching these applies to tabs you open afterwards.</p>
+    </Part>
+  );
+}
+
+/** eywa's app icon: the window, the taskbar and your shortcuts */
+const APP_ICONS: [string, string][] = [
+  ["comet", "Comet"],
+  ["teal-solo", "Teal"],
+  ["violet-solo", "Violet"],
+  ["rose-solo", "Rose"],
+  ["gold-solo", "Gold"],
+  ["mint-solo", "Mint"],
+  ["night", "Night"],
+  ["teal", "Deep teal"],
+  ["nebula", "Nebula"],
+  ["sunrise", "Sunrise"],
+  ["aurora", "Aurora"],
+  ["gold", "Golden"],
+  ["mono", "Light"],
+];
+function AppIcon({ s }: { s: Settings }) {
+  const cur = s.app_icon ?? "comet";
+  const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <>
+      <H>App icon</H>
+      <p className="hint mb-3 text-[13px] text-fg/55">The icon of Eywa's window, the taskbar and your desktop and start menu shortcuts.</p>
+      <p className="mb-2 text-[12px] font-semibold text-fg/50">Just the comet</p>
+      <div className="mb-4 flex flex-wrap gap-2.5">{APP_ICONS.slice(0, 6).map(([id, name], i) => tile(id, name, i))}</div>
+      <p className="mb-2 text-[12px] font-semibold text-fg/50">Badges</p>
+      <div className="mb-6 flex flex-wrap gap-2.5">{APP_ICONS.slice(6).map(([id, name], i) => tile(id, name, i + 6))}</div>
+    </>
+  );
+  function tile(id: string, name: string, i: number) {
+    return (
+          <button
+            key={id}
+            title={name}
+            className={`appicon-tile stagger ${cur === id ? "on" : ""}`}
+            style={{ animationDelay: `${i * 30}ms` }}
+            onClick={async () => {
+              setBusy(id);
+              await invoke("set_app_icon", { id }).catch(() => {});
+              setBusy(null);
+            }}
+          >
+            <img src={`/appicons/${id}.png`} alt="" className={`h-14 w-14 ${busy === id ? "animate-pulse" : ""}`} draggable={false} />
+            <span className="text-[11.5px] text-fg/70">{name}</span>
+            {cur === id && (
+              <span className="appicon-check">
+                <L.Check size={11} strokeWidth={3} />
+              </span>
+            )}
+          </button>
+    );
+  }
 }

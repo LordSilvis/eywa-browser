@@ -4,6 +4,7 @@ import { Detective, LockSimple, MagnifyingGlass, Warning } from "@phosphor-icons
 import { calc, invoke, on, type Suggestions, type Tab } from "@/lib/api";
 import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
+import { useSettings } from "@/lib/hooks";
 
 export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc"; label: string; sub?: string; input: string };
 
@@ -19,6 +20,7 @@ function shown(url: string) {
 export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; right?: React.ReactNode }>(function Omnibox({ tab, right }, ref) {
   const input = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  const [settings] = useSettings();
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState("");
   const [items, setItems] = useState<Item[]>([]);
@@ -144,7 +146,20 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         onMouseDown={(e) => {
           if (focused || !tab?.url.startsWith("http")) return;
           e.preventDefault();
-          openPanel({ kind: "siteinfo", url: tab.url, id: tab.id }, e.currentTarget, 340, 300, "left");
+          {
+            // taller when the site has permissions (each a row, plus "reset permissions")
+            let host = "";
+            try {
+              host = new URL(tab.url).hostname;
+            } catch {
+              /* */
+            }
+            const n = Object.keys(settings?.permissions ?? {}).filter((k) => {
+              const h = k.split("|")[0];
+              return h === host || h === host.replace(/^www\./, "");
+            }).length;
+            openPanel({ kind: "siteinfo", url: tab.url, id: tab.id }, e.currentTarget, 340, 286 + n * 44 + (n ? 48 : 0), "left");
+          }
         }}
       >
         {focused || !tab || tab.url === "eywa://newtab" ? (

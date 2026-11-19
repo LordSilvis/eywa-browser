@@ -16,8 +16,10 @@ const tabs: Tab[] = [
   mk(3, "https://github.com/lordsilvis", "GitHub", { blocked: 4 }),
   mk(5, "https://www.reddit.com/", "reddit", { asleep: true }),
   mk(6, "https://classroom.google.com/", "Classroom", { workspace: 2 }),
-  mk(4, "eywa://newtab", ""),
+  mk(4, `eywa://${qs("page") ?? "newtab"}`, "", { private: qs("private") === "1" }),
 ];
+// dev preview of a private window: every tab private
+if (qs("pw") === "1") tabs.forEach((t) => (t.private = true));
 let active = 4;
 let next = 7;
 const history: HistoryItem[] = [
@@ -98,8 +100,10 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         return null;
       case "save_url":
         return null;
+      case "is_pinned":
+        return qs("shot") === "1";
       case "is_default":
-        return false;
+        return qs("shot") === "1";
       case "tor_status":
         return { running: true, progress: 45, ready: false, error: null };
       case "tab_new_tor":
@@ -133,6 +137,10 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       }
       case "settings_get":
         return { ...settings };
+      case "set_app_icon":
+        settings.app_icon = String(a.id);
+        fakeEmit("settings", { ...settings });
+        return null;
       case "settings_set":
         Object.assign(settings, a.settings);
         fakeEmit("settings", { ...settings });
@@ -197,7 +205,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.8.5", os: "windows" };
+        return { version: "0.9.3", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

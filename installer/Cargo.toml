@@ -1,6 +1,6 @@
 [package]
 name = "eywa-installer"
-version = "0.8.5"
+version = "0.9.3"
 edition = "2021"
 description = "eywa's own installer"
 

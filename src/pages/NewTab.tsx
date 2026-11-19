@@ -1,7 +1,8 @@
 // the new tab page: the theme's picture, shields stats, clock, search and your most used sites.
 // a private tab gets its own page saying what private means
 import { useEffect, useRef, useState } from "react";
-import { Detective, Gear, MagnifyingGlass, PaintBrush } from "@phosphor-icons/react";
+import { Detective, DotsThree, Gear, MagnifyingGlass, PaintBrush, Plus } from "@phosphor-icons/react";
+import { Modal } from "./Account";
 import { hostOf, invoke, SEARCH_ENGINES, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { customOf } from "@/lib/custom";
@@ -64,7 +65,7 @@ function NormalTab() {
   const theme = useTheme();
   const wall = useWallpaper();
   const look = useLook();
-  const [settings] = useSettings();
+  const [settings, setSettings] = useSettings();
   const [now, setNow] = useState(() => new Date());
   const [sites, setSites] = useState<{ url: string; title: string }[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -80,10 +81,30 @@ function NormalTab() {
     return () => clearTimeout(t);
   }, []);
 
+  // your shortcuts: only the ones you added (most visited only if you pick that in customize)
+  const ntc = customOf(settings).newtab ?? {};
+  const mode = ntc.sites ?? "mine";
+  const links = ntc.links;
   useEffect(() => {
-    Promise.all([invoke<HistoryItem[]>("top_sites"), invoke<Bookmark[]>("bookmarks")])
-      .then(([top, bm]) => setSites([...top, ...bm].filter((x, i, a) => a.findIndex((y) => hostOf(y.url) === hostOf(x.url)) === i).slice(0, 8)))
-      .catch(() => {});
+    if (!settings) return;
+    if (mode === "auto") {
+      Promise.all([invoke<HistoryItem[]>("top_sites"), invoke<Bookmark[]>("bookmarks")])
+        .then(([top, bm]) => setSites([...top, ...bm].filter((x, i, a) => a.findIndex((y) => hostOf(y.url) === hostOf(x.url)) === i).slice(0, 8)))
+        .catch(() => {});
+    } else if (links) setSites(links);
+    // never edited yet: start with your bookmarks (you added those yourself)
+    else
+      invoke<Bookmark[]>("bookmarks")
+        .then((bm) => setSites(bm.slice(0, 8).map((b) => ({ url: b.url, title: b.title }))))
+        .catch(() => {});
+  }, [!!settings, mode, JSON.stringify(links)]);
+  const saveLinks = (l: { url: string; title: string }[]) => {
+    const c = customOf(settings);
+    setSettings({ custom: { ...c, newtab: { ...c.newtab, sites: "mine", links: l } } } as Partial<Settings>);
+    setSites(l);
+  };
+  const [adding, setAdding] = useState<null | { url: string; title: string; i: number }>(null);
+  useEffect(() => {
     invoke<Stats>("stats").then(setStats).catch(() => {});
     invoke<{ version: string }>("app_info").then((i) => setVersion(i.version)).catch(() => {});
   }, []);
@@ -111,6 +132,8 @@ function NormalTab() {
   if (layout === "classic06") return wrap("classic06", <ClassicTab {...props} />);
   if (layout === "focus") return <FocusTab {...props} pixelated={bg.pixelated} />;
   const nt = customOf(settings).newtab ?? {};
+  if (layout === "clock") return <ClockTab {...props} pixelated={bg.pixelated} now={now} />;
+  if (layout === "orbit") return <OrbitTab {...props} pixelated={bg.pixelated} />;
   if (layout === "spotlight") return <SpotlightTab {...props} pixelated={bg.pixelated} wordmark={nt.wordmark ?? true} />;
   if (layout === "feed") return <FeedTab {...props} pixelated={bg.pixelated} feeds={nt.feeds?.length ? nt.feeds : defaultFeeds()} showNews={nt.news ?? true} />;
   if (layout === "launch") return <LaunchTab {...props} pixelated={bg.pixelated} google={(settings as Settings | null)?.search === "google"} />;
@@ -128,7 +151,7 @@ function NormalTab() {
       </button>
 
       <div className="relative z-10 flex h-full flex-col items-center px-6 pt-[9vh]">
-        {sites.length > 0 && (customOf(settings).newtab?.shortcuts ?? true) && (
+        {(sites.length > 0 || mode === "mine") && (customOf(settings).newtab?.shortcuts ?? true) && (
           <div className="flex flex-wrap justify-center gap-x-3 gap-y-3">
             {sites.map((s) => (
               <button
@@ -136,15 +159,57 @@ function NormalTab() {
                 title={s.url}
                 onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: s.url, background: true }) : invoke("go", { input: s.url }))}
                 onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: s.url, background: true })}
-                className="tile flex w-[84px] flex-col items-center gap-2"
+                className="tile relative flex w-[84px] flex-col items-center gap-2"
               >
                 <span className={`glass grid h-[68px] w-[68px] place-items-center ${theme.pixel ? "rounded-none" : "rounded-[18px]"}`}>
                   <Favicon url={s.url} size={30} />
                 </span>
                 <span className="w-full truncate text-center text-[12.5px] font-medium text-fg/95 [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">{s.title || hostOf(s.url)}</span>
+                {mode === "mine" && (
+                  <span
+                    role="button"
+                    title="Edit or remove"
+                    className="tile-edit"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setAdding({ ...s, i: sites.indexOf(s) });
+                    }}
+                  >
+                    <DotsThree size={14} weight="bold" />
+                  </span>
+                )}
               </button>
             ))}
+            {mode === "mine" && sites.length < 12 && (
+              <button className="tile flex w-[84px] flex-col items-center gap-2" title="Add a shortcut" onClick={() => setAdding({ url: "", title: "", i: -1 })}>
+                <span className={`glass grid h-[68px] w-[68px] place-items-center ${theme.pixel ? "rounded-none" : "rounded-[18px]"}`}>
+                  <Plus size={24} />
+                </span>
+                <span className="w-full truncate text-center text-[12.5px] font-medium text-fg/80 [text-shadow:0_1px_4px_rgba(0,0,0,0.7)]">Add shortcut</span>
+              </button>
+            )}
           </div>
+        )}
+        {adding && (
+          <ShortcutDialog
+            init={adding}
+            onClose={() => setAdding(null)}
+            onSave={(v) => {
+              const l = [...sites];
+              if (adding.i >= 0) l[adding.i] = v;
+              else l.push(v);
+              saveLinks(l);
+              setAdding(null);
+            }}
+            onRemove={
+              adding.i >= 0
+                ? () => {
+                    saveLinks(sites.filter((_, j) => j !== adding.i));
+                    setAdding(null);
+                  }
+                : undefined
+            }
+          />
         )}
         <div className="mb-6 mt-[7vh] flex min-h-[20px] items-center gap-3 [filter:drop-shadow(0_2px_14px_rgba(0,0,0,0.45))]">
           {(customOf(settings).newtab?.wordmark ?? true) && (theme.pixel ? <span className="font-pixel text-[30px] tracking-tight">Eywa</span> : <span className="serif text-[64px] leading-none">Eywa</span>)}
@@ -704,6 +769,124 @@ function FeedTab({ sky, sites, engine, bgCss, pixelated, feeds, showNews }: Skin
       </div>
       <button className="fixed bottom-5 right-5 z-30 grid h-11 w-11 place-items-center rounded-full shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)]" style={{ background: "var(--accent)", color: "var(--page)" }} title="Customize" onClick={() => openCustomize()}>
         <PaintBrush size={18} weight="bold" />
+      </button>
+    </div>
+  );
+}
+
+/** add / change a shortcut on the new tab page */
+function ShortcutDialog({ init, onSave, onClose, onRemove }: { init: { url: string; title: string }; onSave: (v: { url: string; title: string }) => void; onClose: () => void; onRemove?: () => void }) {
+  const [title, setTitle] = useState(init.title);
+  const [url, setUrl] = useState(init.url);
+  const fixed = (() => {
+    const u = url.trim();
+    if (!u) return "";
+    const full = /^[a-z]+:\/\//i.test(u) ? u : `https://${u}`;
+    try {
+      return new URL(full).protocol.startsWith("http") ? full : "";
+    } catch {
+      return "";
+    }
+  })();
+  return (
+    <Modal title={onRemove ? "Edit shortcut" : "Add shortcut"} onClose={onClose} w={420}>
+      <div className="mx-auto mt-4 grid h-14 w-14 place-items-center rounded-[18px] bg-fg/[0.06] ring-1 ring-fg/10">{fixed ? <Favicon url={fixed} size={28} /> : <Plus size={22} className="text-fg/40" />}</div>
+      <form
+        className="px-6 pb-6 pt-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (fixed) onSave({ url: fixed, title: title.trim() || hostOf(fixed) });
+        }}
+      >
+        <label className="block text-[12px] font-medium text-fg/60">Name</label>
+        <input className="field mt-1.5 h-10 w-full rounded-xl px-3.5 text-[13.5px]" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. YouTube" />
+        <label className="mt-3.5 block text-[12px] font-medium text-fg/60">Web address</label>
+        <input autoFocus className="field mt-1.5 h-10 w-full rounded-xl px-3.5 text-[13.5px]" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="youtube.com" spellCheck={false} />
+        <div className="mt-5 flex items-center gap-2">
+          {onRemove && (
+            <button type="button" className="btn !text-[#ff8a80]" onClick={onRemove}>
+              Remove
+            </button>
+          )}
+          <span className="flex-1" />
+          <button type="button" className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={!fixed}>
+            {onRemove ? "Save" : "Add"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** "clock": the time big and thin in the middle, the date, a glass search, your shortcuts */
+function ClockTab({ sky, sites, engine, bgCss, pixelated, now }: SkinProps & { pixelated: boolean; now: Date }) {
+  const time = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const date = now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  return (
+    <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
+      <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {sky && <Sky />}
+      <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_45%,transparent,rgba(0,0,0,0.45))]" />
+      <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[6vh]">
+        <p className="welcome-rise text-[13px] font-medium uppercase tracking-[0.28em] text-white/55">{date}</p>
+        <h1 className="clock-time welcome-rise mt-2 text-[132px] font-extralight leading-none tracking-[-0.04em] tabular-nums" style={{ animationDelay: "0.05s" }}>
+          {time}
+        </h1>
+        <div className="welcome-rise mt-9 w-full max-w-[640px]" style={{ animationDelay: "0.1s" }}>
+          <BigSearch engine={engine} />
+        </div>
+        {sites.length > 0 && (
+          <div className="welcome-rise mt-8 flex max-w-[760px] flex-wrap justify-center gap-1" style={{ animationDelay: "0.16s" }}>
+            {sites.slice(0, 8).map((s) => (
+              <Shortcut key={s.url} s={s} />
+            ))}
+          </div>
+        )}
+      </div>
+      <button className="glass absolute right-5 top-4 z-30 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => openCustomize()}>
+        <Gear size={17} />
+      </button>
+    </div>
+  );
+}
+
+/** "orbit": your shortcuts circle the search like moons, slowly */
+function OrbitTab({ sky, sites, engine, bgCss, pixelated }: SkinProps & { pixelated: boolean }) {
+  const ring = sites.slice(0, 8);
+  return (
+    <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
+      <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {sky && <Sky planets={false} />}
+      <div className="relative z-10 grid h-full place-items-center">
+        <div className="orbit-wrap relative grid h-[min(78vh,640px)] w-[min(78vh,640px)] place-items-center">
+          <span className="orbit-line absolute inset-0 rounded-full" />
+          <span className="orbit-line absolute inset-[16%] rounded-full opacity-60" />
+          <div className="orbit-spin absolute inset-0">
+            {ring.map((s, i) => {
+              const a = (i / Math.max(ring.length, 1)) * Math.PI * 2 - Math.PI / 2;
+              return (
+                <div key={s.url} className="absolute left-1/2 top-1/2" style={{ transform: `translate(-50%, -50%) translate(${Math.cos(a) * 50}cqw, ${Math.sin(a) * 50}cqh)` }}>
+                  <div className="orbit-counter">
+                    <Shortcut s={s} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="welcome-rise relative z-10 flex w-[min(60vh,440px)] flex-col items-center">
+            <CometMark size={46} />
+            <span className="serif mt-2 text-[54px] leading-none">Eywa</span>
+            <div className="mt-6 w-full">
+              <BigSearch engine={engine} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <button className="glass absolute right-5 top-4 z-30 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => openCustomize()}>
+        <Gear size={17} />
       </button>
     </div>
   );

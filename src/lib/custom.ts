@@ -10,11 +10,15 @@ export type Custom = {
   corners?: "sharp" | "soft" | "round";
   density?: "compact" | "normal" | "roomy";
   tabStyle?: TabStyle;
-  toolbar?: { home?: boolean; split?: boolean; reader?: boolean; star?: boolean; downloads?: boolean; shields?: boolean; ambient?: boolean };
-  newtab?: { shortcuts?: boolean; clock?: boolean; wordmark?: boolean; news?: boolean; feeds?: string[] };
+  toolbar?: { home?: boolean; split?: boolean; reader?: boolean; star?: boolean; downloads?: boolean; shields?: boolean; ambient?: boolean; assistant?: boolean };
+  newtab?: { shortcuts?: boolean; sites?: "mine" | "auto"; links?: { url: string; title: string }[]; clock?: boolean; wordmark?: boolean; news?: boolean; feeds?: string[] };
   css?: string;
   /** the frame glows in the page's own colour */
   ambient?: boolean;
+  /** the sidebar assistant (a chatbot id) */
+  ai?: string;
+  /** which side the assistant opens on */
+  aiPlace?: "left" | "right";
 };
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;

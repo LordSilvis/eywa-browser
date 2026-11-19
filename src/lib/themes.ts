@@ -24,7 +24,7 @@ export type Theme = {
   /** a whole different frame style: "block" = pixel game menus, "classic06" = a 2006 website */
   skin?: "block" | "classic06" | "xp" | "seven" | "w98";
   /** the new tab layout this theme comes with (when the new tab is set to "like the theme") */
-  newtab?: "launch" | "focus";
+  newtab?: "launch" | "focus" | "clock" | "orbit";
   /** stars, planets and shooting stars moving on the new tab */
   sky?: boolean;
   /** texture for the tab strip / toolbar (block skin) */
@@ -67,6 +67,12 @@ export const THEMES: Theme[] = [
   { id: "end", name: "The End", group: "Block worlds", strip: "#0b0712", toolbar: "#17111f", field: "#0d0915", page: "#0b0812", panel: "#1d1528", accent: "#e7a6ff", art: "end", pixel: true, skin: "block", stripTile: "obsidian", toolbarTile: "endstone", ...dark },
   { id: "baseplate", name: "Baseplate", group: "Brick worlds", strip: "#2f6f2b", toolbar: "#3d8a38", field: "#2c6528", page: "#1d3a1b", panel: "#2f5f2c", accent: "#f5cd30", art: "baseplate", pixel: true, ...dark },
   { id: "obby", name: "Night obby", group: "Brick worlds", strip: "#070b1d", toolbar: "#10163a", field: "#080d24", page: "#080c1d", panel: "#141b44", accent: "#f5cd30", art: "obby", pixel: true, ...dark },
+  { id: "supernova", name: "Supernova", group: "Eywa", newtab: "orbit", sky: true, strip: "#170f0a", toolbar: "#221710", field: "#1a110b", page: "#120c08", panel: "#2a1c13", accent: "#ffb05c", art: "radial-gradient(50% 40% at 50% 0%,rgba(255,176,92,.26),transparent 70%),radial-gradient(45% 40% at 85% 90%,rgba(255,90,90,.16),transparent 70%),#0e0906", ...dark },
+  { id: "deepspace", name: "Deep space", group: "Eywa", newtab: "clock", sky: true, strip: "#070a14", toolbar: "#0e1322", field: "#0a0e1a", page: "#060912", panel: "#141a2c", accent: "#7aa2ff", art: "radial-gradient(60% 45% at 20% 10%,rgba(122,162,255,.22),transparent 70%),radial-gradient(50% 40% at 90% 85%,rgba(94,240,220,.12),transparent 70%),#05070e", ...dark },
+  { id: "eclipse", name: "Eclipse", group: "Eywa", newtab: "orbit", sky: true, strip: "#0a0a0b", toolbar: "#141416", field: "#0e0e10", page: "#08080a", panel: "#1a1a1d", accent: "#ffd27a", art: "radial-gradient(30% 25% at 50% 30%,rgba(255,210,122,.22),transparent 70%),#060607", ...dark },
+  { id: "lavender", name: "Lavender", group: "Colour", strip: "#e6e0f3", toolbar: "#f6f3fc", field: "#ece6f7", page: "#f4f0fb", panel: "#ffffff", accent: "#7a5af5", art: "radial-gradient(60% 50% at 20% 15%,#e2d8ff,transparent 70%),radial-gradient(55% 50% at 85% 80%,#f3e8ff,transparent 70%),#f4f0fb", ...light },
+  { id: "mint", name: "Mint", group: "Colour", strip: "#08140f", toolbar: "#10211a", field: "#0a1812", page: "#08130e", panel: "#16281f", accent: "#4fe3a8", art: "radial-gradient(70% 55% at 50% 0%,rgba(79,227,168,.2),transparent 70%),#07110c", ...dark },
+  { id: "cherry", name: "Cherry", group: "Colour", strip: "#1a080b", toolbar: "#270d12", field: "#1e090d", page: "#160709", panel: "#301118", accent: "#ff5c7a", art: "radial-gradient(60% 50% at 80% 10%,rgba(255,92,122,.25),transparent 70%),linear-gradient(180deg,#260b11,#120507)", ...dark },
   { id: "retro", name: "Retro gray", group: "Brick worlds", strip: "#202124", toolbar: "#34363b", field: "#26282c", page: "#1f2023", panel: "#383a40", accent: "#e0e0e0", art: "retroGray", pixel: true, ...dark },
 ];
 
@@ -177,7 +183,7 @@ export function useWallpaper(): string | null {
 
 // ───── new tab look: keep a theme's layout, swap its background (or the other way round) ─────
 
-export type NtLayout = "theme" | "eywa" | "launch" | "spotlight" | "feed" | "focus" | "xp" | "seven" | "w98" | "block" | "classic06";
+export type NtLayout = "theme" | "eywa" | "launch" | "spotlight" | "feed" | "focus" | "clock" | "orbit" | "xp" | "seven" | "w98" | "block" | "classic06";
 export const NT_LAYOUTS: { id: NtLayout; name: string }[] = [
   { id: "theme", name: "Same as theme" },
   { id: "eywa", name: "Eywa" },
@@ -185,6 +191,8 @@ export const NT_LAYOUTS: { id: NtLayout; name: string }[] = [
   { id: "spotlight", name: "Spotlight" },
   { id: "feed", name: "Feed" },
   { id: "focus", name: "Just search" },
+  { id: "clock", name: "Clock" },
+  { id: "orbit", name: "Orbit" },
   { id: "xp", name: "XP desktop" },
   { id: "seven", name: "Seven desktop" },
   { id: "w98", name: "98 desktop" },

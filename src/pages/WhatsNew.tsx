@@ -46,7 +46,7 @@ const FEATURES: Feature[] = [
     try: { label: "Got it", run: () => {} },
     tint: ["#1f5f7a", "#0d2a38"],
     shot: "/whatsnew/tabcard.jpg",
-    focus: "67% 6%",
+    focus: "64% 7%",
   },
   {
     id: "search",
@@ -70,7 +70,7 @@ const FEATURES: Feature[] = [
     try: { label: "Open language settings", run: go("eywa://settings/languages") },
     tint: ["#7a4a1f", "#331d0b"],
     shot: "/whatsnew/translate.jpg",
-    focus: "72% 40%",
+    focus: "77% 30%",
   },
   {
     id: "privacy",
@@ -81,7 +81,7 @@ const FEATURES: Feature[] = [
     try: { label: "Open privacy settings", run: go("eywa://settings/privacy") },
     tint: ["#1f3f7a", "#0b1a36"],
     shot: "/whatsnew/privacy.jpg",
-    focus: "45% 52%",
+    focus: "78% 57%",
   },
   {
     id: "access",
@@ -92,7 +92,7 @@ const FEATURES: Feature[] = [
     try: { label: "Open accessibility", run: go("eywa://settings/accessibility") },
     tint: ["#7a1f4f", "#340b20"],
     shot: "/whatsnew/access.jpg",
-    focus: "70% 15%",
+    focus: "78% 26%",
   },
 ];
 
@@ -155,9 +155,12 @@ export function WhatsNew() {
 
       <main className="relative z-10 mx-auto grid w-full max-w-[1320px] flex-1 grid-cols-[minmax(300px,420px)_1fr] items-center gap-12 px-10 py-6">
         <div key={f.id} className="wn-text">
-          <p className="wn-step mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-medium ring-1 ring-white/15" style={{ background: `${f.tint[0]}66` }}>
-            <L.Sparkles size={13} /> {f.card}
-          </p>
+          <div className="wn-chip mb-4">
+            <span className="wn-dot" style={{ background: f.tint[0], boxShadow: `0 0 10px 2px ${f.tint[0]}` }} />
+            New in Eywa
+            <span className="text-white/35">·</span>
+            <span className="text-white/90">{f.card}</span>
+          </div>
           <h1 className="font-[Instrument_Serif] text-[46px] font-normal leading-[1.02] tracking-[-0.02em]">{f.title}</h1>
           <p className="mt-4 text-[14.5px] leading-relaxed text-white/70">{f.text}</p>
           <ol className="mt-5 space-y-2.5">

@@ -12,7 +12,7 @@ import {
   Square,
   X,
 } from "@phosphor-icons/react";
-import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Tab } from "@/lib/api";
+import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Settings, type Tab } from "@/lib/api";
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
@@ -21,6 +21,7 @@ import { CORNER_PX, customOf, showTool } from "@/lib/custom";
 import * as L from "lucide-react";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
+import { Sky } from "@/pages/Welcome";
 import { IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
 import { WsIcon } from "@/lib/workspace";
 import { Omnibox } from "./Omnibox";
@@ -80,15 +81,43 @@ export function Shell() {
   const omniRef = useRef<{ focus: () => void }>(null);
   // the web panel that's open on the right (a url) and the box rust puts it in
   const [openWeb, setOpenWeb] = useState<string | null>(null);
+  // the assistant in the sidebar: a chatbot you pick, in its own panel
+  const [aiOpen, setAiOpen] = useState(false);
+  const aiId = customOf(settings).ai;
+  const ai = ASSISTANTS.find((a) => a.id === aiId) ?? null;
   // a panel that was taken off the sidebar closes too
   useEffect(() => {
-    if (openWeb && settings && !(settings.panels ?? []).includes(openWeb)) setOpenWeb(null);
-  }, [settings, openWeb]);
+    if (openWeb && settings && !(settings.panels ?? []).includes(openWeb) && !(aiOpen && ai && openWeb === ai.url)) setOpenWeb(null);
+  }, [settings, openWeb, aiOpen, ai]);
+  useEffect(() => {
+    if (aiOpen && ai) setOpenWeb(ai.url);
+    else if (aiOpen && !ai) setOpenWeb(null);
+  }, [aiOpen, ai?.url]);
+  const aiLeft = customOf(settings).aiPlace === "left";
+  const aiCenter = false;
+  const setAiPlace = (p: "left" | "right") => {
+    const c = customOf(settings);
+    setSettings({ custom: { ...c, aiPlace: p } } as Partial<Settings>);
+  };
+  const pickAi = (id: string | null) => {
+    const c = customOf(settings);
+    setSettings({ custom: { ...c, ai: id ?? undefined } } as Partial<Settings>);
+  };
   const panelBox = useRef<HTMLDivElement>(null);
   const showBars = !compact || revealed;
 
   // "eywa works best as your default browser" (like comet's bar): only when it isn't, and at most every 2 weeks
   const [askDefault, setAskDefault] = useState(false);
+  const [askPin, setAskPin] = useState(false);
+  // the menu is taller while sync is off (the "turn on sync" card on top)
+  const [syncOff, setSyncOff] = useState(false);
+  useEffect(() => {
+    const check = () => invoke<{ on: boolean }>("sync_status").then((v) => setSyncOff(!v.on)).catch(() => {});
+    check();
+    const t = setInterval(check, 20_000);
+    return () => clearInterval(t);
+  }, []);
+  const [pinHow, setPinHow] = useState(false);
   useEffect(() => {
     let last = 0;
     try {
@@ -97,7 +126,27 @@ export function Shell() {
       /* fine */
     }
     if (Date.now() - last < 14 * 86_400_000) return;
-    const t = setTimeout(() => privateWindow.then((pw) => (pw ? undefined : invoke<boolean>("is_default").then((d) => setAskDefault(!d)))).catch(() => {}), 4000);
+    const t = setTimeout(
+      () =>
+        privateWindow
+          .then((pw) =>
+            pw
+              ? undefined
+              : invoke<boolean>("is_default").then(async (d) => {
+                  setAskDefault(!d);
+                  // already the default: maybe offer the taskbar (once)
+                  let asked = false;
+                  try {
+                    asked = !!localStorage.getItem("eywa.pin-asked");
+                  } catch {
+                    /* fine */
+                  }
+                  if (d && !asked && !(await invoke<boolean>("is_pinned").catch(() => true))) setAskPin(true);
+                }),
+          )
+          .catch(() => {}),
+      4000,
+    );
     return () => clearTimeout(t);
   }, []);
   // tell rust where the page goes whenever the box moves or resizes
@@ -120,7 +169,7 @@ export function Shell() {
       ro.disconnect();
       window.removeEventListener("resize", send);
     };
-  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius, askDefault]);
+  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius, askDefault, askPin, aiOpen, aiCenter]);
 
   // the web panel follows its box
   useLayoutEffect(() => {
@@ -137,7 +186,7 @@ export function Shell() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [openWeb, showBars]);
+  }, [openWeb, showBars, aiOpen]);
 
   // glance: the bar above the floating card
   useEffect(() => {
@@ -159,6 +208,15 @@ export function Shell() {
     invoke<{ ready: boolean; progress: number }>("tor_status").then(setTorUp).catch(() => {});
     return on<{ ready: boolean; progress: number }>("tor", setTorUp);
   }, []);
+  // "add this extension?": eywa's own box, under the extensions button
+  useEffect(
+    () =>
+      on<{ token: number; perms?: string[] }>("ext-confirm", (info) => {
+        const el = document.getElementById("ext-btn") ?? document.body;
+        openPanel({ kind: "extconfirm", info }, el, 380, 236 + Math.min(6, info.perms?.length ?? 0) * 26);
+      }),
+    [],
+  );
   // an extension came in through the store's own "Add to Chrome" button: show it
   useEffect(
     () =>
@@ -218,6 +276,16 @@ export function Shell() {
       setPanel("pagemenu");
       openPanel({ kind: "pagemenu", target: t }, new DOMRect(t.x, t.y - 6, 0, 0), 290, menuHeight(items), "left");
     });
+    // right-click in the address bar (or another field of the frame): the edit menu, eywa style
+    const edit = (e: Event) => {
+      const { x, y } = (e as CustomEvent<{ x: number; y: number }>).detail;
+      const el = document.activeElement as HTMLInputElement | null;
+      const sel = el && typeof el.selectionStart === "number" ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : "";
+      const t: PageTarget = { ui: true, tab: 0, x, y, kind: "page", link: "", src: "", selection: sel, editable: true, page: "" };
+      setPanel("pagemenu");
+      openPanel({ kind: "pagemenu", target: t }, new DOMRect(x, y - 6, 0, 0), 290, menuHeight(pageMenu(t)), "left");
+    };
+    window.addEventListener("eywa-edit-menu", edit);
     const b = on<{ id: number; kind: string; message: string; value: string; site: string }>("page-dialog", (d) => {
       const r = content.current?.getBoundingClientRect();
       if (!r) return;
@@ -232,6 +300,7 @@ export function Shell() {
       openPanel({ kind: "permission", permission: p }, new DOMRect(r.left, r.bottom, 0, 0), 340, 178, "left");
     });
     return () => {
+      window.removeEventListener("eywa-edit-menu", edit);
       a();
       b();
       c();
@@ -462,7 +531,7 @@ export function Shell() {
   );
 
   const toolbar = (
-    <div className="toolbar-bg flex h-[44px] shrink-0 items-center gap-0.5 pl-1.5" onMouseDown={side ? drag : undefined}>
+    <div className="toolbar-bg flex h-[50px] shrink-0 items-center gap-1 pl-2" onMouseDown={side ? drag : undefined}>
       <button className="ib" title="Back (Alt+←)" disabled={!tab?.canBack} onClick={() => run("back")}>
         <IBack />
       </button>
@@ -481,6 +550,11 @@ export function Shell() {
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
       {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />}
+      {showTool(custom, "assistant") && (
+        <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
+          <CometMark size={19} />
+        </button>
+      )}
       {showTool(custom, "ambient") && (
         <button className={`ib ${custom.ambient ? "on-state" : ""}`} title={custom.ambient ? "Ambient mode: on" : "Ambient mode: off"} onClick={() => setSettings({ custom: { ...custom, ambient: !custom.ambient } })}>
           <L.SunMedium size={18} strokeWidth={1.75} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
@@ -496,7 +570,7 @@ export function Shell() {
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
       ))}
-      <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
+      <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
         <IPuzzle />
       </button>
       {downloads.length > 0 && showTool(custom, "downloads") && (
@@ -510,7 +584,7 @@ export function Shell() {
           <IUpdate size={15} /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 296, 870)}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 300, syncOff ? 1002 : 930)}>
         <IMenu size={19} />
       </button>
       {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
@@ -523,6 +597,37 @@ export function Shell() {
         <BookmarksBar bookmarks={bookmarks} />
       )}
       {finding && <FindBar onClose={() => setFinding(false)} />}
+      {askPin && !askDefault && (
+        <div className="default-bar flex h-[42px] shrink-0 items-center justify-center gap-3 px-4 text-[13px]" data-nodrag>
+          <CometMark size={17} />
+          {pinHow ? (
+            <span key="how" className="slide-in text-fg/85">
+              Right-click the <b>Eywa</b> icon in your taskbar and pick <b>Pin to taskbar</b>.
+            </span>
+          ) : (
+            <span className="text-fg/85">Pin Eywa to your taskbar to open it in one click</span>
+          )}
+          {!pinHow && (
+            <button className="h-[28px] rounded-full px-4 text-[12.5px] font-semibold" style={{ background: "var(--accent)", color: "var(--page)" }} onClick={() => setPinHow(true)}>
+              Show me how
+            </button>
+          )}
+          <button
+            className="ib absolute right-3 !h-7 !w-7"
+            title={pinHow ? "Done" : "Not now"}
+            onClick={() => {
+              setAskPin(false);
+              try {
+                localStorage.setItem("eywa.pin-asked", "1");
+              } catch {
+                /* fine */
+              }
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
       {askDefault && (
         <div className="default-bar flex h-[42px] shrink-0 items-center justify-center gap-3 px-4 text-[13px]" data-nodrag>
           <CometMark size={17} />
@@ -561,18 +666,56 @@ export function Shell() {
   const rail = (settings?.show_sidebar ?? true) && !fullscreen;
   const page = (
     <div className={`toolbar-bg relative flex min-h-0 flex-1 gap-2 ${fullscreen ? "" : "pb-2 pl-2"} ${rail ? "pr-0" : "pr-2"} ${showBar || finding ? "pt-0" : "pt-0.5"}`}>
-      <div ref={content} id="content" className="page-frame relative h-full min-w-0 flex-1 overflow-hidden" style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
+      {aiOpen && aiCenter && (
+        <div aria-hidden className="ai-stage page-frame absolute inset-y-0 left-0 overflow-hidden" style={{ borderRadius: radius, right: rail ? 42 : 8 }}>
+          <Sky planets />
+        </div>
+      )}
+      <div ref={content} id="content" className={`page-frame relative h-full min-w-0 flex-1 overflow-hidden ${aiOpen && aiCenter ? "invisible !w-0 !flex-none" : ""}`} style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
         {!inTauri && <DevPreview tab={tab} split={inSplit ? split : null} all={allTabs} />}
       </div>
-      {openWeb && (
+      {aiOpen && (
+        <div className={`ai-panel page-frame relative flex h-full w-[360px] shrink-0 flex-col overflow-hidden ${aiLeft ? "-order-1" : ""}`} style={{ background: "var(--page)", borderRadius: radius }}>
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3" style={{ borderColor: "var(--line)" }}>
+            {ai ? <Favicon url={ai.url} size={15} /> : <CometMark size={16} />}
+            <span className="flex-1 truncate text-[13px] font-semibold">{ai ? ai.name : "Assistant"}</span>
+            <button className="ib !h-7 !w-7" title={aiLeft ? "Move to the right" : "Move to the left"} onClick={() => setAiPlace(aiLeft ? "right" : "left")}>
+              {aiLeft ? <L.PanelRight size={14} /> : <L.PanelLeft size={14} />}
+            </button>
+            {ai && (
+              <button className="h-7 rounded-full px-2.5 text-[12px] text-fg/70 hover:bg-fg/10" onClick={() => pickAi(null)}>
+                Change
+              </button>
+            )}
+            <button className="ib !h-7 !w-7" title="Close" onClick={() => setAiOpen(false)}>
+              <X size={14} />
+            </button>
+          </div>
+          {ai ? (
+            <div ref={panelBox} className="relative min-h-0 flex-1">
+              {!inTauri && <div className="grid h-full place-items-center text-fg/40">{ai.url}</div>}
+            </div>
+          ) : (
+            <AssistantPicker onPick={pickAi} onClose={() => setAiOpen(false)} />
+          )}
+        </div>
+      )}
+      {openWeb && !aiOpen && (
         <div ref={panelBox} className="page-frame relative h-full w-[400px] shrink-0 overflow-hidden" style={{ background: "var(--page)", borderRadius: radius }}>
           {!inTauri && <div className="grid h-full place-items-center text-fg/40">{openWeb}</div>}
         </div>
       )}
       {rail && (
         <div className="flex w-[42px] shrink-0 flex-col items-center gap-1 pr-1.5" data-nodrag>
+          <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
+            <CometMark size={19} />
+          </button>
+          <span className="my-0.5 h-px w-5 bg-fg/10" />
           {panels.map((u) => (
-            <button key={u} className={`ib ${openWeb === u ? "on-state" : ""}`} title={hostOf(u)} onClick={() => setOpenWeb(openWeb === u ? null : u)} onContextMenu={(e) => {
+            <button key={u} className={`ib ${openWeb === u && !aiOpen ? "on-state" : ""}`} title={hostOf(u)} onClick={() => {
+              setAiOpen(false);
+              setOpenWeb(openWeb === u && !aiOpen ? null : u);
+            }} onContextMenu={(e) => {
               // a small menu (a confirm() box has no buttons in the frame and got stuck)
               e.preventDefault();
               openPanel({ kind: "panelmenu", url: u }, new DOMRect(e.clientX, e.clientY, 0, 0), 230, 96, "right");
@@ -602,7 +745,7 @@ export function Shell() {
   if (side)
     return (
       <div className={`strip-bg relative isolate flex h-full ${right ? "flex-row-reverse" : ""}`}>
-        {custom.ambient && !theme.skin && <div aria-hidden className="ambient-glow" style={{ background: `radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 55%, transparent), transparent 75%), radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 30%, transparent), transparent 75%), var(--strip)` }} />}
+        {custom.ambient && !theme.skin && <div aria-hidden className={`ambient-glow ${tab?.vtint ? "video" : ""}`} style={{ "--amb": tab?.vtint ?? tab?.tint ?? "transparent" } as React.CSSProperties} />}
         {(!compact || revealed) && (
           <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
             <div className={`flex h-[44px] shrink-0 items-center gap-2 ${right && !collapsed ? "pl-3" : "px-4"}`} onMouseDown={drag}>
@@ -656,12 +799,12 @@ export function Shell() {
   if (single)
     return (
       <div className="strip-bg single relative isolate flex h-full flex-col">
-        {custom.ambient && !theme.skin && <div aria-hidden className="ambient-glow" style={{ background: `radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 55%, transparent), transparent 75%), radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 30%, transparent), transparent 75%), var(--strip)` }} />}
+        {custom.ambient && !theme.skin && <div aria-hidden className={`ambient-glow ${tab?.vtint ? "video" : ""}`} style={{ "--amb": tab?.vtint ?? tab?.tint ?? "transparent" } as React.CSSProperties} />}
         {compact && !revealed ? (
           <div className="h-2 shrink-0" onMouseEnter={reveal} />
         ) : (
           <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
-            <div className="toolbar-bg flex h-[46px] shrink-0 items-center gap-0.5 pl-1.5" onMouseDown={drag}>
+            <div className="toolbar-bg flex h-[50px] shrink-0 items-center gap-1 pl-2" onMouseDown={drag}>
               {workspaces.length > 1 && (
                 <button className="ib" title={`Workspace: ${ws.name}`} data-nodrag onClick={toggle("workspaces", 260, 92 + workspaces.length * 38, {}, "left")}>
                   <WsIcon name={ws.icon} size={16} weight="fill" />
@@ -681,7 +824,7 @@ export function Shell() {
               </div>
               <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
               <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />
-              <button className="ib" title="Extensions" onClick={toggle("extensions", 320, Math.min(420, 150 + exts.length * 44))}>
+              <button className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
                 <IPuzzle />
               </button>
               {update?.ready && (
@@ -689,7 +832,7 @@ export function Shell() {
                   <IUpdate size={15} /> Update
                 </button>
               )}
-              <button className="ib" title="Menu" onClick={toggle("menu", 296, 870)}>
+              <button className="ib" title="Menu" onClick={toggle("menu", 300, syncOff ? 1002 : 930)}>
                 <IMenu size={19} />
               </button>
               {windowButtons}
@@ -704,15 +847,15 @@ export function Shell() {
 
   return (
     <div className="strip-bg relative isolate flex h-full flex-col">
-      {custom.ambient && !theme.skin && <div aria-hidden className="ambient-glow" style={{ background: `radial-gradient(1400px 520px at 50% -12%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 55%, transparent), transparent 75%), radial-gradient(900px 400px at 50% 112%, color-mix(in srgb, ${tab?.tint ?? "transparent"} 30%, transparent), transparent 75%), var(--strip)` }} />}
+      {custom.ambient && !theme.skin && <div aria-hidden className={`ambient-glow ${tab?.vtint ? "video" : ""}`} style={{ "--amb": tab?.vtint ?? tab?.tint ?? "transparent" } as React.CSSProperties} />}
       {compact && !revealed ? (
         <div className="h-2 shrink-0" onMouseEnter={reveal} />
       ) : (
         <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
-          <div className="flex h-[42px] shrink-0 items-stretch" onMouseDown={drag}>
+          <div className="flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
             {workspaces.length > 1 && wsButton}
             <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
-            <button id="tab-search-btn" className="ib mx-1 mt-2 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
+            <button id="tab-search-btn" className="ib mx-1 mt-2.5 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
               <CaretDown size={14} weight="bold" />
             </button>
             {windowButtons}
@@ -833,30 +976,85 @@ function BookmarksBar({ bookmarks }: { bookmarks: { id: number; url: string; tit
   const hidden = bookmarks.slice(fit);
   const open = (b: { url: string }, e: React.MouseEvent) => (e.ctrlKey ? invoke("tab_new", { url: b.url, background: true }) : invoke("go", { input: b.url }));
   return (
-    <div ref={box} className="toolbar-bg relative flex h-[30px] shrink-0 items-center gap-0.5 overflow-hidden px-2" data-nodrag>
+    <div ref={box} className="toolbar-bg relative flex h-[34px] shrink-0 items-center gap-1 overflow-hidden px-2.5" data-nodrag>
       {bookmarks.map((b, i) => (
         <button
           key={b.id}
           data-bm
-          className="bm flex h-[24px] max-w-[160px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-fg/75 hover:bg-fg/10 hover:text-fg"
+          className="bm flex h-[28px] max-w-[210px] shrink-0 items-center gap-2 rounded-lg px-2.5 text-[12.5px] text-fg/80 transition-colors hover:bg-fg/10 hover:text-fg"
           style={i >= fit ? { visibility: "hidden" } : undefined}
           title={`${b.title || b.url}\n${b.url}`}
           onClick={(e) => open(b, e)}
           onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: b.url, background: true })}
         >
-          <Favicon url={b.url} size={14} />
+          <Favicon url={b.url} size={16} />
           <span className="truncate">{b.title || b.url}</span>
         </button>
       ))}
       {hidden.length > 0 && (
         <button
-          className="ib toolbar-bg absolute right-1.5 top-[3px] !h-[24px] !w-[28px] !rounded-md"
+          className="ib toolbar-bg absolute right-1.5 top-[3px] !h-[28px] !w-[30px] !rounded-lg"
           title={`${hidden.length} more bookmarks`}
           onClick={(e) => openPanel({ kind: "bookmarks", items: hidden.map((b) => ({ url: b.url, title: b.title })) }, e.currentTarget, 280, Math.min(460, 16 + hidden.length * 32 + 40), "right")}
         >
           <L.ChevronsRight size={15} />
         </button>
       )}
+    </div>
+  );
+}
+
+/** chatbots the sidebar assistant can be (each opens its own site in the panel; you sign in there) */
+export const ASSISTANTS = [
+  { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/", by: "OpenAI" },
+  { id: "gemini", name: "Gemini", url: "https://gemini.google.com/app", by: "Google" },
+  { id: "copilot", name: "Copilot", url: "https://copilot.microsoft.com/", by: "Microsoft" },
+  { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/", by: "Perplexity" },
+  { id: "mistral", name: "Le Chat", url: "https://chat.mistral.ai/chat", by: "Mistral AI" },
+  { id: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/", by: "DeepSeek" },
+];
+
+/** first time: pick which chatbot lives in the sidebar (like firefox's, comet style: a comet in orbit, stars) */
+function AssistantPicker({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
+  const [sel, setSel] = useState<string | null>(null);
+  return (
+    <div className="ai-pick relative flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-5 pt-8">
+      <div className="ai-pick-sky pointer-events-none absolute inset-0" />
+      <div className="ai-hero relative mx-auto h-[104px] w-[150px] shrink-0">
+        <span className="ai-hero-glow absolute inset-0" />
+        {[
+          [8, 18, 0],
+          [132, 12, 0.8],
+          [118, 78, 1.6],
+          [22, 84, 2.2],
+          [70, 4, 1.2],
+        ].map(([x, y, d], i) => (
+          <span key={i} className="ai-star absolute" style={{ left: x, top: y, animationDelay: `${d}s` }} />
+        ))}
+        <img src="/appicons/comet.png" alt="" draggable={false} className="ai-comet absolute left-1/2 top-1/2 h-[96px] w-[96px] -translate-x-1/2 -translate-y-1/2" />
+      </div>
+      <h2 className="serif relative mt-5 text-center text-[30px] leading-none">Your assistant</h2>
+      <p className="relative mx-auto mt-2.5 max-w-[290px] text-center text-[12.5px] leading-relaxed text-fg/55">Pick one. It opens right here next to any page, you sign in on its own site, and you can change it any time.</p>
+      <div className="relative mt-6 space-y-1.5">
+        {ASSISTANTS.map((a, i) => (
+          <button key={a.id} onClick={() => setSel(a.id)} onDoubleClick={() => onPick(a.id)} className={`ai-row stagger flex h-[56px] w-full items-center gap-3 rounded-2xl px-3 text-left ${sel === a.id ? "on" : ""}`} style={{ animationDelay: `${120 + i * 45}ms` }}>
+            <span className="ai-row-ic grid h-9 w-9 shrink-0 place-items-center rounded-xl">
+              <Favicon url={a.url} size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium">{a.name}</span>
+              <span className="block text-[11.5px] text-fg/45">{a.by}</span>
+            </span>
+            <span className="ai-check grid h-5 w-5 place-items-center rounded-full">{sel === a.id && <L.Check size={12} strokeWidth={3} />}</span>
+          </button>
+        ))}
+      </div>
+      <button className="ai-go relative mt-6 h-11 w-full rounded-full text-[14px] font-semibold" disabled={!sel} onClick={() => sel && onPick(sel)}>
+        Continue
+      </button>
+      <button className="relative mx-auto mt-3 text-[12.5px] text-fg/50 transition-colors hover:text-fg/85" onClick={onClose}>
+        Not now
+      </button>
     </div>
   );
 }

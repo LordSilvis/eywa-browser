@@ -2,7 +2,7 @@
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
 import { IPuzzle, IShield } from "@/lib/icons";
 import { Avatar } from "@/pages/Account";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import {
   ArrowCounterClockwise,
@@ -113,6 +113,8 @@ export function Overlay() {
         return <SiteInfo url={String((p as { url?: string }).url ?? "")} id={(p as { id?: number }).id ?? null} />;
       case "bookmark":
         return <EditBookmark url={String((p as { url?: string }).url ?? "")} title={String((p as { title?: string }).title ?? "")} />;
+      case "extconfirm":
+        return <ExtConfirm info={(p as unknown as { info: ExtAsk }).info} />;
       case "toast":
         return <Toast text={String((p as { text?: string }).text ?? "")} />;
       case "tabcard":
@@ -342,15 +344,50 @@ function Menu({ tab }: { tab: Tab | null }) {
         ))}
       </div>
     );
+  const tile = (icon: React.ReactNode, label: string, title: string, fn: () => unknown) => (
+    <button className="menu-tile" title={title} onClick={go(fn)}>
+      <span className="menu-tile-ic">{icon}</span>
+      <span className="text-[11px] leading-tight text-fg/75">{label}</span>
+    </button>
+  );
   return (
-    <div className="p-1.5">
-      {/* you, like comet's menu: your picture and name, sync state */}
-      <button className="row w-full text-left" onClick={() => setSub("profile")}>
-        <Avatar p={prof} size={22} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{prof.name?.trim() || "Your profile"}</span>
-        <span className="text-[11.5px] text-fg/45">{syncOn ? "Synced" : "Sync off"}</span>
-        <L.ChevronRight size={14} className="text-fg/40" />
+    <div className="menu-root p-1.5">
+      {/* sync off: an invite on top (like firefox's), comet style */}
+      {syncOn === false && (
+        <div className="sync-invite mb-1.5 flex items-center gap-3 rounded-2xl px-3.5 py-3">
+          <span className="sync-invite-ic grid h-10 w-10 shrink-0 place-items-center rounded-full">
+            <CometMark size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-semibold leading-tight">Turn on sync</span>
+            <span className="block text-[11.5px] leading-snug text-white/65">Your bookmarks and settings everywhere</span>
+          </span>
+          <button className="sync-invite-btn h-8 shrink-0 rounded-full px-3.5 text-[12.5px] font-semibold" onClick={go(() => invoke("tab_new", { url: "eywa://settings/you" }))}>
+            Start
+          </button>
+        </div>
+      )}
+      {/* you, like comet's menu: your picture and name, sync state, on a soft glow */}
+      <button className="menu-me flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left" onClick={() => setSub("profile")}>
+        <Avatar p={prof} size={34} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold">{prof.name?.trim() || "Your profile"}</span>
+          <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-fg/55">
+            <span className={`h-1.5 w-1.5 rounded-full ${syncOn ? "bg-emerald-400 shadow-[0_0_6px_1px_rgba(52,211,153,0.7)]" : "bg-fg/30"}`} />
+            {syncOn ? "Synced" : "Sync off"}
+          </span>
+        </span>
+        <L.ChevronRight size={15} className="text-fg/40" />
       </button>
+      <div className="grid grid-cols-4 gap-1.5 px-1 pb-1 pt-2">
+        {tile(<L.SquarePlus {...ic} />, "New tab", "New tab (Ctrl+T)", () => invoke("tab_new", {}))}
+        {tile(<L.AppWindow {...ic} />, "Private", "New private window (Ctrl+Shift+N)", () => invoke("window_private", {}))}
+        {tile(<TorMark size={17} />, "Tor", "New private tab with Tor (Shift+Alt+N)", () => invoke("tab_new_tor").catch(() => invoke("tab_new", { url: "eywa://tor", private: true })))}
+        {tile(<L.RotateCcw {...ic} />, "Reopen", "Reopen closed tab (Ctrl+Shift+T)", () => invoke("tab_reopen"))}
+      </div>
+      {sep}
+      {row(<L.VenetianMask {...ic} />, "New private tab", "", () => invoke("tab_new", { private: true }))}
+      {row(<TorMark size={16} />, "New private window with Tor", "", () => invoke("window_private", { tor: true }))}
       <button className="row w-full text-left" onClick={() => setSub("profiles")}>
         <span className="grid w-[18px] place-items-center text-fg/70">
           <L.Users {...ic} />
@@ -358,25 +395,12 @@ function Menu({ tab }: { tab: Tab | null }) {
         <span className="flex-1 text-[13px]">Profiles</span>
         <L.ChevronRight size={14} className="text-fg/40" />
       </button>
-      {sep}
-      {row(<L.SquarePlus {...ic} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
-      {row(<L.AppWindow {...ic} />, "New private window", "Ctrl+Shift+N", () => invoke("window_private", {}))}
-      {row(<L.VenetianMask {...ic} />, "New private tab", "", () => invoke("tab_new", { private: true }))}
-      {row(<TorMark size={16} />, "New private tab with Tor", "Shift+Alt+N", () => invoke("tab_new_tor").catch(() => invoke("tab_new", { url: "eywa://tor", private: true })))}
-      {row(<L.RotateCcw {...ic} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
-      {sep}
-      <div className="row !cursor-default">
+      <div className="row" onClick={() => setSettings({ show_sidebar: !panelsOn })}>
         <span className="grid w-[18px] place-items-center text-fg/70">
           <L.PanelRight {...ic} />
         </span>
         <span className="flex-1 text-[13px]">Sidebar</span>
-        <span className="flex overflow-hidden rounded-md border" style={{ borderColor: "var(--line)" }}>
-          {[true, false].map((v) => (
-            <button key={String(v)} onClick={() => setSettings({ show_sidebar: v })} className={`px-2.5 py-0.5 text-[12px] ${panelsOn === v ? "bg-fg/15 font-semibold" : "text-fg/60 hover:bg-fg/[0.06]"}`}>
-              {v ? "On" : "Off"}
-            </button>
-          ))}
-        </span>
+        <Switch on={panelsOn} label="Sidebar" onChange={() => {}} />
       </div>
       {sep}
       <button className="row w-full text-left" onClick={() => setSub("history")}>
@@ -397,16 +421,17 @@ function Menu({ tab }: { tab: Tab | null }) {
           <L.ZoomIn {...ic} />
         </span>
         <span className="flex-1 text-[13px]">Zoom</span>
-        <button className="ib !h-7 !w-7" title="Zoom out" onClick={() => zoomBy(-1)}>
-          <L.Minus size={15} />
-        </button>
-        <button className="w-12 rounded-md text-center text-[12.5px] tabular-nums text-fg/75 hover:bg-fg/10" title="Back to 100 %" onClick={() => zoomBy(0)}>
-          {Math.round(zoom * 100)} %
-        </button>
-        <button className="ib !h-7 !w-7" title="Zoom in" onClick={() => zoomBy(1)}>
-          <L.Plus size={15} />
-        </button>
-        <span className="mx-1 h-5 w-px bg-fg/10" />
+        <span className="menu-zoom flex items-center rounded-full p-0.5">
+          <button className="ib !h-7 !w-7" title="Zoom out" onClick={() => zoomBy(-1)}>
+            <L.Minus size={14} />
+          </button>
+          <button key={zoom} className="zoom-num w-12 rounded-full text-center text-[12.5px] tabular-nums text-fg/80" title="Back to 100 %" onClick={() => zoomBy(0)}>
+            {Math.round(zoom * 100)} %
+          </button>
+          <button className="ib !h-7 !w-7" title="Zoom in" onClick={() => zoomBy(1)}>
+            <L.Plus size={14} />
+          </button>
+        </span>
         <button className="ib !h-7 !w-7" title="Full screen (F11)" onClick={go(() => invoke("window_action", { action: "fullscreen" }))}>
           <L.Maximize size={14} />
         </button>
@@ -414,11 +439,12 @@ function Menu({ tab }: { tab: Tab | null }) {
       {sep}
       {row(<L.Printer {...ic} />, "Print…", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
       {row(<L.Search {...ic} />, "Find on page", "Ctrl+F", () => invoke("overlay_msg", { msg: { type: "find" } }))}
-      {row(<L.Camera {...ic} />, "Screenshot of the whole page", "Ctrl+Shift+S", () => invoke("screenshot", { id }))}
+      {row(<L.Camera {...ic} />, "Screenshot page", "Ctrl+Shift+S", () => invoke("screenshot", { id }))}
       {row(<L.Columns2 {...ic} />, "Split view", "", () => invoke("tab_split", {}))}
       {row(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
       {row(<L.CodeXml {...ic} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
       {sep}
+      {row(<L.Sparkles {...ic} />, "What's new", "", () => invoke("tab_new", { url: "eywa://whats-new" }))}
       {row(<L.CircleHelp {...ic} />, "Help", "", () => invoke("tab_new", { url: "https://eywa.lol/support" }))}
       {row(<L.Settings {...ic} />, "Settings", "", () => invoke("tab_new", { url: "eywa://settings" }))}
       {row(<L.LogOut {...ic} />, "Exit", "", () => invoke("window_action", { action: "close" }))}
@@ -428,6 +454,8 @@ function Menu({ tab }: { tab: Tab | null }) {
 
 function Extensions() {
   const [list, setList] = useState<Extension[] | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [pins, setPins] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem("eywa.pinned-extensions") ?? "[]");
@@ -449,45 +477,95 @@ function Extensions() {
     // the frame (another view of the same page origin) gets a storage event; this nudges it too
     invoke("overlay_msg", { msg: { type: "pins" } });
   };
+  const openExt = (e: Extension, page: "popup" | "options") => {
+    invoke("overlay_msg", { msg: { type: "ext-open", id: e.id, page } });
+    close();
+  };
+  const set = async (e: Extension, on: boolean | null) => {
+    setBusy(e.id);
+    setMenu(null);
+    try {
+      setList(await invoke<Extension[]>("ext_set", { id: e.id, on }));
+    } catch {
+      /* stays as it was */
+    }
+    setBusy(null);
+  };
+  const on = list?.filter((e) => e.enabled) ?? [];
+  const off = list?.filter((e) => !e.enabled) ?? [];
+  const row = (e: Extension, i: number) => (
+    <div key={e.id} className="ext-row group relative flex items-center gap-3 rounded-xl px-2.5 py-1.5" style={{ animationDelay: `${i * 30}ms` }}>
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-fg/[0.06] ring-1 ring-fg/[0.06]">{e.icon ? <img src={e.icon} className="h-[18px] w-[18px]" alt="" /> : <PuzzlePiece size={17} className="text-fg/45" />}</span>
+      <button
+        className={`min-w-0 flex-1 truncate text-left text-[13px] ${e.enabled ? "" : "text-fg/40"}`}
+        disabled={!e.enabled || (!e.popup && !e.options)}
+        title={e.popup ? `Open ${e.name}` : e.options ? "Settings" : "This extension has no window of its own"}
+        onClick={() => openExt(e, e.popup ? "popup" : "options")}
+      >
+        {e.name}
+      </button>
+      {busy === e.id && <L.LoaderCircle size={14} className="animate-spin text-fg/40" />}
+      {e.enabled && (
+        <button className={`ib !h-8 !w-8 ${pins.includes(e.id) ? "" : "opacity-60 group-hover:opacity-100"}`} title={pins.includes(e.id) ? "Unpin from toolbar" : "Pin to toolbar"} onClick={() => pin(e.id)}>
+          {pins.includes(e.id) ? <L.Pin size={16} fill="currentColor" style={{ color: "var(--accent)" }} /> : <L.Pin size={16} strokeWidth={1.75} />}
+        </button>
+      )}
+      <button className="ib !h-8 !w-8" title="More" onClick={() => setMenu(menu === e.id ? null : e.id)}>
+        <L.EllipsisVertical size={16} />
+      </button>
+      {menu === e.id && (
+        <div className="ext-menu pop-in absolute right-2 top-11 z-20 w-[190px] rounded-2xl p-1.5">
+          {e.enabled && e.popup && (
+            <button className="row w-full text-left text-[13px]" onClick={() => openExt(e, "popup")}>
+              <L.SquareArrowOutUpRight size={15} className="text-fg/60" /> Open
+            </button>
+          )}
+          {e.enabled && e.options && (
+            <button className="row w-full text-left text-[13px]" onClick={() => openExt(e, "options")}>
+              <GearSix size={15} className="text-fg/60" /> Options
+            </button>
+          )}
+          <button className="row w-full text-left text-[13px]" onClick={() => set(e, !e.enabled)}>
+            {e.enabled ? <L.PowerOff size={15} className="text-fg/60" /> : <L.Power size={15} className="text-fg/60" />} {e.enabled ? "Turn off" : "Turn on"}
+          </button>
+          <button className="row w-full text-left text-[13px] text-[#ff8a80]" onClick={() => set(e, null)}>
+            <L.Trash2 size={15} /> Remove from Eywa
+          </button>
+        </div>
+      )}
+    </div>
+  );
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col" onClick={(ev) => menu && !(ev.target as HTMLElement).closest(".ext-menu, [title=More]") && setMenu(null)}>
       <div className="flex items-center gap-2 px-4 pb-1 pt-3.5">
-        <span className="flex-1 text-[15px] font-semibold">Extensions</span>
+        <span className="flex-1 text-[16px] font-semibold">Extensions</span>
         <button className="ib !h-7 !w-7" title="Close" onClick={close}>
           <L.X size={15} />
         </button>
       </div>
-      {list && list.length > 0 && <p className="px-4 pb-1.5 text-[12px] text-fg/50">Pin one to give it a button in the toolbar.</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5">
-        {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/45">No extensions yet. Open one in the Chrome Web Store or Edge Add-ons and click “Add to Eywa” in the address bar.</p>}
-        {list?.map((e) => (
-          <div key={e.id} className="row group">
-            {e.icon ? <img src={e.icon} className="h-5 w-5 rounded" alt="" /> : <PuzzlePiece size={18} className="text-fg/40" />}
-            <button
-              className={`min-w-0 flex-1 truncate text-left text-[13px] ${e.enabled ? "" : "text-fg/40"}`}
-              disabled={!e.enabled || (!e.popup && !e.options)}
-              title={e.popup ? "Open" : e.options ? "Settings" : "This extension has no window of its own"}
-              onClick={() => {
-                // the frame opens it, under the extensions button
-                invoke("overlay_msg", { msg: { type: "ext-open", id: e.id, page: e.popup ? "popup" : "options" } });
-                close();
-              }}
-            >
-              {e.name}
-            </button>
-            {e.options && e.enabled && (
-              <button className="ib !h-7 !w-7 opacity-0 group-hover:opacity-100" title="Extension settings" onClick={() => {
-                  invoke("overlay_msg", { msg: { type: "ext-open", id: e.id, page: "options" } });
-                  close();
-                }}>
-                <GearSix size={14} />
-              </button>
-            )}
-            <button className="ib !h-7 !w-7" title={pins.includes(e.id) ? "Unpin from toolbar" : "Pin to toolbar"} onClick={() => pin(e.id)}>
-              {pins.includes(e.id) ? <L.Pin size={15} fill="currentColor" style={{ color: "var(--accent)" }} /> : <L.Pin size={15} strokeWidth={1.75} />}
-            </button>
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1">
+        {list && list.length === 0 && (
+          <div className="flex flex-col items-center px-6 py-6 text-center">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-fg/[0.06]">
+              <L.Puzzle size={22} className="text-fg/50" />
+            </span>
+            <p className="mt-3 text-[13.5px] font-medium">No extensions yet</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-fg/50">Open one in the Chrome Web Store and click “Add to Eywa”.</p>
           </div>
-        ))}
+        )}
+        {on.length > 0 && (
+          <>
+            <p className="px-2.5 pt-1.5 text-[12.5px] font-semibold">Turned on</p>
+            <p className="px-2.5 pb-1.5 text-[11.5px] text-fg/50">Pin one to give it a button in the toolbar.</p>
+            {on.map(row)}
+          </>
+        )}
+        {off.length > 0 && (
+          <>
+            <p className="px-2.5 pb-1 pt-3 text-[12.5px] font-semibold text-fg/60">Turned off</p>
+            {off.map(row)}
+          </>
+        )}
       </div>
       <div className="border-t border-fg/[0.07] p-1.5">
         <button
@@ -503,22 +581,12 @@ function Extensions() {
         <button
           className="row w-full text-left"
           onClick={() => {
-            invoke("tab_new", { url: "https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home" });
-            close();
-          }}
-        >
-          <ArrowSquareOut size={15} className="text-fg/55" />
-          <span className="flex-1 text-[13px]">Edge Add-ons (work best)</span>
-        </button>
-        <button
-          className="row w-full text-left"
-          onClick={() => {
             invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions" });
             close();
           }}
         >
           <ArrowSquareOut size={15} className="text-fg/55" />
-          <span className="flex-1 text-[13px]">Chrome Web Store</span>
+          <span className="flex-1 text-[13px]">Find more in the Chrome Web Store</span>
         </button>
       </div>
     </div>
@@ -596,6 +664,12 @@ function PageMenu({ t }: { t: PageTarget }) {
     copy: <L.Copy size={15} />,
     paste: <L.ClipboardPaste size={15} />,
     all: <L.TextSelect size={15} />,
+    "paste-plain": <L.ClipboardType size={15} />,
+    undo: <L.Undo2 size={15} />,
+    redo: <L.Redo2 size={15} />,
+    emoji: <L.Smile size={15} />,
+    "img-copy": <L.ImagePlus size={15} />,
+    "img-lens": <L.ScanSearch size={15} />,
     search: <L.Search size={15} />,
     back: <L.ArrowLeft size={15} />,
     forward: <L.ArrowRight size={15} />,
@@ -641,13 +715,21 @@ function PageMenu({ t }: { t: PageTarget }) {
       case "translate":
         return t.translate ? invoke("tab_new", { url: translateUrl(t.page, t.translate) }) : undefined;
       case "copy":
-        return t.selection && !t.editable ? copy(t.selection) : invoke("page_key", { id: tab, key: "copy" });
+        return t.selection && !t.editable ? copy(t.selection) : invoke("page_key", { id: t.ui ? null : tab, key: "copy", ui: !!t.ui });
       case "cut":
-        return invoke("page_key", { id: tab, key: "cut" });
       case "paste":
-        return invoke("page_key", { id: tab, key: "paste" });
+      case "paste-plain":
       case "all":
-        return invoke("page_key", { id: tab, key: "all" });
+      case "undo":
+      case "redo":
+      case "emoji":
+        return invoke("page_key", { id: t.ui ? null : tab, key: id, ui: !!t.ui });
+      case "img-copy":
+        return invoke("copy_image", { src: t.src }).then(() => {
+          copied = "Image copied";
+        }).catch((e) => invoke("overlay_open", { panel: { kind: "note", text: String(e) }, x: t.x, y: t.y, w: 300, h: 150 }));
+      case "img-lens":
+        return invoke("tab_new", { url: `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(t.src)}` });
       case "search":
         return invoke("tab_new", { url: t.selection.trim().slice(0, 300) });
       case "back":
@@ -1086,8 +1168,26 @@ export function TorMark({ size = 16 }: { size?: number }) {
 }
 
 /** the box behind the lock: is the connection safe, this site's cookies, what it may use, shields */
+const PERM_ICON: Record<string, typeof L.Camera> = {
+  camera: L.Camera,
+  microphone: L.Mic,
+  mic: L.Mic,
+  location: L.MapPin,
+  geolocation: L.MapPin,
+  notifications: L.Bell,
+  clipboard: L.Clipboard,
+  "clipboard-read": L.Clipboard,
+  midi: L.Music,
+  sensors: L.Activity,
+  downloads: L.Download,
+  "automatic-downloads": L.Download,
+};
+const PERM_NAME: Record<string, string> = { "automatic-downloads": "Automatic downloads", "clipboard-read": "Clipboard", geolocation: "Location", mic: "Microphone" };
+
+/** the box behind the lock, chrome / comet style: connection, what the site may do, cookies, shields. pages slide */
 function SiteInfo({ url, id }: { url: string; id: number | null }) {
   const [settings, setSettings] = useSettings();
+  const [page, setPage] = useState<"main" | "conn" | "cookies">("main");
   const [cleared, setCleared] = useState<"no" | "busy" | "done" | string>("no");
   const [sh, setSh] = useState<{ site: string | null; siteOn: boolean } | null>(null);
   useEffect(() => {
@@ -1101,65 +1201,125 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
     /* not a url */
   }
   if (!u) return null;
+  const uu = u;
   const host = u.hostname.replace(/^www\./, "");
   const secure = u.protocol === "https:";
-  const perms = Object.entries(settings?.permissions ?? {}).filter(([k]) => k.split("|")[0] === host || k.split("|")[0] === u!.hostname);
+  const perms = Object.entries(settings?.permissions ?? {}).filter(([k]) => k.split("|")[0] === host || k.split("|")[0] === uu.hostname);
   const shieldsOff = sh ? !sh.siteOn : false;
-  return (
-    <div className="flex h-full flex-col p-2">
-      <div className="flex items-center gap-2 px-2.5 pb-2 pt-1.5">
-        <Favicon url={url} size={18} />
-        <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{host}</p>
-        <button className="ib !h-7 !w-7" title="Close" onClick={() => close()}>
-          <L.X size={15} />
+  const setPerm = (k: string, v: boolean | null) => {
+    const next = { ...(settings?.permissions ?? {}) };
+    if (v === null) delete next[k];
+    else next[k] = v;
+    setSettings({ permissions: next });
+  };
+  const head = (title: string, back?: boolean) => (
+    <div className="flex items-center gap-2 px-2.5 pb-2 pt-1.5">
+      {back ? (
+        <button className="ib !h-7 !w-7" title="Back" onClick={() => setPage("main")}>
+          <L.ArrowLeft size={16} />
         </button>
-      </div>
-      <div className="row !cursor-default">
-        {secure ? <L.Lock size={16} className="text-fg/70" /> : <L.TriangleAlert size={16} className="text-amber-300" />}
-        <span className="flex-1 text-[13px]">{secure ? "Connection is secure" : "Connection isn't secure"}</span>
-      </div>
-      <button
-        className="row w-full text-left"
-        disabled={cleared === "busy"}
-        onClick={async () => {
-          setCleared("busy");
-          try {
-            await invoke("site_clear", { id, origin: u!.origin });
-            setCleared("done");
-          } catch (e) {
-            setCleared(String(e));
-          }
-        }}
-      >
-        <L.Cookie size={16} className="text-fg/70" />
-        <span className="flex-1 text-[13px]">{cleared === "done" ? "Cookies and site data cleared" : cleared === "busy" ? "Clearing…" : "Clear cookies and site data"}</span>
-        {cleared === "done" ? <L.Check size={15} style={{ color: "var(--accent)" }} /> : <L.Trash2 size={14} className="text-fg/40" />}
+      ) : (
+        <Favicon url={url} size={18} />
+      )}
+      <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</p>
+      <button className="ib !h-7 !w-7" title="Close" onClick={() => close()}>
+        <L.X size={15} />
       </button>
-      <button className="row w-full text-left" disabled={!sh?.site} onClick={() => sh?.site && invoke("shields_site", { site: sh.site, on: shieldsOff })}>
-        <IShield size={16} />
-        <span className="flex-1 text-[13px]">Shields {shieldsOff ? "down" : "up"} for this site</span>
-        <Switch on={!shieldsOff} label="Shields" onChange={() => {}} />
-      </button>
-      {perms.map(([k, allow]) => (
-        <div key={k} className="row !cursor-default">
-          <L.KeyRound size={16} className="text-fg/70" />
-          <span className="flex-1 text-[13px] capitalize">{k.split("|")[1]}</span>
-          <span className={`text-[12px] ${allow ? "text-fg/60" : "text-red-300"}`}>{allow ? "allowed" : "blocked"}</span>
+    </div>
+  );
+  const sep = <div className="mx-2 my-1.5 h-px bg-fg/[0.08]" />;
+
+  if (page === "conn")
+    return (
+      <div key="conn" className="slide-in flex h-full flex-col p-2">
+        {head(secure ? "Connection is secure" : "Connection isn't secure", true)}
+        <div className="flex gap-3 px-3 py-2">
+          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${secure ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-300"}`}>{secure ? <L.LockKeyhole size={17} /> : <L.TriangleAlert size={17} />}</span>
+          <p className="text-[13px] leading-relaxed text-fg/70">
+            {secure ? "What you send to this site (passwords, card numbers, messages) is encrypted on the way, so nobody in between can read it." : "This site doesn't encrypt the connection. Don't type in passwords or card details here: others on the network could read them."}
+          </p>
+        </div>
+        <div className="mx-3 mt-1 rounded-xl bg-fg/[0.04] px-3 py-2.5 text-[12px] text-fg/55 ring-1 ring-fg/[0.06]">
+          <p>
+            <span className="text-fg/40">Address</span> <span className="break-all text-fg/75">{uu.origin}</span>
+          </p>
+          <p className="mt-1">
+            <span className="text-fg/40">Protocol</span> <span className="text-fg/75">{secure ? "HTTPS (TLS)" : uu.protocol.replace(":", "").toUpperCase()}</span>
+          </p>
+        </div>
+      </div>
+    );
+
+  if (page === "cookies")
+    return (
+      <div key="cookies" className="slide-in flex h-full flex-col p-2">
+        {head("Cookies and site data", true)}
+        <p className="px-3 pb-2 text-[12.5px] leading-relaxed text-fg/60">Sites use cookies to keep you signed in and remember settings. Clearing them signs you out of {host}.</p>
+        <div className="row !cursor-default">
+          <L.Cookie size={16} className="text-fg/70" />
+          <span className="flex-1 text-[13px]">Third-party cookies</span>
+          <span className="text-[12px] text-fg/50">{settings?.third_party_cookies === "block" ? "Blocked" : settings?.third_party_cookies === "allow" ? "Allowed" : "Blocked in private tabs"}</span>
+        </div>
+        <div className="px-3 pt-2">
           <button
-            className="ib !h-6 !w-6"
-            title="Forget"
-            onClick={() => {
-              const next = { ...(settings?.permissions ?? {}) };
-              delete next[k];
-              setSettings({ permissions: next });
+            className="btn w-full justify-center"
+            disabled={cleared === "busy"}
+            onClick={async () => {
+              setCleared("busy");
+              try {
+                await invoke("site_clear", { id, origin: uu.origin });
+                setCleared("done");
+              } catch (e) {
+                setCleared(String(e));
+              }
             }}
           >
-            <L.X size={12} />
+            {cleared === "done" ? <L.Check size={15} style={{ color: "var(--accent)" }} /> : <L.Trash2 size={14} />}
+            {cleared === "done" ? "Cleared" : cleared === "busy" ? "Clearing…" : `Clear data of ${host}`}
+          </button>
+          {typeof cleared === "string" && !["no", "busy", "done"].includes(cleared) && <p className="pt-2 text-[11.5px] text-red-300">{cleared}</p>}
+        </div>
+      </div>
+    );
+
+  return (
+    <div key="main" className="flex h-full flex-col p-2">
+      {head(host)}
+      <button className="row w-full text-left" onClick={() => setPage("conn")}>
+        {secure ? <L.Lock size={16} className="text-fg/70" /> : <L.TriangleAlert size={16} className="text-amber-300" />}
+        <span className="flex-1 text-[13px]">{secure ? "Connection is secure" : "Connection isn't secure"}</span>
+        <L.ChevronRight size={15} className="text-fg/40" />
+      </button>
+      {sep}
+      <button className="row w-full text-left" disabled={!sh?.site} onClick={() => sh?.site && invoke("shields_site", { site: sh.site, on: shieldsOff })}>
+        <IShield size={16} />
+        <span className="flex-1 text-[13px]">Shields for this site</span>
+        <Switch on={!shieldsOff} label="Shields" onChange={() => {}} />
+      </button>
+      {perms.map(([k, allow]) => {
+        const kind = k.split("|")[1] ?? "";
+        const Icon = PERM_ICON[kind] ?? L.KeyRound;
+        return (
+          <button key={k} className="row w-full text-left" onClick={() => setPerm(k, !allow)}>
+            <Icon size={16} className="text-fg/70" />
+            <span className="flex-1 text-[13px] capitalize">{PERM_NAME[kind] ?? kind}</span>
+            <Switch on={!!allow} label={kind} onChange={() => {}} />
+          </button>
+        );
+      })}
+      {perms.length > 0 && (
+        <div className="px-3 pb-1 pt-1.5">
+          <button className="pill-outline" onClick={() => perms.forEach(([k]) => setPerm(k, null))}>
+            Reset permissions
           </button>
         </div>
-      ))}
-      {typeof cleared === "string" && !["no", "busy", "done"].includes(cleared) && <p className="px-3 text-[11.5px] text-red-300">{cleared}</p>}
-      <div className="mx-2 my-1 mt-auto h-px bg-fg/[0.08]" />
+      )}
+      {sep}
+      <button className="row w-full text-left" onClick={() => setPage("cookies")}>
+        <L.Cookie size={16} className="text-fg/70" />
+        <span className="flex-1 text-[13px]">Cookies and site data</span>
+        <L.ChevronRight size={15} className="text-fg/40" />
+      </button>
       <button
         className="row w-full text-left"
         onClick={() => {
@@ -1232,6 +1392,70 @@ function EditBookmark({ url, title }: { url: string; title: string }) {
   );
 }
 
+type ExtAsk = { token: number; name?: string; version?: string; icon?: string | null; perms?: string[]; dev?: boolean };
+
+/** "Add “…” to Eywa?": the extension's icon pops in, what it may do, add or cancel */
+function ExtConfirm({ info }: { info: ExtAsk }) {
+  const answered = useRef(false);
+  const answer = (ok: boolean) => {
+    if (answered.current) return;
+    answered.current = true;
+    invoke("ext_confirm", { token: info.token, ok }).catch(() => {});
+    close();
+  };
+  // closed some other way (click elsewhere, esc): that's a no
+  useEffect(() => () => {
+    if (!answered.current) invoke("ext_confirm", { token: info.token, ok: false }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  const perms = info.perms ?? [];
+  return (
+    <div className="ext-ask flex h-full flex-col p-5">
+      <div className="flex items-start gap-3.5">
+        <span className="ext-ask-ic grid h-12 w-12 shrink-0 place-items-center rounded-2xl">{info.icon ? <img src={info.icon} className="h-8 w-8 object-contain" alt="" /> : <PuzzlePiece size={24} className="text-fg/50" />}</span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="text-[15.5px] font-semibold leading-snug">
+            Add “{info.name || "this extension"}” to Eywa?
+          </p>
+          <p className="mt-0.5 text-[12px] text-fg/45">
+            {info.dev ? "Loaded from your computer" : "From the extension store"}
+            {info.version ? ` · version ${info.version}` : ""}
+          </p>
+        </div>
+      </div>
+      <div className="mt-4 min-h-0 flex-1">
+        {perms.length > 0 ? (
+          <>
+            <p className="text-[12.5px] font-semibold text-fg/75">It can:</p>
+            <ul className="mt-1.5 space-y-1">
+              {perms.slice(0, 6).map((x, i) => (
+                <li key={x} className="ext-ask-perm flex items-start gap-2 text-[12.5px] leading-snug text-fg/70" style={{ animationDelay: `${120 + i * 50}ms` }}>
+                  <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--accent)" }} />
+                  {x}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="text-[12.5px] text-fg/60">It doesn't ask to read anything of yours.</p>
+        )}
+      </div>
+      <div className="mt-3 flex justify-end gap-2">
+        <button className="btn" onClick={() => answer(false)}>
+          Cancel
+        </button>
+        <button autoFocus className="btn primary" onClick={() => answer(true)}>
+          <L.Plus size={14} /> Add extension
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Toast({ text }: { text: string }) {
   useEffect(() => {
     const t = setTimeout(() => close(), 1500);
@@ -1247,6 +1471,8 @@ function Toast({ text }: { text: string }) {
 
 /** hovering a tab: its title, the site, and how much memory it uses (like brave / chrome) */
 function TabCard({ tab }: { tab: Tab }) {
+  const [st] = useSettings();
+  const showMem = st?.hover_memory ?? true;
   const [mem, setMem] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     setMem(undefined);
@@ -1273,11 +1499,11 @@ function TabCard({ tab }: { tab: Tab }) {
           {host}
         </p>
       </div>
-      <div className="mx-4 h-px bg-fg/[0.08]" />
-      <p className="flex h-[38px] shrink-0 items-center gap-2 px-4 text-[12px] text-fg/70">
+      {showMem && <div className="mx-4 h-px bg-fg/[0.08]" />}
+      {showMem && <p className="flex h-[38px] shrink-0 items-center gap-2 px-4 text-[12px] text-fg/70">
         <L.Gauge size={14} className="text-fg/50" />
         {tab.asleep ? "Sleeping, memory freed" : mem === undefined ? <span className="tabcard-shimmer h-3 w-24 rounded-full" /> : mem === null ? "Memory usage unknown" : <>Memory usage: <b className="font-semibold">{mb(mem)}</b></>}
-      </p>
+      </p>}
     </div>
   );
 }

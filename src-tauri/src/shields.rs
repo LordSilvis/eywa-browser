@@ -25,6 +25,9 @@ const LISTS: &[(&str, &str)] = &[
     ("uBlock badware", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt"),
     ("uBlock unbreak", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt"),
     ("uBlock quick fixes", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt"),
+    // ublock moves newer rules into yearly files (youtube's live there)
+    ("uBlock filters 2025", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2025.txt"),
+    ("uBlock filters 2026", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2026.txt"),
     ("Peter Lowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"),
     ("Brave unbreak", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt"),
 ];
@@ -35,6 +38,66 @@ const COOKIE_LISTS: &[(&str, &str)] = &[
 ];
 /// brave's scriptlets (small scripts that remove ads that can't be blocked by url, e.g. on video sites)
 const RESOURCES: &str = "https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json";
+/// eywa's own few rules on top: ad servers of video / music sites, and youtube's ad fields emptied before the
+/// player reads them (brave's scriptlets, in the syntax adblock-rust understands)
+const EYWA_RULES: &str = r#"
+||pubads.g.doubleclick.net^
+||googleads.g.doubleclick.net^
+||securepubads.g.doubleclick.net^
+||imasdk.googleapis.com/js/sdkloader/ima3.js$domain=~youtube.com
+||youtube.com/api/stats/ads^
+||youtube.com/pagead/
+||youtube.com/get_midroll_
+||spclient.wg.spotify.com/ads/
+||spclient.wg.spotify.com/ad-logic/
+youtube.com##+js(set-constant, ytInitialPlayerResponse.playerAds, undefined)
+youtube.com##+js(set-constant, ytInitialPlayerResponse.adPlacements, undefined)
+youtube.com##+js(set-constant, ytInitialPlayerResponse.adSlots, undefined)
+youtube.com##+js(json-prune, playerResponse.adPlacements playerResponse.playerAds playerResponse.adSlots adPlacements playerAds adSlots)
+youtube.com###player-ads
+youtube.com##ytd-ad-slot-renderer
+youtube.com##ytd-in-feed-ad-layout-renderer
+youtube.com##ytd-banner-promo-renderer
+youtube.com##ytd-promoted-sparkles-web-renderer
+youtube.com##.ytd-merch-shelf-renderer
+"#;
+
+/// sites whose scriptlets must run before the page's own scripts (they read their ad settings right away).
+/// these get their scriptlets at document start instead of after loading
+const EARLY_SITES: &[&str] = &["youtube.com", "youtube-nocookie.com", "open.spotify.com", "twitch.tv", "reddit.com", "x.com", "twitter.com", "facebook.com", "instagram.com", "tiktok.com", "dailymotion.com", "vimeo.com", "soundcloud.com", "kick.com"];
+
+/// youtube: if an ad still gets through, skip it (jump to its end, press "skip") and hide the overlays
+const YT_SKIP: &str = r#"(function(){if(!/(^|\.)youtube\.com$/.test(location.hostname))return;var t=function(){try{var p=document.querySelector('#movie_player');if(p&&(p.classList.contains('ad-showing')||p.classList.contains('ad-interrupting'))){var v=p.querySelector('video');if(v&&isFinite(v.duration)&&v.duration>0){v.muted=true;v.currentTime=v.duration}var b=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,button[class*="skip"]');if(b)b.click()}}catch(e){}};setInterval(t,300);document.addEventListener('DOMContentLoaded',t)})();"#;
+
+/// the start-of-page script: the scriptlets of EARLY_SITES (each only runs on its own site) + the youtube skipper.
+/// built once per engine (computing scriptlets is a bit of work)
+static EARLY: Lazy<RwLock<Option<(usize, String)>>> = Lazy::new(|| RwLock::new(None));
+pub fn early_script<'a>(off: impl IntoIterator<Item = &'a String>) -> Option<String> {
+    let e = engine()?;
+    let key = Arc::as_ptr(&e) as usize;
+    let cached = EARLY.read().as_ref().filter(|(k, _)| *k == key).map(|(_, s)| s.clone());
+    let body = match cached {
+        Some(b) => b,
+        None => {
+            // plain code per site (no eval: youtube's trusted types would refuse that)
+            let mut b = String::new();
+            for site in EARLY_SITES {
+                let r = e.url_cosmetic_resources(&format!("https://{site}/"));
+                if !r.injected_script.is_empty() {
+                    let k = serde_json::to_string(site).unwrap_or_default();
+                    b.push_str(&format!("if(h==={k}||h.endsWith('.'+{k})){{try{{(function(){{\n{}\n}})()}}catch(e){{}}}}\n", r.injected_script));
+                }
+            }
+            *EARLY.write() = Some((key, b.clone()));
+            b
+        }
+    };
+    let off = serde_json::to_string(&off.into_iter().collect::<Vec<_>>()).unwrap_or_else(|_| "[]".into());
+    Some(format!(
+        "(function(){{if(window.__eywaEarly)return;window.__eywaEarly=1;var h=location.hostname.replace(/^www\\./,'');var off={off};if(off.some(function(s){{return h===s||h.endsWith('.'+s)}}))return;{body}{YT_SKIP}}})();"
+    ))
+}
+
 const MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub static ENGINE: Lazy<RwLock<Option<Arc<Engine>>>> = Lazy::new(|| RwLock::new(None));
@@ -42,7 +105,8 @@ pub static ENGINE: Lazy<RwLock<Option<Arc<Engine>>>> = Lazy::new(|| RwLock::new(
 pub static INFO: Lazy<RwLock<(usize, u64)>> = Lazy::new(|| RwLock::new((0, 0)));
 
 fn cache_file(dir: &Path) -> PathBuf {
-    dir.join("shields").join("engine.dat")
+    // the name changes when the lists change (new lists / eywa's own rules): a fresh download then
+    dir.join("shields").join("engine-3.dat")
 }
 
 /// load the cached engine right away, then refresh the lists in the background when they're old
@@ -96,6 +160,7 @@ pub async fn refresh(dir: &Path, cookies: bool) -> Result<(), String> {
     if count == 0 {
         return Err("no list could be downloaded".into());
     }
+    set.add_filter_list(EYWA_RULES.to_string(), Default::default());
     let mut engine = Engine::new_with_filter_set(set);
     let _ = fs::create_dir_all(dir.join("shields"));
     if let Ok(r) = client.get(RESOURCES).send().await {

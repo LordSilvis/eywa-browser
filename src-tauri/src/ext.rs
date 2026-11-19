@@ -99,17 +99,16 @@ fn unzip(zip_bytes: &[u8], to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// download + unpack. returns the folder it's in
-pub async fn install(base: &Path, input: &str) -> Result<PathBuf, String> {
+/// download only: the unpacked extension waits in a temporary folder until you say yes (see `commit`)
+pub async fn download(base: &Path, input: &str) -> Result<(String, PathBuf), String> {
     let id = parse_id(input).ok_or("paste a link from the Chrome Web Store or Edge Add-ons")?;
-    // Edge Add-ons (made for the same engine eywa uses) or the Chrome Web Store
     let edge = input.contains("microsoftedge.microsoft.com");
     let url = if edge {
         format!("https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&x=id%3D{id}%26installsource%3Dondemand%26uc")
     } else {
         format!("https://clients2.google.com/service/update2/crx?response=redirect&prodversion=138.0&acceptformat=crx2,crx3&x=id%3D{id}%26uc")
     };
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(90)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36 Edg/138.0.0.0").build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(90)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36").build().map_err(|e| e.to_string())?;
     let r = client.get(&url).send().await.map_err(|e| e.to_string())?;
     if !r.status().is_success() {
         return Err(format!("the store answered {}", r.status()));
@@ -118,8 +117,13 @@ pub async fn install(base: &Path, input: &str) -> Result<PathBuf, String> {
     if bytes.is_empty() {
         return Err("the store sent nothing (maybe the extension doesn't exist anymore)".into());
     }
-    let zip = strip_crx(&bytes)?;
-    let target = dir(base).join(&id);
+    let tmp = unpack(base, &id, &bytes)?;
+    Ok((id, tmp))
+}
+
+/// a .crx / .zip package → a temporary folder with the extension in it
+pub fn unpack(base: &Path, id: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    let zip = strip_crx(bytes)?;
     let tmp = dir(base).join(format!(".{id}.tmp"));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
@@ -127,16 +131,137 @@ pub async fn install(base: &Path, input: &str) -> Result<PathBuf, String> {
         let _ = fs::remove_dir_all(&tmp);
         return Err(e);
     }
+    // some zips have everything inside one folder
+    if !tmp.join("manifest.json").exists() {
+        let inner: Vec<_> = fs::read_dir(&tmp).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        if let [only] = inner.as_slice() {
+            if only.join("manifest.json").exists() {
+                let tmp2 = dir(base).join(format!(".{id}.tmp2"));
+                let _ = fs::remove_dir_all(&tmp2);
+                fs::rename(only, &tmp2).map_err(|e| e.to_string())?;
+                let _ = fs::remove_dir_all(&tmp);
+                fs::rename(&tmp2, &tmp).map_err(|e| e.to_string())?;
+            }
+        }
+    }
     if !tmp.join("manifest.json").exists() {
         let _ = fs::remove_dir_all(&tmp);
         return Err("package has no manifest.json".into());
     }
     // drop chrome's signature folder (WebView2 refuses unpacked extensions that still have it)
     let _ = fs::remove_dir_all(tmp.join("_metadata"));
+    Ok(tmp)
+}
+
+/// yes: the temporary folder becomes the installed extension
+pub fn commit(base: &Path, id: &str, tmp: &Path) -> Result<PathBuf, String> {
+    if !valid_id(id) {
+        return Err("bad id".into());
+    }
+    let target = dir(base).join(id);
     let _ = fs::remove_dir_all(&target);
-    let _ = fs::remove_dir_all(off_dir(base).join(&id));
-    fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
+    let _ = fs::remove_dir_all(off_dir(base).join(id));
+    fs::rename(tmp, &target).map_err(|e| e.to_string())?;
     Ok(target)
+}
+
+/// a folder on your pc ("load unpacked", for making your own): copied in under an id made from its path
+pub fn load_unpacked(base: &Path, folder: &Path) -> Result<(String, PathBuf), String> {
+    if manifest(folder).is_none() {
+        return Err("That folder has no manifest.json. Pick the folder your extension's manifest.json is in.".into());
+    }
+    use sha2::Digest;
+    let h = sha2::Sha256::digest(folder.to_string_lossy().to_lowercase().as_bytes());
+    // chrome style id: 32 letters a-p from the hash
+    let id: String = h.iter().take(16).flat_map(|b| [b >> 4, b & 15]).map(|n| (b'a' + n) as char).collect();
+    let tmp = dir(base).join(format!(".{id}.tmp"));
+    let _ = fs::remove_dir_all(&tmp);
+    copy_dir(folder, &tmp, 0)?;
+    let _ = fs::remove_dir_all(tmp.join("_metadata"));
+    Ok((id, tmp))
+}
+
+fn copy_dir(from: &Path, to: &Path, depth: u32) -> Result<(), String> {
+    if depth > 12 {
+        return Ok(());
+    }
+    fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    for e in fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name();
+        let n = name.to_string_lossy();
+        // not the developer's git folder or node_modules
+        if n == ".git" || n == "node_modules" {
+            continue;
+        }
+        let ft = e.file_type().map_err(|e| e.to_string())?;
+        if ft.is_dir() {
+            copy_dir(&e.path(), &to.join(&name), depth + 1)?;
+        } else if ft.is_file() {
+            fs::copy(e.path(), to.join(&name)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// what the "add to eywa?" box shows: name, icon, and what the extension may do, in plain words
+pub fn describe(folder: &Path) -> serde_json::Value {
+    let Some(m) = manifest(folder) else { return serde_json::Value::Null };
+    let mut perms: Vec<String> = vec![];
+    let list = |k: &str| m[k].as_array().cloned().unwrap_or_default().into_iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect::<Vec<_>>();
+    let mut hosts: Vec<String> = list("host_permissions");
+    let p = list("permissions");
+    hosts.extend(p.iter().filter(|x| x.contains("://") || *x == "<all_urls>").cloned());
+    if let Some(cs) = m["content_scripts"].as_array() {
+        for c in cs {
+            if let Some(ms) = c["matches"].as_array() {
+                hosts.extend(ms.iter().filter_map(|v| v.as_str().map(|s| s.to_string())));
+            }
+        }
+    }
+    let all = hosts.iter().any(|h| h == "<all_urls>" || h.starts_with("*://*/") || h.starts_with("http://*/") || h.starts_with("https://*/"));
+    if all {
+        perms.push("Read and change all your data on all websites".into());
+    } else {
+        let mut sites: Vec<String> = hosts.iter().filter_map(|h| h.split("://").nth(1)).map(|r| r.split('/').next().unwrap_or("").trim_start_matches("*.").to_string()).filter(|s| !s.is_empty() && s != "*").collect();
+        sites.sort();
+        sites.dedup();
+        match sites.len() {
+            0 => {}
+            1..=3 => perms.push(format!("Read and change your data on {}", sites.join(", "))),
+            n => perms.push(format!("Read and change your data on {} and {} other sites", sites[..2].join(", "), n - 2)),
+        }
+    }
+    let say: &[(&str, &str)] = &[
+        ("history", "Read and change your browsing history"),
+        ("tabs", "Read your browsing history"),
+        ("bookmarks", "Read and change your bookmarks"),
+        ("downloads", "Manage your downloads"),
+        ("clipboardRead", "Read what you copy and paste"),
+        ("clipboardWrite", "Change what you copy and paste"),
+        ("notifications", "Show notifications"),
+        ("geolocation", "Know your location"),
+        ("management", "Manage your apps, extensions and themes"),
+        ("proxy", "Change your proxy settings"),
+        ("privacy", "Change your privacy settings"),
+        ("nativeMessaging", "Talk to programs on your computer"),
+        ("declarativeNetRequest", "Block content on any page"),
+        ("declarativeNetRequestWithHostAccess", "Block content on any page"),
+        ("webNavigation", "Read your browsing history"),
+        ("topSites", "Read the sites you visit most"),
+        ("desktopCapture", "Capture your screen"),
+        ("tabCapture", "Capture the content of your tabs"),
+    ];
+    for (k, text) in say {
+        if p.iter().any(|x| x == k) && !perms.iter().any(|x| x == text) {
+            perms.push(text.to_string());
+        }
+    }
+    serde_json::json!({
+        "name": localized(folder, &m, m["name"].as_str().unwrap_or("")),
+        "version": m["version"].as_str().unwrap_or(""),
+        "icon": icon(folder, &m),
+        "perms": perms,
+    })
 }
 
 fn manifest(folder: &Path) -> Option<serde_json::Value> {

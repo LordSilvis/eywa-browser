@@ -31,15 +31,9 @@ pub fn suspend(_wv: &Webview, done: impl FnOnce(bool) + Send + 'static) {
     done(false);
 }
 #[cfg(not(windows))]
-pub fn send_ctrl(wv: &Webview, key: char) {
-    let cmd = match key {
-        'c' => "copy",
-        'x' => "cut",
-        'a' => "selectAll",
-        _ => "paste",
-    };
-    let _ = wv.eval(format!("document.execCommand('{cmd}')"));
-}
+pub fn dock_devtools(_main: &tauri::Window) {}
+#[cfg(not(windows))]
+pub fn send_keys(_wv: &Webview, _mods: &[&str], _key: char) {}
 #[cfg(not(windows))]
 pub fn tab_memory(_wv: &Webview, done: impl FnOnce(Option<u64>) + Send + 'static) {
     done(None);
@@ -175,6 +169,7 @@ mod imp {
     }
 
     pub fn hook_tab(app: &AppHandle, wv: &Webview, b: Arc<Browser>) {
+        let wv_for_later = wv.clone();
         let lbl = wv.label().to_string();
         let Some(id) = tab_id(&lbl) else { return };
         let app = app.clone();
@@ -200,13 +195,17 @@ mod imp {
                         if !uri.starts_with("http") {
                             return Ok(());
                         }
-                        let (gpc, cookies) = {
+                        let (gpc, cookies, langs) = {
                             let s = b.store.settings.lock();
-                            (s.gpc, s.third_party_cookies.clone())
+                            (s.gpc, s.third_party_cookies.clone(), crate::store::accept_language(&s.languages))
                         };
-                        if gpc {
-                            if let Ok(h) = req.Headers() {
+                        if let Ok(h) = req.Headers() {
+                            if gpc {
                                 let _ = h.SetHeader(&HSTRING::from("Sec-GPC"), &HSTRING::from("1"));
+                            }
+                            // your languages, in your order, right away (no restart needed)
+                            if let Some(l) = &langs {
+                                let _ = h.SetHeader(&HSTRING::from("Accept-Language"), &HSTRING::from(l.as_str()));
                             }
                         }
                         let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
@@ -395,6 +394,15 @@ mod imp {
                 }
                 // alert / confirm / prompt are drawn by us (ScriptDialogOpening below)
                 let _ = st.SetAreDefaultScriptDialogsEnabled(false);
+                // windows' password manager and autofill inside pages
+                if let Ok(s4) = st.cast::<ICoreWebView2Settings4>() {
+                    let (pw, af) = {
+                        let s = b.store.settings.lock();
+                        (s.save_passwords, s.autofill)
+                    };
+                    let _ = s4.SetIsPasswordAutosaveEnabled(pw);
+                    let _ = s4.SetIsGeneralAutofillEnabled(af);
+                }
                 // swipe on the touchpad to go back / forward
                 if let Ok(s6) = st.cast::<ICoreWebView2Settings6>() {
                     let _ = s6.SetIsSwipeNavigationEnabled(b.store.settings.lock().swipe_nav);
@@ -402,16 +410,33 @@ mod imp {
             }
             // scripts every page of this tab gets before its own: global privacy control, the focus ring
             {
-                let (gpc, ring) = {
+                let mut js = crate::page_init_js(&b.store.settings.lock());
+                // shields' scriptlets for video / music sites, before the page's own scripts (youtube ads)
+                let (shields_on, off) = {
                     let s = b.store.settings.lock();
-                    (s.gpc, s.focus_ring)
+                    (s.shields, s.shields_off.clone())
                 };
-                let mut js = String::new();
-                if gpc {
-                    js.push_str("try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true})}catch(e){};");
-                }
-                if ring {
-                    js.push_str("(function(){var s=document.createElement('style');s.textContent=':focus{outline:2px solid #4c9dff!important;outline-offset:2px!important;border-radius:2px}';(document.head||document.documentElement).appendChild(s);document.addEventListener('DOMContentLoaded',function(){document.head&&document.head.appendChild(s)})})();");
+                if shields_on {
+                    match crate::shields::early_script(&off) {
+                        Some(early) => js.push_str(&early),
+                        None => {
+                            // the engine is still loading (eywa just started): add it as soon as it's there
+                            let tab = wv_for_later.clone();
+                            std::thread::spawn(move || {
+                                for _ in 0..120 {
+                                    std::thread::sleep(std::time::Duration::from_millis(500));
+                                    if let Some(early) = crate::shields::early_script(&off) {
+                                        let _ = tab.with_webview(move |pv| {
+                                            if let Some(c) = core_of(&pv) {
+                                                let _ = c.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(early), &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))));
+                                            }
+                                        });
+                                        return;
+                                    }
+                                }
+                            });
+                        }
+                    }
                 }
                 if !js.is_empty() {
                     let _ = core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))));
@@ -423,6 +448,7 @@ mod imp {
             if let Ok(c11) = core.cast::<ICoreWebView2_11>() {
                 let app = app.clone();
                 let b = b.clone();
+                let sender_core = core.clone();
                 let _ = c11.add_ContextMenuRequested(
                     &ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
                         let Some(args) = args else { return Ok(()) };
@@ -459,11 +485,26 @@ mod imp {
                             COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_SELECTED_TEXT => "text",
                             _ => "page",
                         };
-                        let _ = app.emit_to(
-                            EventTarget::webview("ui"),
-                            "page-menu",
-                            serde_json::json!({ "tab": id, "x": r.x + pt.x as f64 / sf, "y": r.y + pt.y as f64 / sf, "kind": kind, "link": link, "src": src, "selection": selection.chars().take(500).collect::<String>(), "editable": editable, "page": page }),
-                        );
+                        let mut msg = serde_json::json!({ "tab": id, "x": r.x + pt.x as f64 / sf, "y": r.y + pt.y as f64 / sf, "kind": kind, "link": link, "src": src, "selection": selection.chars().take(500).collect::<String>(), "editable": editable, "page": page });
+                        // a picture inside a link, or under a see-through layer (google images …): the page knows
+                        // which <img> was under the mouse, so ask it before the menu opens
+                        if src.is_empty() && kind == "page" && !editable {
+                            let app2 = app.clone();
+                            let _ = sender_core.ExecuteScript(
+                                &HSTRING::from("window.__eywaCtxImg||''"),
+                                &ExecuteScriptCompletedHandler::create(Box::new(move |_, res| {
+                                    let found: String = serde_json::from_str(&res).unwrap_or_default();
+                                    if !found.is_empty() && found.len() < 4_000_000 && (found.starts_with("http") || found.starts_with("data:image/")) {
+                                        msg["src"] = found.into();
+                                        msg["kind"] = "image".into();
+                                    }
+                                    let _ = app2.emit_to(EventTarget::webview("ui"), "page-menu", msg);
+                                    Ok(())
+                                })),
+                            );
+                            return Ok(());
+                        }
+                        let _ = app.emit_to(EventTarget::webview("ui"), "page-menu", msg);
                         Ok(())
                     })),
                     &mut token,
@@ -543,12 +584,20 @@ mod imp {
                         }
                         let mut status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                         args.WebErrorStatus(&mut status)?;
+                        // the site answered (404, 500 …): its own page stays. extensions build pages on top of those
+                        // (roblox.com/rovalra-store), and sites have their own "not found" pages
+                        if let Ok(a2) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+                            let mut code = 0i32;
+                            if a2.HttpStatusCode(&mut code).is_ok() && code > 0 {
+                                return Ok(());
+                            }
+                        }
                         // stopped by the user / replaced by another navigation: no error page
                         if status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED || status == COREWEBVIEW2_WEB_ERROR_STATUS_VALID_AUTHENTICATION_CREDENTIALS_REQUIRED {
                             return Ok(());
                         }
                         // the link was a file: the download goes on, an error page here would cut it off
-                        if b.dl_recent.lock().get(&id).map(|t| t.elapsed().as_secs() < 15).unwrap_or(false) {
+                        if b.dl_recent.lock().get(&id).map(|t| t.elapsed().as_secs() < 30).unwrap_or(false) {
                             return Ok(());
                         }
                         // every failed address gets ours (also chrome-search://, edge:// …), never edge's page
@@ -921,17 +970,77 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
     }
 
     /// copy / cut / paste / select all inside the page: the same as pressing ctrl+c … there
-    pub fn send_ctrl(wv: &Webview, key: char) {
+    /// devtools open in their own window (WebView2 has no docked devtools). this puts that window on the right side
+    /// of eywa, below the toolbar, and ties it to eywa (stays on top of it, minimizes with it): it sits like docked ones
+    pub fn dock_devtools(main: &tauri::Window) {
+        use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+        use windows::Win32::UI::WindowsAndMessaging::*;
+        use windows::core::BOOL as WBOOL;
+        let Ok(owner) = main.hwnd() else { return };
+        let owner = owner.0 as isize;
+        let sf = main.scale_factor().unwrap_or(1.0);
+        unsafe extern "system" fn collect(h: HWND, l: LPARAM) -> WBOOL {
+            let out = &mut *(l.0 as *mut Vec<isize>);
+            let mut buf = [0u16; 64];
+            let n = GetWindowTextW(h, &mut buf);
+            if n > 0 && String::from_utf16_lossy(&buf[..n as usize]).starts_with("DevTools") && IsWindowVisible(h).as_bool() {
+                out.push(h.0 as isize);
+            }
+            WBOOL(1)
+        }
+        let list = || {
+            let mut v: Vec<isize> = vec![];
+            unsafe {
+                let _ = EnumWindows(Some(collect), LPARAM(&mut v as *mut _ as isize));
+            }
+            v
+        };
+        let before = list();
+        std::thread::spawn(move || {
+            for _ in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                let Some(h) = list().into_iter().find(|h| !before.contains(h)) else { continue };
+                unsafe {
+                    let dt = HWND(h as *mut _);
+                    let own = HWND(owner as *mut _);
+                    let mut r = RECT::default();
+                    if GetWindowRect(own, &mut r).is_err() {
+                        return;
+                    }
+                    let top = (126.0 * sf) as i32;
+                    let w = ((r.right - r.left) as f64 * 0.42).max(420.0 * sf) as i32;
+                    SetWindowLongPtrW(dt, GWLP_HWNDPARENT, owner);
+                    let _ = SetWindowPos(dt, None, r.right - w - (8.0 * sf) as i32, r.top + top, w, (r.bottom - r.top) - top - (8.0 * sf) as i32, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                return;
+            }
+        });
+    }
+
+    /// presses a shortcut in this webview, as if you typed it ("ctrl"+"shift"+V, "win"+".")
+    pub fn send_keys(wv: &Webview, mods: &[&str], key: char) {
         use windows::Win32::UI::Input::KeyboardAndMouse::*;
         let _ = wv.set_focus();
-        let vk = VIRTUAL_KEY(key.to_ascii_uppercase() as u16);
+        let vk = if key == '.' { VK_OEM_PERIOD } else { VIRTUAL_KEY(key.to_ascii_uppercase() as u16) };
+        let mods: Vec<VIRTUAL_KEY> = mods
+            .iter()
+            .filter_map(|m| match *m {
+                "ctrl" => Some(VK_CONTROL),
+                "shift" => Some(VK_SHIFT),
+                "win" => Some(VK_LWIN),
+                _ => None,
+            })
+            .collect();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(80));
             let k = |vk: VIRTUAL_KEY, up: bool| INPUT {
                 r#type: INPUT_KEYBOARD,
                 Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, time: 0, dwExtraInfo: 0 } },
             };
-            let inputs = [k(VK_CONTROL, false), k(vk, false), k(vk, true), k(VK_CONTROL, true)];
+            let mut inputs: Vec<INPUT> = mods.iter().map(|m| k(*m, false)).collect();
+            inputs.push(k(vk, false));
+            inputs.push(k(vk, true));
+            inputs.extend(mods.iter().rev().map(|m| k(*m, true)));
             unsafe {
                 SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
             }

@@ -56,6 +56,20 @@ pub struct Settings {
     pub profile: serde_json::Value,
     /// take tracking bits (utm_source, fbclid …) off links before the page loads
     pub strip_tracking: bool,
+    /// eywa's own app icon (window, taskbar, shortcuts): "comet", "night", "teal", "nebula", "sunrise", "aurora", "mono"
+    pub app_icon: String,
+    /// memory saver strength: "moderate" (1 h), "balanced" (15 min), "maximum" (5 min)
+    pub memory_level: String,
+    /// sites that never go to sleep
+    pub keep_active: Vec<String>,
+    /// the card when you rest the mouse on a tab, and whether it shows memory
+    pub hover_card: bool,
+    pub hover_memory: bool,
+    /// windows' password manager in pages (offers to save, fills in) and form autofill (addresses …)
+    pub save_passwords: bool,
+    pub autofill: bool,
+    /// the search engine in private tabs and windows ("" = the same as normal)
+    pub search_private: String,
     /// search suggestions while typing in the address bar (the typed text goes to duckduckgo)
     pub search_suggestions: bool,
     /// global privacy control: tell sites not to sell or share your data (Sec-GPC header)
@@ -116,6 +130,14 @@ impl Default for Settings {
             animations: "lively".into(),
             strip_tracking: true,
             search_suggestions: true,
+            search_private: String::new(),
+            app_icon: "comet".into(),
+            memory_level: "balanced".into(),
+            keep_active: vec![],
+            hover_card: true,
+            hover_memory: true,
+            save_passwords: true,
+            autofill: true,
             gpc: true,
             third_party_cookies: "private".into(),
             focus_ring: false,
@@ -149,9 +171,11 @@ const ENGINES: &[(&str, &str)] = &[
 
 impl Settings {
     /// the search url for some text typed in the address bar
-    pub fn search_url(&self, q: &str) -> String {
+    /// where a search goes. private tabs / windows can have their own engine
+    pub fn search_url(&self, q: &str, private: bool) -> String {
         let q = url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>();
-        let base = ENGINES.iter().find(|(id, _)| *id == self.search).map(|(_, u)| *u).unwrap_or(ENGINES[0].1);
+        let engine = if private && !self.search_private.is_empty() { &self.search_private } else { &self.search };
+        let base = ENGINES.iter().find(|(id, _)| *id == engine).map(|(_, u)| *u).unwrap_or(ENGINES[0].1);
         format!("{base}{q}")
     }
 }
@@ -352,4 +376,18 @@ impl Store {
         let _ = tx.commit();
         n
     }
+}
+
+/// the languages from the settings, only proper codes ("de-DE", "en")
+pub fn clean_languages(l: &[String]) -> Vec<String> {
+    l.iter().map(|x| x.trim().to_string()).filter(|x| !x.is_empty() && x.len() < 12 && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).collect()
+}
+
+/// "de-DE,de;q=0.9,en;q=0.8" for the Accept-Language header. None = leave it as windows says
+pub fn accept_language(l: &[String]) -> Option<String> {
+    let l = clean_languages(l);
+    if l.is_empty() {
+        return None;
+    }
+    Some(l.iter().enumerate().map(|(i, x)| if i == 0 { x.clone() } else { format!("{x};q={:.1}", (10 - i.min(9)) as f32 / 10.0) }).collect::<Vec<_>>().join(","))
 }

@@ -9,7 +9,7 @@ import { CometMark, Switch } from "@/lib/ui";
 export function ExtensionsPage() {
   const [list, setList] = useState<Extension[] | null>(null);
   const [q, setQ] = useState("");
-  const [view, setView] = useState<"mine" | "add">("mine");
+  const [view, setView] = useState<"mine" | "add" | "dev">("mine");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -55,6 +55,7 @@ export function ExtensionsPage() {
             [
               ["mine", "My extensions", IPuzzle],
               ["add", "Add from a link", L.Link],
+              ["dev", "Developer", L.CodeXml],
             ] as const
           ).map(([id, name, Icon]) => (
             <button key={id} onClick={() => setView(id)} className={`row mb-0.5 w-full text-left text-[14px] ${view === id ? "sel font-semibold" : ""}`} style={view === id ? { color: "var(--accent)" } : undefined}>
@@ -80,7 +81,9 @@ export function ExtensionsPage() {
 
         <main className="min-w-0 flex-1 px-10 pb-24 pt-8">
           <div className="mx-auto max-w-[900px]">
-            {view === "add" ? (
+            {view === "dev" ? (
+              <Developer />
+            ) : view === "add" ? (
               <div className="card p-5">
                 <p className="text-[14px]">Add an extension from a link</p>
                 <p className="mt-0.5 text-[12.5px] text-fg/45">Paste its page from the Chrome Web Store or Edge Add-ons.</p>
@@ -138,6 +141,48 @@ export function ExtensionsPage() {
           </div>
         </main>
       </div>
+    </div>
+  );
+}
+
+/** developer mode: your own extension from a folder, or a package file, like chrome's "load unpacked" */
+function Developer() {
+  const [busy, setBusy] = useState<null | "folder" | "file">(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = async (kind: "folder" | "file") => {
+    setBusy(kind);
+    setMsg(null);
+    try {
+      const r = await invoke<{ name: string | null; live: { ok?: boolean } | null }>("ext_load_local", { kind });
+      setMsg({ ok: true, text: `${r.name ?? "Your extension"} is loaded.${r.live && r.live.ok === false ? " It starts in new tabs." : ""}` });
+    } catch (e) {
+      if (String(e) !== "cancelled") setMsg({ ok: false, text: String(e) });
+    }
+    setBusy(null);
+  };
+  const card = (kind: "folder" | "file", icon: React.ReactNode, title: string, sub: string, button: string) => (
+    <button className="dev-card card group flex w-full items-center gap-4 p-5 text-left" disabled={!!busy} onClick={() => load(kind)}>
+      <span className="dev-ic grid h-12 w-12 shrink-0 place-items-center rounded-2xl">{busy === kind ? <L.LoaderCircle size={22} className="animate-spin" /> : icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14.5px] font-medium">{title}</span>
+        <span className="mt-0.5 block text-[12.5px] leading-relaxed text-fg/50">{sub}</span>
+      </span>
+      <span className="pill-outline grid place-items-center">{button}</span>
+    </button>
+  );
+  return (
+    <div className="space-y-3">
+      <div className="mb-5">
+        <p className="text-[22px] font-semibold tracking-[-0.01em]">Developer</p>
+        <p className="mt-1 text-[13px] text-fg/55">Load an extension you're making, or one you have as a file. Eywa copies it in, so reload it here after you change something.</p>
+      </div>
+      {card("folder", <L.FolderOpen size={22} />, "Load unpacked", "Pick the folder your extension's manifest.json is in.", "Pick folder")}
+      {card("file", <L.FileArchive size={22} />, "Install from a file", "A .crx or .zip package of an extension.", "Pick file")}
+      {msg && <p className={`slide-in px-1 pt-2 text-[13px] ${msg.ok ? "text-fg/70" : "text-red-300/90"}`}>{msg.text}</p>}
+      <p className="flex gap-2 px-1 pt-3 text-[12px] leading-relaxed text-fg/45">
+        <L.Info size={14} className="mt-0.5 shrink-0" />
+        Eywa runs extensions made for Chrome (Manifest V3 and V2). Some newer Chrome extension features aren't there yet, so parts of an extension may not work.
+      </p>
     </div>
   );
 }

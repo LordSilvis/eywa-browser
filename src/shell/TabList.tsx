@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useReorder } from "./reorder";
 import { SpeakerHigh, SpeakerSlash, X, Plus } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
@@ -9,6 +9,15 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
   const rest = tabs.filter((t) => !t.pinned);
   const move = (id: number, target: number) => invoke("tab_move", { id, target });
   const r = useReorder(rest.map((t) => t.id), "y", move);
+  const [closing, setClosing] = useState<number[]>([]);
+  const close = (id: number) => {
+    if (closing.includes(id)) return;
+    setClosing((c) => [...c, id]);
+    setTimeout(() => {
+      invoke("tab_close", { id });
+      setClosing((c) => c.filter((x) => x !== id));
+    }, 170);
+  };
   const rp = useReorder(pinned.map((t) => t.id), collapsed ? "y" : "x", move);
   const seen = useRef(new Set<number>());
 
@@ -61,11 +70,11 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
                 onMouseDown={(e) => {
                   if (e.button === 1) e.preventDefault();
                 }}
-                onAuxClick={(e) => e.button === 1 && invoke("tab_close", { id: t.id })}
+                onAuxClick={(e) => e.button === 1 && close(t.id)}
                 onClick={() => !r.justDragged() && invoke("tab_activate", { id: t.id })}
                 onContextMenu={(e) => ctx(e, t)}
                 title={collapsed ? tabTitle(t) : t.url.startsWith("eywa://") ? undefined : t.url}
-                className={`tab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${r.dragging === t.id ? "dragging" : ""}`}
+                className={`tab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${r.dragging === t.id ? "dragging" : ""} ${closing.includes(t.id) ? "side-tab closing" : ""}`}
               >
                 <span className="relative grid h-4 w-4 shrink-0 place-items-center">
                   <TabIcon t={t} />
@@ -90,7 +99,7 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
                       title="Close tab (Ctrl+W)"
                       onClick={(e) => {
                         e.stopPropagation();
-                        invoke("tab_close", { id: t.id });
+                        close(t.id);
                       }}
                     >
                       <X size={13} />

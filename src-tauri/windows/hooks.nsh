@@ -2,7 +2,17 @@
 ; (windows doesn't let a program make itself the default; the user picks it there).
 ; everything goes to SHCTX because eywa installs per user.
 
+!macro EYWA_FIX_CASE DIR
+  ; an older eywa made "eywa.lnk". windows keeps a file's old spelling when it's overwritten, so the
+  ; shortcut kept showing "eywa": rename it through a temporary name to get "Eywa"
+  IfFileExists "${DIR}\Eywa.lnk" 0 +3
+    Rename "${DIR}\Eywa.lnk" "${DIR}\Eywa.lnk.tmp"
+    Rename "${DIR}\Eywa.lnk.tmp" "${DIR}\Eywa.lnk"
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro EYWA_FIX_CASE "$DESKTOP"
+  !insertmacro EYWA_FIX_CASE "$SMPROGRAMS"
   ; one desktop icon only: when eywa is on this pc for everyone (public desktop) and an older install
   ; for just this user left its own, the user's one goes (otherwise you'd see two)
   ReadEnvStr $0 "PUBLIC"

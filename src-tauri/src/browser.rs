@@ -43,6 +43,9 @@ pub struct Tab {
     pub workspace: u32,
     /// the page's own colour (theme-color or its background): ambient mode glows with it
     pub tint: Option<String>,
+    /// ambient mode: the colour of the video playing in it right now
+    #[serde(default)]
+    pub vtint: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, Serialize)]
@@ -157,13 +160,13 @@ pub fn is_browser_newtab(u: &Url) -> bool {
 }
 
 /// what the user typed → where to go: a url, one of our pages, or a search
-pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
+pub fn resolve_input(input: &str, store: &Store, private: bool) -> Result<Url, String> {
     let t = input.trim();
     if let Some(p) = t.strip_prefix("eywa://") {
         return Ok(Url::parse(&format!("eywa://{}", clean_page(p.trim_end_matches('/')))).unwrap());
     }
     if t.contains(' ') || t.is_empty() {
-        return Url::parse(&store.settings.lock().search_url(t)).map_err(|e| e.to_string());
+        return Url::parse(&store.settings.lock().search_url(t, private)).map_err(|e| e.to_string());
     }
     if let Ok(u) = Url::parse(t) {
         if is_browser_newtab(&u) {
@@ -183,7 +186,7 @@ pub fn resolve_input(input: &str, store: &Store) -> Result<Url, String> {
             }
         }
     }
-    Url::parse(&store.settings.lock().search_url(t)).map_err(|e| e.to_string())
+    Url::parse(&store.settings.lock().search_url(t, private)).map_err(|e| e.to_string())
 }
 
 impl Browser {
@@ -336,7 +339,7 @@ impl Browser {
         {
             let mut g = self.inner.lock();
             let workspace = g.workspace;
-            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, tor, workspace, tint: None });
+            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, tor, workspace, tint: None, vtint: None });
             if activate || g.active.is_none() {
                 g.active = Some(id);
             }
@@ -381,12 +384,28 @@ impl Browser {
         let app_new = app.clone();
         let app_dl = app.clone();
         let app_load = app.clone();
+        #[allow(unused_mut)]
         let mut b = crate::WebDir::web_dir(WebviewBuilder::new(label(id), url))
             .browser_extensions_enabled(true)
             .zoom_hotkeys_enabled(false)
             .devtools(true)
             .background_color(tauri::webview::Color(13, 13, 16, 255))
-            .incognito(private)
+            .incognito(private);
+        // linux / mac: the page scripts through tauri (windows adds them through WebView2 in win.rs)
+        #[cfg(not(windows))]
+        {
+            let s = self.store.settings.lock();
+            let mut js = crate::page_init_js(&s);
+            // shields' early scriptlets + the youtube ad skipper (network blocking is windows only for now)
+            if s.shields {
+                if let Some(early) = crate::shields::early_script(&s.shields_off) {
+                    js.push_str(&early);
+                }
+            }
+            drop(s);
+            b = b.initialization_script(js);
+        }
+        let mut b = b
             .on_navigation(move |u| {
                 // "Add to eywa" on a store page
                 let from = me_nav.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
@@ -494,9 +513,12 @@ impl Browser {
                             if let Some(e) = ext.filter(|e| !e.is_empty() && e.len() < 10) {
                                 dlg = dlg.add_filter(format!("{} file", e.to_uppercase()), &[e.as_str()]).add_filter("All files", &["*"]);
                             }
-                            match dlg.save_file() {
+                            let picked = dlg.save_file();
+                            // the save box can stay open a while: the page's "failed" comes after it, not before
+                            me_dl.dl_recent.lock().insert(id, std::time::Instant::now());
+                            match picked {
                                 Some(p) => path = p,
-                                // cancelled: no download
+                                // cancelled: no download (and no error page either)
                                 None => return false,
                             }
                         }
@@ -714,8 +736,9 @@ impl Browser {
 
     /// navigate the active tab (or open one) to what was typed in the address bar
     pub fn go(self: &Arc<Self>, app: &AppHandle, id: Option<u32>, input: &str) -> Result<(), String> {
-        let target = resolve_input(input, &self.store)?;
         let id = id.or(self.inner.lock().active);
+        let private = id.map(|i| self.is_private(i)).unwrap_or(false) || crate::is_private_window();
+        let target = resolve_input(input, &self.store, private)?;
         let Some(id) = id else {
             self.open(app, target, true)?;
             return Ok(());
@@ -781,18 +804,45 @@ fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
 /// and puts an "Add to eywa" button on every extension page. the store is one page app, so it keeps watching
 const STORE_JS: &str = r#"(function(){
 if(window.__eywaStore)return;window.__eywaStore=1;
-var NATIVE=/^(add to chrome|zu chrome hinzuf\u00fcgen|remove from chrome|aus chrome entfernen|switch to chrome|get|abrufen|herunterladen|remove|entfernen|add to microsoft edge|zu microsoft edge hinzuf\u00fcgen)$/i;
+// the store's own button ("Add to Chrome", "Hinzufügen", "Get" …) gets swapped for ours, in the same spot
+var ADD=/^(add to chrome|zu chrome hinzufügen|add to microsoft edge|zu microsoft edge hinzufügen|hinzufügen|add|get|abrufen|herunterladen|install|installieren)$/i;
+var REMOVE=/^(remove from chrome|aus chrome entfernen|switch to chrome|remove|entfernen|zu chrome wechseln)$/i;
 function id(){var m=location.pathname.match(/\/detail\/(?:[^/]+\/)?([a-p]{32})/);return m?m[1]:null}
+var css=document.createElement('style');
+css.textContent='.eywa-add{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px 0 14px;border:0;border-radius:999px;background:linear-gradient(180deg,#2cc6db,#1aa6bb);color:#03161a;font:600 14px/40px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;box-shadow:0 10px 26px -10px rgba(32,184,205,.75),inset 0 1px 0 rgba(255,255,255,.35);cursor:pointer;transition:transform .15s,box-shadow .2s,filter .2s;animation:eywa-in .45s cubic-bezier(.3,1.4,.5,1) both;white-space:nowrap}'+
+'.eywa-add:hover{filter:brightness(1.07);box-shadow:0 14px 34px -10px rgba(32,184,205,.9),inset 0 1px 0 rgba(255,255,255,.35)}.eywa-add:active{transform:scale(.96)}.eywa-add[disabled]{opacity:.75;cursor:default}'+
+'.eywa-add svg{width:18px;height:18px}.eywa-add.busy svg{animation:eywa-spin 1s linear infinite}'+
+'.eywa-add.float{position:fixed;right:24px;top:84px;z-index:2147483647}'+
+'@keyframes eywa-in{from{opacity:0;transform:scale(.85)}}@keyframes eywa-spin{to{transform:rotate(360deg)}}';
+(document.head||document.documentElement).appendChild(css);
+var STAR='<svg viewBox="0 0 24 24" fill="none"><path d="M3 21 13 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/><path d="M16 3l1.6 3.9L21.5 8.5l-3.9 1.6L16 14l-1.6-3.9L10.5 8.5l3.9-1.6z" fill="currentColor"/></svg>';
+function mk(x,float){
+ var b=document.createElement('button');b.className='eywa-add'+(float?' float':'');b.dataset.id=x;b.innerHTML=STAR+'<span>Add to Eywa</span>';
+ b.onclick=function(ev){ev.preventDefault();ev.stopPropagation();b.disabled=true;b.classList.add('busy');b.lastChild.textContent='Adding…';
+  location.href='https://eywa.lol/__eywa_install/'+x+(location.host.indexOf('microsoftedge')>=0?'?edge=1':'');
+  setTimeout(function(){b.disabled=false;b.classList.remove('busy');b.lastChild.textContent='Add to Eywa'},8000)};
+ return b;
+}
+var since=Date.now();
 function tick(){
- var x=id(),b=document.getElementById('eywa-add');
- if(!x){if(b)b.remove();return}
- document.querySelectorAll('button,a[role=button]').forEach(function(e){if(e.id!=='eywa-add'&&NATIVE.test((e.textContent||'').trim()))e.style.display='none'});
- if(b&&b.dataset.id===x)return;
- if(b)b.remove();
- b=document.createElement('button');b.id='eywa-add';b.dataset.id=x;b.textContent='Add to Eywa';
- b.setAttribute('style','position:fixed;right:24px;top:84px;z-index:2147483647;height:44px;padding:0 22px 0 18px;border:0;border-radius:999px;background:#20b8cd;color:#04161a;font:600 15px/44px system-ui,Segoe UI,sans-serif;box-shadow:0 12px 30px -8px rgba(32,184,205,.6);cursor:pointer');
- b.onclick=function(){b.textContent='Adding\u2026';b.disabled=true;location.href='https://eywa.lol/__eywa_install/'+x+(location.host.indexOf('microsoftedge')>=0?'?edge=1':'');setTimeout(function(){b.textContent='Add to Eywa';b.disabled=false},8000)};
- document.documentElement.appendChild(b);
+ var x=id();
+ if(!x){document.querySelectorAll('.eywa-add').forEach(function(e){e.remove()});return}
+ var placed=false;
+ document.querySelectorAll('button,a[role=button]').forEach(function(e){
+  if(e.classList.contains('eywa-add'))return;
+  var t=(e.textContent||'').trim();
+  if(REMOVE.test(t)){e.style.display='none';return}
+  if(!ADD.test(t))return;
+  e.style.display='none';
+  var n=e.previousElementSibling;
+  if(!(n&&n.classList&&n.classList.contains('eywa-add')&&n.dataset.id===x)){if(n&&n.classList&&n.classList.contains('eywa-add'))n.remove();e.parentNode.insertBefore(mk(x,false),e)}
+  placed=true;
+ });
+ var inline=document.querySelector('.eywa-add:not(.float)');
+ var fl=document.querySelector('.eywa-add.float');
+ if(inline||placed){if(fl)fl.remove();return}
+ // the store's button didn't show up: ours floats at the top right instead
+ if(Date.now()-since>2500&&!fl)document.documentElement.appendChild(mk(x,true));
 }
 tick();new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true});
 setInterval(tick,800);

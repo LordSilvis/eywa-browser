@@ -7,6 +7,7 @@ import { mock } from "./mock";
 export type Tab = {
   id: number;
   tint?: string | null;
+  vtint?: string | null;
   url: string;
   title: string;
   favicon: string | null;
@@ -51,6 +52,14 @@ export type Settings = {
   animations: "lively" | "subtle" | "off";
   strip_tracking: boolean;
   search_suggestions?: boolean;
+  search_private?: string;
+  memory_level?: "moderate" | "balanced" | "maximum";
+  keep_active?: string[];
+  hover_card?: boolean;
+  hover_memory?: boolean;
+  save_passwords?: boolean;
+  autofill?: boolean;
+  app_icon?: string;
   gpc?: boolean;
   third_party_cookies?: "allow" | "private" | "block";
   focus_ring?: boolean;

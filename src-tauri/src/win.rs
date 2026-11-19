@@ -1009,7 +1009,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
                     }
                     let top = (126.0 * sf) as i32;
                     let w = ((r.right - r.left) as f64 * 0.42).max(420.0 * sf) as i32;
-                    SetWindowLongPtrW(dt, GWLP_HWNDPARENT, owner);
+                    SetWindowLongPtrW(dt, GWLP_HWNDPARENT, owner as _);
                     let _ = SetWindowPos(dt, None, r.right - w - (8.0 * sf) as i32, r.top + top, w, (r.bottom - r.top) - top - (8.0 * sf) as i32, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
                 return;

@@ -1,23 +1,18 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useReorder } from "./reorder";
 import { SpeakerHigh, SpeakerSlash, X, Plus } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
 import { TabIcon, tabMenu } from "./TabStrip";
+import { useTabMotion } from "./motion";
 
 export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: Tab[]; active: number | null; collapsed: boolean; split: [number, number] | null; workspaces: number }) {
   const pinned = tabs.filter((t) => t.pinned);
   const rest = tabs.filter((t) => !t.pinned);
   const move = (id: number, target: number) => invoke("tab_move", { id, target });
   const r = useReorder(rest.map((t) => t.id), "y", move);
-  const [closing, setClosing] = useState<number[]>([]);
-  const close = (id: number) => {
-    if (closing.includes(id)) return;
-    setClosing((c) => [...c, id]);
-    setTimeout(() => {
-      invoke("tab_close", { id });
-      setClosing((c) => c.filter((x) => x !== id));
-    }, 170);
-  };
+  // a tab that closes (any way) shrinks away in its spot
+  const shownRest = useTabMotion(rest);
+  const close = (id: number) => invoke("tab_close", { id });
   const rp = useReorder(pinned.map((t) => t.id), collapsed ? "y" : "x", move);
   const seen = useRef(new Set<number>());
 
@@ -61,20 +56,20 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
         {pinned.length > 0 && rest.length > 0 && !collapsed && <div className="mx-2 mb-2 h-px bg-fg/[0.06]" />}
 
         <div className="flex flex-col gap-0.5">
-          {rest.map((t) => {
+          {shownRest.map((t) => {
             return (
               <div
                 key={t.id}
-                {...r.bind(t.id)}
-                style={r.style(t.id)}
+                {...(t.ghost ? {} : r.bind(t.id))}
+                style={t.ghost ? undefined : r.style(t.id)}
                 onMouseDown={(e) => {
                   if (e.button === 1) e.preventDefault();
                 }}
                 onAuxClick={(e) => e.button === 1 && close(t.id)}
-                onClick={() => !r.justDragged() && invoke("tab_activate", { id: t.id })}
-                onContextMenu={(e) => ctx(e, t)}
+                onClick={() => !t.ghost && !r.justDragged() && invoke("tab_activate", { id: t.id })}
+                onContextMenu={(e) => !t.ghost && ctx(e, t)}
                 title={collapsed ? tabTitle(t) : t.url.startsWith("eywa://") ? undefined : t.url}
-                className={`tab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${r.dragging === t.id ? "dragging" : ""} ${closing.includes(t.id) ? "side-tab closing" : ""}`}
+                className={`tab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${r.dragging === t.id ? "dragging" : ""} ${t.ghost ? "side-tab closing" : ""}`}
               >
                 <span className="relative grid h-4 w-4 shrink-0 place-items-center">
                   <TabIcon t={t} />

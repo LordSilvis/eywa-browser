@@ -86,7 +86,26 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "news":
         return Array.from({ length: 8 }, (_, i) => ({ title: ["A new comet is visible this week", "Rust 2.0 plans announced", "Why browsers keep getting faster", "The best night sky photos of the year", "How ad blockers work", "A quiet week for space launches", "Tabs, explained", "New hiking trails open"][i], link: `https://example.com/story-${i}`, image: null, source: "Example News", at: null }));
       case "sync_status":
-        return { on: false, last: 0, error: null, busy: false };
+        return qs("acct") === "1" ? { on: true, account: true, last: Date.now() - 60000, error: null, busy: false } : { on: false, last: 0, error: null, busy: false };
+      case "account_get":
+      case "account_refresh":
+        return qs("acct") === "1" ? { kind: "eywa", name: "Nova", email: "nova@example.com", username: "nova", avatar: null } : null;
+      case "pw_list":
+        return { logins: [{ id: 1, site: "discord.com", url: "https://discord.com/login", user: "jonas@example.com", created: now, used: now }, { id: 2, site: "github.com", url: "https://github.com/login", user: "lordsilvis", created: now, used: now }, { id: 3, site: "roblox.com", url: "https://www.roblox.com/login", user: "2damaging", created: now, used: now }], never: ["bank.example"] };
+      case "pw_reveal":
+        return "hunter2-comet";
+      case "account_link":
+        return "K7QM3XPA";
+      case "account_link_cancel":
+      case "account_logout":
+        return null;
+      case "account_login":
+        return { ticket: "t" };
+      case "account_signup":
+      case "account_login_2fa":
+        throw "That code isn't right.";
+      case "account_2fa":
+        return { qr: "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#fff"/><path d="M1 1h3v3H1zM6 1h3v3H6zM1 6h3v3H1zM5 5h1v1H5zM7 6h2v1H7zM6 8h1v1H6z" fill="#0b1215"/></svg>'), secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" };
       case "sync_new_code":
         return "orbit maple quiet harbor velvet canyon ribbon lunar timber pepper shadow comet garden flame silver echo";
       case "sync_code":
@@ -136,7 +155,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         return null;
       }
       case "settings_get":
-        return { ...settings };
+        return qs("ui") ? { ...settings, custom: { ...(settings.custom as object), uiLang: qs("ui") } } : { ...settings };
       case "set_app_icon":
         settings.app_icon = String(a.id);
         fakeEmit("settings", { ...settings });
@@ -205,7 +224,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.9.3", os: "windows" };
+        return { version: "0.10.0", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

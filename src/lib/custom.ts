@@ -19,6 +19,10 @@ export type Custom = {
   ai?: string;
   /** which side the assistant opens on */
   aiPlace?: "left" | "right";
+  /** the sidebar hides and slides in when the mouse reaches the window's right edge (brave's "auto-hide") */
+  sidebarAuto?: boolean;
+  /** eywa's own language: "auto" (windows'), "en", "de" */
+  uiLang?: string;
 };
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;

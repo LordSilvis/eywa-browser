@@ -5,12 +5,15 @@
 //!   "tab-<id>" one webview per tab, placed over the content area the ui measures; only the active one is shown
 //!   "overlay"  a small local webview for popups that must sit above the page (address suggestions, shields, menu)
 //! commands below only answer our own pages (ui, overlay, eywa:// tabs). websites can't call them.
+mod account;
 mod browser;
 mod ambient;
 mod clean;
 mod ext;
 mod import;
 mod news;
+mod passkeys;
+mod passwords;
 mod shields;
 mod store;
 mod sync;
@@ -80,6 +83,12 @@ pub fn page_init_js(s: &store::Settings) -> String {
     if !langs.is_empty() {
         let list = serde_json::to_string(&langs).unwrap_or_else(|_| "[]".into());
         js.push_str(&format!("try{{var L={list};Object.defineProperty(Navigator.prototype,'languages',{{get:function(){{return L.slice()}},configurable:true}});Object.defineProperty(Navigator.prototype,'language',{{get:function(){{return L[0]}},configurable:true}})}}catch(e){{}};"));
+    }
+    // passkeys: eywa's own list under the login field (windows lists them, windows hello signs in)
+    js.push_str(passkeys::PAGE_JS);
+    // eywa's password manager: sees sign-ins and login fields (only when saving passwords is on)
+    if s.save_passwords {
+        js.push_str(passwords::PAGE_JS);
     }
     if s.gpc {
         js.push_str("try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true})}catch(e){};");
@@ -714,7 +723,163 @@ fn sync_round(rt: &tokio::runtime::Runtime, app: &AppHandle, b: &Arc<Browser>) {
 
 fn sync_info(store: &store::Store) -> Value {
     let st = sync::load(store);
-    json!({ "on": st.code.is_some(), "last": st.last_sync, "error": st.last_error, "busy": false })
+    let account = st.code.as_deref().is_some_and(|c| c.starts_with("acct:"));
+    json!({ "on": st.code.is_some(), "account": account, "last": st.last_sync, "error": st.last_error, "busy": false })
+}
+
+// ───────────── eywa account ─────────────
+
+/// signed in: remember it, sync with the account, tell every page
+fn signed_in(app: &AppHandle, b: &Browser, a: &account::Account, secret: &str) {
+    sync::start_account(&b.store, secret);
+    b.emit_all(app, "account", json!({ "account": a.public() }));
+    b.emit_all(app, "sync", sync_info(&b.store));
+    kick_sync();
+}
+
+fn no_private() -> R<()> {
+    if is_private_window() {
+        return Err("Accounts aren't used in a private window.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn account_get(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    Ok(account::load(&b.store).map(|a| a.public()).unwrap_or(Value::Null))
+}
+
+/// the newest name and picture from eywa.lol (signed out when the login stopped being valid)
+#[tauri::command]
+async fn account_refresh(wv: Webview, app: AppHandle, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    match account::refresh(&b.store).await {
+        Ok(Some((a, secret))) => {
+            signed_in(&app, &b, &a, &secret);
+            Ok(a.public())
+        }
+        Ok(None) => {
+            if account::load(&b.store).is_some() {
+                account::forget(&b.store);
+                if sync::is_account(&b.store) {
+                    let _ = sync::stop(&b.store, false).await;
+                }
+                b.emit_all(&app, "account", json!({ "account": null, "note": "You were signed out. Sign in again to keep syncing." }));
+                b.emit_all(&app, "sync", sync_info(&b.store));
+            }
+            Ok(Value::Null)
+        }
+        // offline: what we know
+        Err(_) => Ok(account::load(&b.store).map(|a| a.public()).unwrap_or(Value::Null)),
+    }
+}
+
+#[tauri::command]
+async fn account_signup(wv: Webview, app: AppHandle, b: B<'_>, name: String, email: String, password: String) -> R<Value> {
+    guard(&wv)?;
+    no_private()?;
+    let (a, secret) = account::signup(&b.store, name.trim(), email.trim(), &password).await?;
+    signed_in(&app, &b, &a, &secret);
+    Ok(a.public())
+}
+
+/// Err with "LINK:" in front = this account has to use "continue with eywa.lol".
+/// { ticket } = the password was right, the app code comes next (account_login_2fa)
+#[tauri::command]
+async fn account_login(wv: Webview, app: AppHandle, b: B<'_>, identifier: String, password: String) -> R<Value> {
+    guard(&wv)?;
+    no_private()?;
+    match account::login(&b.store, identifier.trim(), &password).await {
+        Ok(account::Login::Done(a, secret)) => {
+            signed_in(&app, &b, &a, &secret);
+            Ok(a.public())
+        }
+        Ok(account::Login::TwoFactor(ticket)) => Ok(json!({ "ticket": ticket })),
+        Err((msg, true)) => Err(format!("LINK:{msg}")),
+        Err((msg, false)) => Err(msg),
+    }
+}
+
+#[tauri::command]
+async fn account_login_2fa(wv: Webview, app: AppHandle, b: B<'_>, ticket: String, code: String) -> R<Value> {
+    guard(&wv)?;
+    no_private()?;
+    let (a, secret) = account::login_2fa(&b.store, &ticket, code.trim()).await?;
+    signed_in(&app, &b, &a, &secret);
+    Ok(a.public())
+}
+
+/// two-step login for an eywa account: "setup" → {qr, secret}, "enable" + code → {recovery}, "disable" + code
+#[tauri::command]
+async fn account_2fa(wv: Webview, app: AppHandle, b: B<'_>, action: String, code: Option<String>) -> R<Value> {
+    guard(&wv)?;
+    if !matches!(action.as_str(), "setup" | "enable" | "disable") {
+        return Err("unknown".into());
+    }
+    let v = account::two_factor(&b.store, &action, code.as_deref().unwrap_or("").trim()).await?;
+    // the account changed (on / off): fresh info for the pages
+    if action != "setup" {
+        if let Ok(Some((a, _))) = account::refresh(&b.store).await {
+            b.emit_all(&app, "account", json!({ "account": a.public() }));
+        }
+    }
+    Ok(v)
+}
+
+static LINK_RUN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// "continue with eywa.lol / google / discord": a code, eywa.lol (or google / discord) opens in a tab, eywa waits for the ok.
+/// events: account-link {code} → {done} / {error}
+#[tauri::command]
+async fn account_link(wv: Webview, app: AppHandle, b: B<'_>, provider: Option<String>) -> R<String> {
+    guard(&wv)?;
+    no_private()?;
+    let (code, secret) = account::link_start().await?;
+    let url = Url::parse(&account::link_url(provider.as_deref(), &code)).map_err(|e| e.to_string())?;
+    b.inner().open(&app, url, true)?;
+    let run = LINK_RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let browser = b.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        // up to 10 minutes, every 2 seconds (a newer try or a cancel stops this one)
+        for _ in 0..300 {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if LINK_RUN.load(std::sync::atomic::Ordering::SeqCst) != run {
+                return;
+            }
+            match account::link_poll(&browser.store, &secret).await {
+                Ok(account::Poll::Waiting) | Err(_) => continue,
+                Ok(account::Poll::Done(a, s)) => {
+                    signed_in(&app, &browser, &a, &s);
+                    browser.emit_all(&app, "account-link", json!({ "done": true }));
+                    return;
+                }
+                Ok(account::Poll::Gone) => break,
+            }
+        }
+        browser.emit_all(&app, "account-link", json!({ "error": "The code ran out. Try again." }));
+    });
+    Ok(code)
+}
+
+#[tauri::command]
+async fn account_link_cancel(wv: Webview) -> R<()> {
+    guard(&wv)?;
+    LINK_RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    Ok(())
+}
+
+/// sign out. sync with the account stops on this pc; bookmarks and settings stay here
+#[tauri::command]
+async fn account_logout(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    account::logout(&b.store).await;
+    if sync::is_account(&b.store) {
+        sync::stop(&b.store, false).await?;
+    }
+    b.emit_all(&app, "account", json!({ "account": null }));
+    b.emit_all(&app, "sync", sync_info(&b.store));
+    Ok(())
 }
 
 #[tauri::command]
@@ -768,7 +933,8 @@ async fn sync_now(wv: Webview) -> R<()> {
 #[tauri::command]
 async fn sync_code(wv: Webview, b: B<'_>) -> R<Option<String>> {
     guard(&wv)?;
-    Ok(sync::load(&b.store).code)
+    // an account's key isn't something to write down
+    Ok(sync::load(&b.store).code.filter(|c| !c.starts_with("acct:")))
 }
 #[tauri::command]
 async fn sync_stop(wv: Webview, app: AppHandle, b: B<'_>, wipe: bool) -> R<()> {
@@ -947,9 +1113,10 @@ async fn find(wv: Webview, app: AppHandle, b: B<'_>, text: String, backwards: bo
 fn close_overlay(app: &AppHandle, b: &Browser) {
     let was = std::mem::replace(&mut b.inner.lock().overlay, false);
     if was {
-        *PANEL.lock() = Value::Null;
+        let kind = std::mem::replace(&mut *PANEL.lock(), Value::Null)["kind"].as_str().unwrap_or("").to_string();
         b.apply_layout(app);
-        b.emit_all(app, "overlay-closed", ());
+        // which popup closed, so the frame knows whether its button's popup is the one that went
+        b.emit_all(app, "overlay-closed", kind);
     }
 }
 
@@ -959,7 +1126,7 @@ fn close_overlay(app: &AppHandle, b: &Browser) {
 async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f64, y: f64, w: f64, h: f64) -> R<()> {
     guard(&wv)?;
     *PANEL.lock() = panel.clone();
-    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast"));
+    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "pwfill" | "pkfill"));
     {
         let mut g = b.inner.lock();
         g.overlay = true;
@@ -1172,6 +1339,293 @@ async fn copy_image(wv: Webview, src: String) -> R<()> {
 async fn dialog_answer(wv: Webview, app: AppHandle, id: u64, ok: bool, text: Option<String>) -> R<()> {
     guard(&wv)?;
     app.run_on_main_thread(move || win::answer(id, ok, text)).map_err(|e| e.to_string())
+}
+
+// ───────────── a site opening an app (roblox-player:, discord:, steam: …) ─────────────
+
+static EXTERNAL: Lazy<Mutex<std::collections::HashMap<u64, (String, String, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+static EXTERNAL_NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// "roblox-player" → "Roblox Player"
+fn app_name(scheme: &str) -> String {
+    scheme
+        .split(|c: char| c == '-' || c == '_' || c == '.' || c == '+')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn launch_external(app: &AppHandle, uri: &str) {
+    let _ = app.opener().open_url(uri, None::<&str>);
+}
+
+/// a page wants to open an app: remembered answer, or eywa's question (page-external)
+pub fn external_ask(app: &AppHandle, b: &Browser, tab: u32, uri: String, origin: String) {
+    let scheme = uri.split(':').next().unwrap_or("").to_ascii_lowercase();
+    // only plain app links (no javascript:, file: … those never get here, but to be sure)
+    if scheme.is_empty() || scheme.len() > 40 || !scheme.chars().all(|c| c.is_ascii_alphanumeric() || "-+.".contains(c)) || matches!(scheme.as_str(), "javascript" | "file" | "data" | "vbscript") {
+        return;
+    }
+    let site = shields::site_of(&origin).unwrap_or_default();
+    if let Some(allow) = b.store.settings.lock().permissions.get(&format!("{site}|app:{scheme}")).copied() {
+        if allow {
+            launch_external(app, &uri);
+        }
+        return;
+    }
+    let id = EXTERNAL_NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    EXTERNAL.lock().insert(id, (uri, site.clone(), scheme.clone()));
+    let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-external", json!({ "id": id, "tab": tab, "site": site, "app": app_name(&scheme) }));
+}
+
+/// the answer to "open this app?". always = remember it for this site
+#[tauri::command]
+async fn external_answer(wv: Webview, app: AppHandle, b: B<'_>, id: u64, open: bool, always: bool) -> R<()> {
+    guard(&wv)?;
+    let Some((uri, site, scheme)) = EXTERNAL.lock().remove(&id) else { return Ok(()) };
+    if always && !site.is_empty() {
+        b.store.settings.lock().permissions.insert(format!("{site}|app:{scheme}"), open);
+        b.store.save_settings();
+        let s = b.store.settings.lock().clone();
+        b.emit_all(&app, "settings", s);
+    }
+    if open {
+        launch_external(&app, &uri);
+    }
+    Ok(())
+}
+
+// ───────────── passwords (eywa's own, not edge's) ─────────────
+
+static VAULT: once_cell::sync::OnceCell<passwords::Vault> = once_cell::sync::OnceCell::new();
+fn vault() -> R<&'static passwords::Vault> {
+    VAULT.get().ok_or_else(|| "passwords aren't ready".to_string())
+}
+/// sign-ins waiting for "save password?" (id → site, page, user, password). only in memory
+static PW_ASK: Lazy<Mutex<std::collections::HashMap<u64, (String, String, String, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+static PW_NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// a message from a page's password script (see passwords::PAGE_JS). where it came from is the webview's word, not the page's
+pub fn pw_message(app: &AppHandle, b: &Browser, tab: u32, source: &str, msg: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
+    if v["__eywa"] != "pw" || is_private_window() || b.is_private(tab) || !b.store.settings.lock().save_passwords {
+        return;
+    }
+    // only https sites (and local test servers)
+    if !(source.starts_with("https://") || source.starts_with("http://localhost") || source.starts_with("http://127.0.0.1")) {
+        return;
+    }
+    let (Some(site), Ok(vlt)) = (shields::site_of(source), vault()) else { return };
+    let ui = tauri::EventTarget::webview("ui");
+    match v["t"].as_str() {
+        Some("save") => {
+            let user: String = v["user"].as_str().unwrap_or("").trim().chars().take(200).collect();
+            let pass: String = v["pass"].as_str().unwrap_or("").chars().take(500).collect();
+            if pass.is_empty() || vlt.is_never(&site) {
+                return;
+            }
+            let Some(update) = vlt.check(&site, &user, &pass) else { return };
+            let id = PW_NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            PW_ASK.lock().insert(id, (site.clone(), source.to_string(), user.clone(), pass));
+            let _ = tauri::Emitter::emit_to(app, ui, "pw-ask", json!({ "id": id, "tab": tab, "site": site, "user": user, "update": update }));
+        }
+        Some("focus") => {
+            let items = vlt.for_site(&site);
+            if items.is_empty() {
+                return;
+            }
+            let list: Vec<Value> = items.into_iter().take(8).map(|(id, user)| json!({ "id": id, "user": user })).collect();
+            let _ = tauri::Emitter::emit_to(app, ui, "pw-suggest", json!({ "tab": tab, "site": site, "x": v["x"], "y": v["y"], "w": v["w"], "items": list }));
+        }
+        Some("blur") | Some("typing") => {
+            let _ = tauri::Emitter::emit_to(app, ui, "pw-blur", json!({ "tab": tab }));
+        }
+        _ => {}
+    }
+}
+
+/// a message from a page's passkey script (see passkeys::PAGE_JS)
+pub fn pk_message(app: &AppHandle, b: &Browser, tab: u32, source: &str, msg: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
+    if v["__eywa"] != "pk" {
+        return;
+    }
+    let Ok(src) = Url::parse(source) else { return };
+    let host = src.host_str().unwrap_or("").to_ascii_lowercase();
+    // the site can only ask about itself (its own name or a parent of it), never another site's passkeys
+    let rp = v["rp"].as_str().unwrap_or("").to_ascii_lowercase();
+    let rp_ok = !rp.is_empty() && rp.contains('.') && (host == rp || host.ends_with(&format!(".{rp}")));
+    let tab_wv = app.get_webview(&browser::label(tab));
+    let ui = tauri::EventTarget::webview("ui");
+    match v["t"].as_str() {
+        // no list from windows: edge's own box after all
+        Some("ready") if !passkeys::available() => {
+            if let Some(t) = tab_wv {
+                let _ = t.eval("window.__eywaPkNative&&window.__eywaPkNative()");
+            }
+        }
+        Some("focus") if rp_ok => {
+            let private = is_private_window() || b.is_private(tab);
+            let Some(list) = passkeys::list(&rp, private) else { return };
+            if list.is_empty() {
+                return;
+            }
+            let items: Vec<Value> = list.into_iter().take(8).map(|p| json!({ "id": p.id, "user": if p.user.is_empty() { p.display.clone() } else { p.user }, "display": p.display })).collect();
+            let site = shields::site_of(source).unwrap_or(host);
+            let _ = tauri::Emitter::emit_to(app, ui, "pk-suggest", json!({ "tab": tab, "site": site, "x": v["x"], "y": v["y"], "w": v["w"], "items": items }));
+        }
+        Some("blur") => {
+            let _ = tauri::Emitter::emit_to(app, ui, "pw-blur", json!({ "tab": tab }));
+        }
+        _ => {}
+    }
+}
+
+/// a passkey picked from eywa's list: the page asks windows hello for exactly that one
+#[tauri::command]
+async fn pk_use(wv: Webview, app: AppHandle, tab: u32, id: String) -> R<()> {
+    guard(&wv)?;
+    if !passkeys::valid_id(&id) {
+        return Err("bad passkey".into());
+    }
+    let t = app.get_webview(&browser::label(tab)).ok_or("tab gone")?;
+    t.eval(format!("window.__eywaPk&&window.__eywaPk({})", serde_json::to_string(&id).unwrap_or_default())).map_err(|e| e.to_string())
+}
+
+/// "save password?" answered. user = the name as it was in the box (it can be changed there)
+#[tauri::command]
+async fn pw_answer(wv: Webview, id: u64, save: bool, never: bool, user: Option<String>) -> R<()> {
+    guard(&wv)?;
+    let Some((site, url, u0, pass)) = PW_ASK.lock().remove(&id) else { return Ok(()) };
+    let v = vault()?;
+    if never {
+        v.never(&site);
+    } else if save {
+        v.save_login(&site, &url, user.as_deref().map(str::trim).unwrap_or(&u0), &pass)?;
+    }
+    Ok(())
+}
+
+/// fills a saved login into the tab (only into the site it belongs to)
+#[tauri::command]
+async fn pw_fill(wv: Webview, app: AppHandle, b: B<'_>, tab: u32, id: u64) -> R<()> {
+    guard(&wv)?;
+    let (site, user, pass) = vault()?.take(id)?;
+    let here = b.inner.lock().tabs.iter().find(|t| t.id == tab).map(|t| t.url.clone()).unwrap_or_default();
+    if shields::site_of(&here).as_deref() != Some(site.as_str()) {
+        return Err("that login belongs to another site".into());
+    }
+    let t = app.get_webview(&browser::label(tab)).ok_or("tab gone")?;
+    let js = format!("window.__eywaPwFill&&window.__eywaPwFill({},{})", serde_json::to_string(&user).unwrap_or_default(), serde_json::to_string(&pass).unwrap_or_default());
+    t.eval(js).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pw_list(wv: Webview) -> R<Value> {
+    guard(&wv)?;
+    Ok(vault()?.list())
+}
+#[tauri::command]
+async fn pw_reveal(wv: Webview, id: u64) -> R<String> {
+    guard(&wv)?;
+    vault()?.reveal(id)
+}
+#[tauri::command]
+async fn pw_edit(wv: Webview, id: u64, user: String, password: Option<String>) -> R<()> {
+    guard(&wv)?;
+    vault()?.edit(id, user.trim(), password.as_deref().filter(|p| !p.is_empty()))
+}
+#[tauri::command]
+async fn pw_delete(wv: Webview, id: u64) -> R<()> {
+    guard(&wv)?;
+    vault()?.delete(id);
+    Ok(())
+}
+#[tauri::command]
+async fn pw_unnever(wv: Webview, site: String) -> R<()> {
+    guard(&wv)?;
+    vault()?.unnever(&site);
+    Ok(())
+}
+/// a login typed in by hand (settings → passwords → add)
+#[tauri::command]
+async fn pw_add(wv: Webview, url: String, user: String, password: String) -> R<()> {
+    guard(&wv)?;
+    let full = if url.contains("://") { url.clone() } else { format!("https://{}", url.trim()) };
+    let site = shields::site_of(&full).ok_or("That isn't a web address.")?;
+    if password.is_empty() {
+        return Err("The password is empty.".into());
+    }
+    vault()?.save_login(&site, &full, user.trim(), &password)
+}
+
+/// the pdf viewer's file: eywa fetches it (a page of ours can't read other sites' files). only pdfs, at most 300 MB
+#[tauri::command]
+async fn pdf_fetch(wv: Webview, src: String) -> R<tauri::ipc::Response> {
+    guard(&wv)?;
+    const MAX: usize = 300 * 1024 * 1024;
+    let u = Url::parse(&src).map_err(|e| e.to_string())?;
+    let bytes: Vec<u8> = match u.scheme() {
+        "http" | "https" => {
+            let c = reqwest::Client::builder()
+                .timeout(Duration::from_secs(120))
+                .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+                .build()
+                .map_err(|e| e.to_string())?;
+            let r = c.get(u.clone()).send().await.map_err(|e| format!("Couldn't reach {} ({e})", u.host_str().unwrap_or("the site")))?;
+            if !r.status().is_success() {
+                return Err(format!("The site answered {} (it may need you to be signed in).", r.status().as_u16()));
+            }
+            if r.content_length().is_some_and(|n| n as usize > MAX) {
+                return Err("This PDF is too big for Eywa's viewer.".into());
+            }
+            let b = r.bytes().await.map_err(|e| e.to_string())?;
+            if b.len() > MAX {
+                return Err("This PDF is too big for Eywa's viewer.".into());
+            }
+            b.to_vec()
+        }
+        "file" => {
+            let path = u.to_file_path().map_err(|_| "not a file".to_string())?;
+            if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+                return Err("not a pdf".into());
+            }
+            if std::fs::metadata(&path).map(|m| m.len() as usize > MAX).unwrap_or(false) {
+                return Err("This PDF is too big for Eywa's viewer.".into());
+            }
+            std::fs::read(&path).map_err(|e| e.to_string())?
+        }
+        _ => return Err("not a pdf".into()),
+    };
+    // only real pdfs (they start with %PDF, sometimes after a few bytes of junk)
+    if !bytes.windows(4).take(1024).any(|w| w == b"%PDF") {
+        return Err("That address didn't give back a PDF (it may need you to be signed in).".into());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// a site's sign-in box answered (ok + user + password) or cancelled
+#[tauri::command]
+async fn auth_answer(wv: Webview, app: AppHandle, id: u64, ok: bool, user: String, password: String) -> R<()> {
+    guard(&wv)?;
+    let text = ok.then(|| format!("{user}\n{password}"));
+    app.run_on_main_thread(move || win::answer(id, ok, text)).map_err(|e| e.to_string())
+}
+
+/// a notification eywa showed: clicked (the tab comes to front) or closed
+#[tauri::command]
+async fn note_answer(wv: Webview, app: AppHandle, b: B<'_>, id: u64, clicked: bool, tab: Option<u32>) -> R<()> {
+    guard(&wv)?;
+    if clicked {
+        if let Some(t) = tab {
+            b.activate(&app, t);
+        }
+    }
+    app.run_on_main_thread(move || win::answer(id, clicked, None)).map_err(|e| e.to_string())
 }
 
 /// allow / block what a site asked for. remember = ask never again for this site
@@ -1970,6 +2424,7 @@ pub fn run() {
             shields::start(data.clone(), store.settings.lock().block_cookie_banners);
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
+            let _ = VAULT.set(passwords::Vault::new(&store));
             let private_window = is_private_window();
             // tor tabs leave nothing behind: their profile from last time goes
             if let Some(d) = tor::profile_dir(app.handle()) {
@@ -2315,6 +2770,19 @@ pub fn run() {
             page_key,
             dialog_answer,
             permission_answer,
+            external_answer,
+            auth_answer,
+            pdf_fetch,
+            pw_answer,
+            pk_use,
+            pw_fill,
+            pw_list,
+            pw_reveal,
+            pw_edit,
+            pw_delete,
+            pw_unnever,
+            pw_add,
+            note_answer,
             reader,
             tab_split,
             tab_unsplit,
@@ -2337,6 +2805,15 @@ pub fn run() {
             sync_now,
             sync_code,
             sync_stop,
+            account_get,
+            account_refresh,
+            account_signup,
+            account_login,
+            account_login_2fa,
+            account_2fa,
+            account_link,
+            account_link_cancel,
+            account_logout,
         ])
         .run(tauri::generate_context!())
         .expect("eywa failed to start");

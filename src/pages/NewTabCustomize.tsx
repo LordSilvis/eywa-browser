@@ -7,7 +7,7 @@ import { useSettings } from "@/lib/hooks";
 import { customOf, type Custom } from "@/lib/custom";
 import { background, NT_LAYOUTS, setLook, setWallpaper, THEMES, useLook, useWallpaper, type NtLayout } from "@/lib/themes";
 import { Switch } from "@/lib/ui";
-import { defaultFeeds } from "./NewTab";
+import { defaultFeeds, MiniNewTab } from "./NewTab";
 
 /** open it from anywhere on the new tab page */
 export const openCustomize = () => window.dispatchEvent(new Event("eywa-customize"));
@@ -218,7 +218,7 @@ function Layouts() {
       <div className="grid grid-cols-3 gap-3">
         {NT_LAYOUTS.filter((l) => pick.includes(l.id)).map((l, i) => (
           <button key={l.id} onClick={() => setLook({ layout: l.id })} className={`layout-tile stagger flex flex-col overflow-hidden rounded-2xl text-left ${look.layout === l.id ? "on" : ""}`} style={{ animationDelay: `${i * 25}ms` }}>
-            <LayoutThumb id={l.id} />
+            <LivePreview id={l.id} />
             <span className="flex items-center justify-between px-3 py-2.5 text-[13px]">
               <span className={look.layout === l.id ? "font-semibold" : ""}>{l.name}</span>
               {look.layout === l.id && <L.Check size={14} style={{ color: "var(--accent)" }} />}
@@ -366,7 +366,50 @@ function SitesMode() {
 }
 
 /** a tiny drawing of each new tab layout, so you see what you pick */
-function LayoutThumb({ id }: { id: NtLayout }) {
+/** the layout for real: the actual new tab page, drawn at full size and shrunk into the tile.
+ *  made only when the tile scrolls into view, and it can't be clicked or typed into */
+function LivePreview({ id }: { id: NtLayout }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) {
+          setShow(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "240px" },
+    );
+    io.observe(el);
+    return () => {
+      ro.disconnect();
+      io.disconnect();
+    };
+  }, []);
+  const W = 1280;
+  const H = 800;
+  return (
+    <div ref={ref} className="layout-thumb nt-mini-box relative w-full overflow-hidden" style={{ aspectRatio: `${W} / ${H}`, background: "var(--page)" }}>
+      <div className="absolute inset-0">
+        {show && w > 0 && (
+          <div className="nt-mini" inert style={{ width: W, height: H, transform: `scale(${w / W})` }}>
+            <MiniNewTab layout={id} />
+          </div>
+        )}
+      </div>
+      {!show && <div className="absolute inset-0 animate-pulse bg-fg/5" />}
+    </div>
+  );
+}
+
+export function LayoutThumb({ id }: { id: NtLayout }) {
   const bar = (w: string, cls = "") => <span className={`block h-[7px] rounded-full bg-white/80 ${cls}`} style={{ width: w }} />;
   const dot = (k: number, cls = "h-3 w-3") => <span key={k} className={`block rounded-full bg-white/35 ${cls}`} />;
   const sky = "radial-gradient(60% 70% at 15% 30%, #2d86c455, transparent 60%), radial-gradient(50% 60% at 90% 90%, #8a3fa855, transparent 60%), #07080d";

@@ -57,6 +57,9 @@ import { LANGUAGES, langName } from "@/lib/pagemenu";
 import { CometMark, Switch } from "@/lib/ui";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
+import { SiteSettings } from "./SiteSettings";
+import { PasswordManager } from "./Passwords";
+import { UI_LANGS, uiLang } from "@/lib/i18n";
 import { ACCENTS, customOf, STYLES, type Custom } from "@/lib/custom";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
@@ -184,6 +187,7 @@ function sectionFromHash() {
   const sub = location.hash.replace(/^#\/?settings\/?/, "").split(/[?/]/)[0];
   // old links: get started → you
   if (sub === "start") return "you";
+  if (sub === "site") return "site";
   return SECTIONS.some((s) => s.id === sub && s.id !== "-") ? sub : "you";
 }
 
@@ -263,6 +267,7 @@ export function SettingsPage() {
                     <p className="mt-1.5 text-[13.5px] text-fg/55">{INTRO[sec][1]}</p>
                   </div>
                 )}
+                {sec === "site" && !query && <SiteSettings s={s} set={set} />}
                 <Start s={s} set={set} />
                 <Privacy s={s} set={set} />
                 <Customize s={s} set={set} />
@@ -880,6 +885,22 @@ function Languages({ s, set }: P) {
   };
   return (
     <Part id="languages">
+      <H>Eywa's language</H>
+      <div className="card mb-8">
+        <div className="flex items-center gap-4 px-4 py-3.5">
+          <L.Languages size={18} className="text-fg/70" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13.5px]">Eywa's language</p>
+            <p className="text-[12px] text-fg/50">Menus, settings and Eywa's pages. Websites keep their own.</p>
+          </div>
+          <Select
+            width={200}
+            value={(customOf(s).uiLang ?? "auto") as "auto" | "en" | "de"}
+            options={UI_LANGS.map((l) => ({ id: l.id, name: l.id === "auto" ? `${l.name} (${uiLang(null, s.languages) === "de" ? "Deutsch" : "English"})` : l.name }))}
+            onChange={(v) => set({ custom: { ...customOf(s), uiLang: v } } as Partial<Settings>)}
+          />
+        </div>
+      </div>
       <H>Preferred languages</H>
       <p className="hint mb-3 text-[13px] text-fg/55">Websites show their content in the first of these languages they have. With none, Eywa goes by Windows.</p>
       <div className="card divide-y divide-fg/10">
@@ -1705,13 +1726,13 @@ function Performance({ s, set }: P) {
   );
 }
 
-/** windows' own password manager and autofill, as they work inside pages */
+/** eywa's own password manager, and windows' form autofill (names, addresses) */
 function Autofill({ s, set }: P) {
   return (
     <Part id="autofill">
       <H>Autofill and passwords</H>
       <div className="card divide-y divide-fg/10">
-        <Row icon={<L.KeyRound size={18} />} title="Offer to save passwords" sub="When you sign in, Eywa offers to remember the password and fills it in next time. Kept on this PC.">
+        <Row icon={<L.KeyRound size={18} />} title="Save and fill in passwords" sub="Eywa offers to remember a password when you sign in and fills it in next time.">
           <Switch on={s.save_passwords ?? true} onChange={(v) => set({ save_passwords: v })} />
         </Row>
         <Row icon={<L.TextCursorInput size={18} />} title="Fill in forms" sub="Names, addresses and other things you typed into forms before.">
@@ -1719,6 +1740,7 @@ function Autofill({ s, set }: P) {
         </Row>
       </div>
       <p className="mt-2 px-1 text-[12px] text-fg/45">Switching these applies to tabs you open afterwards.</p>
+      <PasswordManager />
     </Part>
   );
 }

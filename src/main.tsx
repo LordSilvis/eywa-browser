@@ -6,7 +6,9 @@ import { Overlay } from "./overlay/Overlay";
 import { Uninstall } from "./pages/Uninstall";
 import { Pages } from "./pages/Pages";
 import { useTheme } from "./lib/themes";
-import { on } from "./lib/api";
+import { invoke, on, type Settings } from "./lib/api";
+import { startTranslating, uiLang } from "./lib/i18n";
+import { customOf } from "./lib/custom";
 
 /** the link preview bubble rust shows bottom-left of the page */
 function StatusBubble() {
@@ -53,6 +55,21 @@ function App() {
   if (r === "uninstall") return <Uninstall />;
   return <Pages page={r} />;
 }
+
+// eywa's language: set once at the start, a change reloads every eywa view (cheap, they're small)
+let langPref: string | undefined;
+let langKey: string | undefined;
+invoke<Settings>("settings_get")
+  .then((s) => {
+    langPref = customOf(s).uiLang ?? "auto";
+    langKey = langPref + "|" + (s.languages?.[0] ?? "");
+    startTranslating(uiLang(langPref, s.languages));
+  })
+  .catch(() => startTranslating(uiLang(null)));
+on<Settings>("settings", (s) => {
+  const now = (customOf(s).uiLang ?? "auto") + "|" + (s.languages?.[0] ?? "");
+  if (langKey !== undefined && now !== langKey) location.reload();
+});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

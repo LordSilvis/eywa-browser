@@ -101,7 +101,7 @@ pub struct Browser {
     pub dl_recent: Mutex<HashMap<u32, std::time::Instant>>,
 }
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")
@@ -138,14 +138,43 @@ pub fn clean_page(path: &str) -> String {
 }
 fn display_url(url: &Url) -> String {
     match internal_page(url) {
+        // the pdf viewer shows the file's own address (bookmarks, history and copying get the real one)
+        Some(p) if p == "pdf" => pdf_src(url).unwrap_or_else(|| "eywa://pdf".into()),
         Some(p) => format!("eywa://{p}"),
         None => url.to_string(),
     }
 }
 
+/// the file the pdf viewer shows (…#/pdf?src=…)
+fn pdf_src(url: &Url) -> Option<String> {
+    let q = url.fragment()?.split_once('?')?.1;
+    url::form_urlencoded::parse(q.as_bytes()).find(|(k, _)| k == "src").map(|(_, v)| v.into_owned()).filter(|v| v.starts_with("http") || v.starts_with("file:"))
+}
+
+/// a link to a pdf (by its name): eywa's viewer opens it. "#eywa-raw" = edge's basic viewer on purpose
+pub fn pdf_viewer_for(u: &Url) -> Option<String> {
+    if !matches!(u.scheme(), "http" | "https" | "file") || u.fragment().is_some_and(|f| f.contains("eywa-raw")) {
+        return None;
+    }
+    if !u.path().to_ascii_lowercase().ends_with(".pdf") {
+        return None;
+    }
+    Some(pdf_viewer_url(u.as_str()))
+}
+pub fn pdf_viewer_url(src: &str) -> String {
+    format!("eywa://pdf?src={}", url::form_urlencoded::byte_serialize(src.as_bytes()).collect::<String>())
+}
+
 /// eywa://settings/appearance → "settings/appearance"
 pub fn eywa_page(u: &Url) -> String {
-    clean_page(&format!("{}{}", u.host_str().unwrap_or("newtab"), u.path()).trim_end_matches('/'))
+    let page = clean_page(format!("{}{}", u.host_str().unwrap_or("newtab"), u.path()).trim_end_matches('/'));
+    // one site's settings keep which site (eywa://settings/site?host=example.com), the pdf viewer which file
+    if page == "settings/site" || page == "pdf" {
+        if let Some(q) = u.query().filter(|q| q.len() < 4000 && q.chars().all(|c| c.is_ascii_alphanumeric() || ".=&%:-_!~*'()".contains(c))) {
+            return format!("{page}?{q}");
+        }
+    }
+    page
 }
 
 /// chrome's and edge's built-in new tab pages (they don't exist in a webview)
@@ -369,7 +398,7 @@ impl Browser {
         Ok(id)
     }
 
-    fn is_private(&self, id: u32) -> bool {
+    pub fn is_private(&self, id: u32) -> bool {
         self.inner.lock().tabs.iter().any(|t| t.id == id && t.private)
     }
 
@@ -434,6 +463,14 @@ impl Browser {
                         return false;
                     }
                 }
+                // a pdf: eywa's own viewer instead of edge's
+                if let Some(viewer) = pdf_viewer_for(u) {
+                    let (me, app) = (me_nav.clone(), app_nav.clone());
+                    tauri::async_runtime::spawn(async move {
+                        let _ = me.go(&app, Some(id), &viewer);
+                    });
+                    return false;
+                }
                 // our error page (shown with NavigateToString): the address bar keeps the address that failed
                 if u.scheme() == "data" || u.as_str() == "about:blank" {
                     if let Some(failed) = me_nav.error_pages.lock().get(&id).cloned() {
@@ -474,10 +511,32 @@ impl Browser {
                 me_title.changed(&app_title);
             })
             .on_new_window(move |u, features| {
-                // real popups (sign in with google etc.) keep their window so they can talk back to the page.
-                // plain "open in new tab" links become tabs
-                if features.size().is_some() {
-                    return NewWindowResponse::Allow;
+                // sign-in popups (google, discord, apple …) keep their own little window so they can talk back to
+                // the page. everything else becomes a tab, also when the site asked for a sized window
+                // (trading sites' "send trade" & co open sized windows that otherwise never showed up)
+                // pop-ups blocked for this site (settings → site → pop-ups and new windows)
+                let opener = me_new.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
+                if let Some(site) = shields::site_of(&opener) {
+                    if me_new.store.settings.lock().permissions.get(&format!("{site}|popups")) == Some(&false) {
+                        return NewWindowResponse::Deny;
+                    }
+                }
+                if features.size().is_some() && is_sign_in_popup(&u) {
+                    // in its own small eywa window (windows' frame, dark, eywa's icon), not edge's popup with its address bar
+                    let n = POPUP_N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let host = u.host_str().unwrap_or("").to_string();
+                    let built = tauri::WebviewWindowBuilder::new(&app_new, format!("popup-{n}"), WebviewUrl::External("about:blank".parse().unwrap()))
+                        .window_features(features)
+                        .title(format!("{host} · Eywa"))
+                        .theme(Some(tauri::Theme::Dark))
+                        .on_document_title_changed(move |w, t| {
+                            let _ = w.set_title(&if t.trim().is_empty() { format!("{host} · Eywa") } else { format!("{} · Eywa", t.trim()) });
+                        })
+                        .build();
+                    return match built {
+                        Ok(window) => NewWindowResponse::Create { window },
+                        Err(_) => NewWindowResponse::Allow,
+                    };
                 }
                 let me = me_new.clone();
                 let app = app_new.clone();
@@ -809,11 +868,18 @@ var ADD=/^(add to chrome|zu chrome hinzufügen|add to microsoft edge|zu microsof
 var REMOVE=/^(remove from chrome|aus chrome entfernen|switch to chrome|remove|entfernen|zu chrome wechseln)$/i;
 function id(){var m=location.pathname.match(/\/detail\/(?:[^/]+\/)?([a-p]{32})/);return m?m[1]:null}
 var css=document.createElement('style');
-css.textContent='.eywa-add{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px 0 14px;border:0;border-radius:999px;background:linear-gradient(180deg,#2cc6db,#1aa6bb);color:#03161a;font:600 14px/40px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;box-shadow:0 10px 26px -10px rgba(32,184,205,.75),inset 0 1px 0 rgba(255,255,255,.35);cursor:pointer;transition:transform .15s,box-shadow .2s,filter .2s;animation:eywa-in .45s cubic-bezier(.3,1.4,.5,1) both;white-space:nowrap}'+
-'.eywa-add:hover{filter:brightness(1.07);box-shadow:0 14px 34px -10px rgba(32,184,205,.9),inset 0 1px 0 rgba(255,255,255,.35)}.eywa-add:active{transform:scale(.96)}.eywa-add[disabled]{opacity:.75;cursor:default}'+
-'.eywa-add svg{width:18px;height:18px}.eywa-add.busy svg{animation:eywa-spin 1s linear infinite}'+
+// eywa's comet look: dark glass, a comet-coloured edge that slowly turns, a shine running over it on hover
+css.textContent='@property --eywa-a{syntax:"<angle>";inherits:false;initial-value:0deg}'+
+'.eywa-add{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;gap:9px;height:42px;padding:0 22px 0 15px;border:1.5px solid transparent;border-radius:999px;'+
+'background:radial-gradient(120% 160% at 0% 0%,rgba(34,184,207,.28),transparent 60%) padding-box,linear-gradient(180deg,#132429,#0a1215) padding-box,conic-gradient(from var(--eywa-a),#22b8cf,#8c5aff,#5fe3ef,#22b8cf) border-box;'+
+'color:#eafcff;font:600 14px/40px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;letter-spacing:.01em;box-shadow:0 12px 32px -12px rgba(34,184,207,.8),0 0 0 4px rgba(34,184,207,.07);cursor:pointer;'+
+'transition:transform .2s cubic-bezier(.3,1.4,.5,1),box-shadow .25s,filter .2s;animation:eywa-in .5s cubic-bezier(.3,1.4,.5,1) both,eywa-turn 6s linear infinite;white-space:nowrap}'+
+'.eywa-add::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.16) 50%,transparent 70%);transform:translateX(-120%);transition:transform .7s ease}'+
+'.eywa-add:hover{transform:translateY(-1px);box-shadow:0 16px 40px -12px rgba(34,184,207,.95),0 0 0 5px rgba(34,184,207,.1)}.eywa-add:hover::after{transform:translateX(120%)}'+
+'.eywa-add:active{transform:scale(.96)}.eywa-add[disabled]{opacity:.8;cursor:default}'+
+'.eywa-add svg{width:18px;height:18px;color:#5fe3ef;filter:drop-shadow(0 0 6px rgba(95,227,239,.8))}.eywa-add.busy svg{animation:eywa-spin 1s linear infinite}'+
 '.eywa-add.float{position:fixed;right:24px;top:84px;z-index:2147483647}'+
-'@keyframes eywa-in{from{opacity:0;transform:scale(.85)}}@keyframes eywa-spin{to{transform:rotate(360deg)}}';
+'@keyframes eywa-in{from{opacity:0;transform:scale(.85)}}@keyframes eywa-spin{to{transform:rotate(360deg)}}@keyframes eywa-turn{to{--eywa-a:360deg}}';
 (document.head||document.documentElement).appendChild(css);
 var STAR='<svg viewBox="0 0 24 24" fill="none"><path d="M3 21 13 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/><path d="M16 3l1.6 3.9L21.5 8.5l-3.9 1.6L16 14l-1.6-3.9L10.5 8.5l3.9-1.6z" fill="currentColor"/></svg>';
 function mk(x,float){
@@ -839,10 +905,19 @@ function tick(){
   placed=true;
  });
  var inline=document.querySelector('.eywa-add:not(.float)');
+ if(inline&&inline.dataset.id!==x){inline.remove();inline=null}
  var fl=document.querySelector('.eywa-add.float');
  if(inline||placed){if(fl)fl.remove();return}
- // the store's button didn't show up: ours floats at the top right instead
- if(Date.now()-since>2500&&!fl)document.documentElement.appendChild(mk(x,true));
+ // the store shows no button (other browsers get none): ours goes next to the extension's name, where chrome's would be
+ if(Date.now()-since>1200){
+  var h=document.querySelector('main h1,h1');
+  if(h){var b=mk(x,false);b.classList.add('inl');var row=null,p=h.parentElement;
+   for(var k=0;k<4&&p&&p!==document.body;k++){var cs=getComputedStyle(p);if(cs.display.indexOf('flex')>=0&&cs.flexDirection.indexOf('column')<0){row=p;break}p=p.parentElement}
+   if(row){b.style.marginLeft='auto';b.style.alignSelf='center';b.style.flexShrink='0';row.appendChild(b)}else{b.style.marginTop='14px';h.insertAdjacentElement('afterend',b)}
+   if(fl)fl.remove();return}
+  // no title found either: ours floats at the top right
+  if(Date.now()-since>2500&&!fl)document.documentElement.appendChild(mk(x,true));
+ }
 }
 tick();new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true});
 setInterval(tick,800);
@@ -866,7 +941,7 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
     let me2 = me.clone();
     let app2 = app.clone();
     let _ = wv.eval_with_callback(
-        r#"JSON.stringify({f:(function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');return l?l.href:(location.protocol.indexOf('http')===0?location.origin+'/favicon.ico':'')})(),b:!!(window.navigation&&navigation.canGoBack),n:!!(window.navigation&&navigation.canGoForward),a:Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.muted}),t:(function(){var m=document.querySelector('meta[name="theme-color"]');if(m&&m.content)return m.content;var e=document.body||document.documentElement;var c=getComputedStyle(e).backgroundColor;if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')c=getComputedStyle(document.documentElement).backgroundColor;return c})()})"#,
+        r#"JSON.stringify({f:(function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');return l?l.href:(location.protocol.indexOf('http')===0?location.origin+'/favicon.ico':'')})(),b:!!(window.navigation&&navigation.canGoBack),n:!!(window.navigation&&navigation.canGoForward),a:Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.muted}),t:(function(){var m=document.querySelector('meta[name="theme-color"]');if(m&&m.content)return m.content;var e=document.body||document.documentElement;var c=getComputedStyle(e).backgroundColor;if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')c=getComputedStyle(document.documentElement).backgroundColor;return c})(),p:document.contentType})"#,
         move |res| {
             let v: serde_json::Value = serde_json::from_str(&res).ok().and_then(|s: String| serde_json::from_str(&s).ok()).or_else(|| serde_json::from_str(&res).ok()).unwrap_or_default();
             me2.update(id, |t| {
@@ -877,6 +952,16 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
                 t.tint = v["t"].as_str().filter(|c| c.len() < 60 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || " #(),.%".contains(ch))).map(|c| c.to_string());
             });
             me2.changed(&app2);
+            // a pdf whose address doesn't end in .pdf (download links, "?file=…"): eywa's viewer too
+            if v["p"].as_str() == Some("application/pdf") {
+                let here = me2.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
+                if here.starts_with("http") && !here.contains("eywa-raw") {
+                    let (me, app) = (me2.clone(), app2.clone());
+                    tauri::async_runtime::spawn(async move {
+                        let _ = me.go(&app, Some(id), &pdf_viewer_url(&here));
+                    });
+                }
+            }
         },
     );
     // extension stores: their own install buttons talk to chrome / edge, which isn't there. ours instead
@@ -918,4 +1003,15 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
             });
         }
     }
+}
+
+static POPUP_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// a window.open that is a sign-in / payment confirmation, which needs to stay a real popup
+pub fn is_sign_in_popup(u: &Url) -> bool {
+    let host = u.host_str().unwrap_or("").to_ascii_lowercase();
+    let path = u.path().to_ascii_lowercase();
+    const HOSTS: &[&str] = &["accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com", "discord.com", "facebook.com", "www.facebook.com", "github.com", "api.twitter.com", "x.com", "twitter.com", "www.paypal.com", "paypal.com", "hooks.stripe.com", "js.stripe.com", "id.twitch.tv", "accounts.spotify.com", "steamcommunity.com", "auth.roblox.com", "apis.roblox.com"];
+    HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}"))) && !path.starts_with("/users/")
+        || ["oauth", "authorize", "signin", "sign-in", "sso", "/auth/", "/login"].iter().any(|k| path.contains(k))
 }

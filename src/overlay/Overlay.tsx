@@ -42,7 +42,8 @@ import {
   BookOpenText,
   SidebarSimple,
 } from "@phosphor-icons/react";
-import { inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type ShieldsInfo, type Tab, type TabState } from "@/lib/api";
+import { inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type Settings, type ShieldsInfo, type Tab, type TabState } from "@/lib/api";
+import { customOf } from "@/lib/custom";
 import { TabIcon } from "@/shell/TabStrip";
 import { useBookmarks, useSettings } from "@/lib/hooks";
 import { pageMenu, translateUrl, type PageTarget } from "@/lib/pagemenu";
@@ -56,8 +57,14 @@ type Panel = {
   items?: Item[];
   sel?: number;
   target?: PageTarget;
-  dialog?: { id: number; kind: string; message: string; value: string; site: string };
-  permission?: { id: number; kind: string; site: string };
+  dialog?: PageDialog;
+  permission?: { id: number; kind: string; site: string; icon?: string | null; url?: string | null };
+  external?: ExternalAsk;
+  auth?: { id: number; site: string; icon?: string | null; url?: string | null };
+  pwsave?: { id: number; tab: number; site: string; user: string; update: boolean; icon?: string | null; url?: string | null };
+  pkfill?: { tab: number; site: string; items: { id: string; user: string; display: string }[]; icon?: string | null; url?: string | null };
+  pwfill?: { tab: number; site: string; items: { id: number; user: string }[]; icon?: string | null; url?: string | null };
+  sitenote?: { id: number; tab: number; site: string; title: string; body: string; icon?: string | null; url?: string | null };
   __rect?: { x: number; y: number; w: number; h: number };
 } | null;
 
@@ -79,7 +86,7 @@ export function Overlay() {
   // clicking anywhere else (the page, the frame) closes popups that took the focus
   useEffect(() => {
     // a page's question (alert / permission) has to be answered, it doesn't close on its own
-    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "glancebar") return;
+    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar") return;
     const f = () => close();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("blur", f);
@@ -133,6 +140,18 @@ export function Overlay() {
         return p.dialog ? <Dialog d={p.dialog} /> : null;
       case "permission":
         return p.permission ? <Permission p={p.permission} /> : null;
+      case "auth":
+        return p.auth ? <Auth a={p.auth} /> : null;
+      case "pwsave":
+        return p.pwsave ? <PwSave a={p.pwsave} /> : null;
+      case "pwfill":
+        return p.pwfill ? <PwFill f={p.pwfill} /> : null;
+      case "pkfill":
+        return p.pkfill ? <PkFill f={p.pkfill} /> : null;
+      case "sitenote":
+        return p.sitenote ? <SiteNote n={p.sitenote} /> : null;
+      case "external":
+        return p.external ? <External x={p.external} /> : null;
       case "workspaces":
         return <Workspaces />;
       case "share":
@@ -265,6 +284,9 @@ function Shields({ tab }: { tab: Tab | null }) {
 }
 
 /** the main menu, laid out like brave's / chrome's */
+type MenuSub = null | "history" | "profile" | "profiles" | "passwords" | "bookmarks" | "extensions" | "edit" | "save" | "tools" | "help";
+
+/** the ⋮ menu: comet's look (you on top, big tiles) with brave's list (submenus for history, bookmarks, tools …) */
 function Menu({ tab }: { tab: Tab | null }) {
   const [settings, setSettings] = useSettings();
   // the zoom shown here follows every click (the tab we got when the menu opened doesn't change)
@@ -274,150 +296,275 @@ function Menu({ tab }: { tab: Tab | null }) {
     fn();
     close();
   };
-  const row = (icon: React.ReactNode, label: string, keys: string, fn: () => unknown, chevron = false) => (
-    <button className="row w-full text-left" onClick={go(fn)}>
-      <span className="grid w-[18px] place-items-center text-fg/70">{icon}</span>
-      <span className="flex-1 text-[13px]">{label}</span>
-      {keys && <span className="text-[11.5px] text-fg/40">{keys}</span>}
-      {chevron && <L.ChevronRight size={14} className="text-fg/40" />}
-    </button>
-  );
-  const sep = <div className="mx-2 my-1 h-px bg-fg/[0.08]" />;
+  const run = (name: string) => invoke("overlay_msg", { msg: { type: "run", name } });
+  const sep = <div className="menu-sep" />;
   const id = tab?.id;
   const ic = { size: 16, strokeWidth: 1.75 };
+  const row = (icon: React.ReactNode, label: string, keys: string, fn: () => unknown) => (
+    <button className="row menu-row w-full text-left" onClick={go(fn)}>
+      <span className="menu-ic">{icon}</span>
+      <span className="flex-1 truncate text-[13px]">{label}</span>
+      {keys && <kbd className="menu-kbd">{keys}</kbd>}
+    </button>
+  );
+  const subRow = (icon: React.ReactNode, label: string, to: MenuSub, keys = "") => (
+    <button className="row menu-row w-full text-left" onClick={() => setSub(to)}>
+      <span className="menu-ic">{icon}</span>
+      <span className="flex-1 text-[13px]">{label}</span>
+      {keys && <kbd className="menu-kbd">{keys}</kbd>}
+      <L.ChevronRight size={14} className="text-fg/40" />
+    </button>
+  );
   const panelsOn = settings?.show_sidebar ?? true;
-  const [sub, setSub] = useState<null | "history" | "profile" | "profiles">(null);
+  const autoHide = !!customOf(settings).sidebarAuto;
+  const sidebar = (m: "on" | "auto" | "off") => {
+    const c = customOf(settings);
+    setSettings({ show_sidebar: m !== "off", custom: { ...c, sidebarAuto: m === "auto" } } as Partial<Settings>);
+  };
+  const barOn = settings?.show_bookmarks_bar ?? true;
+  const [sub, setSub] = useState<MenuSub>(null);
   const [syncOn, setSyncOn] = useState<boolean | null>(null);
+  const [acct, setAcct] = useState<{ name: string; email: string; avatar: string | null } | null>(null);
   useEffect(() => {
     invoke<{ on: boolean }>("sync_status").then((v) => setSyncOn(v.on)).catch(() => {});
+    invoke<{ name: string; email: string; avatar: string | null } | null>("account_get").then(setAcct).catch(() => {});
   }, []);
   const [closedTabs, setClosedTabs] = useState<{ url: string; title: string }[]>([]);
+  const [exts, setExts] = useState<Extension[]>([]);
+  const marks = useBookmarks();
   useEffect(() => {
     if (sub === "history") invoke<{ url: string; title: string }[]>("tabs_closed").then(setClosedTabs).catch(() => {});
+    if (sub === "extensions") invoke<Extension[]>("ext_list").then(setExts).catch(() => {});
   }, [sub]);
   const prof = settings?.profile ?? {};
+  const pageUrl = tab?.url && tab.url.startsWith("http") ? tab.url : null;
+  const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => {});
   const back = (title: string) => (
     <>
-      <button className="row w-full text-left" onClick={() => setSub(null)}>
-        <L.ChevronLeft size={16} className="text-fg/60" />
+      <button className="row menu-row w-full text-left" onClick={() => setSub(null)}>
+        <span className="menu-ic">
+          <L.ChevronLeft size={16} />
+        </span>
         <span className="flex-1 text-[13.5px] font-semibold">{title}</span>
       </button>
       {sep}
     </>
   );
+  const subPage = (title: string, body: React.ReactNode) => (
+    <div key={sub} className="menu-root slide-in p-1.5">
+      {back(title)}
+      {body}
+    </div>
+  );
+
   if (sub === "profile")
-    return (
-      <div className="slide-in p-1.5">
-        {back(prof.name?.trim() || "Your profile")}
-        {row(<L.RefreshCw {...ic} />, syncOn ? "Sync is on" : "Turn on sync", "", () => invoke("tab_new", { url: "eywa://settings" }))}
-        {row(<L.Pencil {...ic} />, "Customize profile", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+    return subPage(
+      acct?.name || prof.name?.trim() || "Your profile",
+      <>
+        {row(<L.RefreshCw {...ic} />, acct ? "Your Eywa account" : syncOn ? "Sync is on" : "Sign in to sync", "", () => invoke("tab_new", { url: "eywa://settings/you" }))}
+        {row(<L.Pencil {...ic} />, "Customize profile", "", () => invoke("tab_new", { url: "eywa://settings/you" }))}
         {sep}
-        {row(<L.Trash2 {...ic} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
-      </div>
+        {row(<L.Trash2 {...ic} />, "Clear browsing data", "Ctrl+Shift+Del", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+      </>,
     );
   if (sub === "profiles")
-    return (
-      <div className="slide-in p-1.5">
-        {back("Profiles")}
+    return subPage(
+      "Profiles",
+      <>
         {row(<L.VenetianMask {...ic} />, "Open a guest tab", "", () => invoke("tab_new", { private: true }))}
-        {row(<L.FolderInput {...ic} />, "Import from another browser", "", () => invoke("tab_new", { url: "eywa://settings" }))}
-      </div>
+        {row(<L.FolderInput {...ic} />, "Import from another browser", "", () => invoke("tab_new", { url: "eywa://settings/you" }))}
+      </>,
+    );
+  if (sub === "passwords")
+    return subPage(
+      "Passwords and autofill",
+      <>
+        {row(<L.KeyRound {...ic} />, "Passwords", "", () => invoke("tab_new", { url: "eywa://settings/autofill" }))}
+        {row(<L.MapPinHouse {...ic} />, "Addresses and more", "", () => invoke("tab_new", { url: "eywa://settings/autofill" }))}
+        {sep}
+        <div className="row menu-row" onClick={() => setSettings({ save_passwords: !(settings?.save_passwords ?? true) })}>
+          <span className="menu-ic">
+            <L.Save {...ic} />
+          </span>
+          <span className="flex-1 text-[13px]">Offer to save passwords</span>
+          <Switch on={settings?.save_passwords ?? true} label="Save passwords" onChange={() => {}} />
+        </div>
+      </>,
     );
   if (sub === "history")
-    return (
-      <div className="slide-in p-1.5">
-        <button className="row w-full text-left" onClick={() => setSub(null)}>
-          <L.ChevronLeft size={16} className="text-fg/60" />
-          <span className="flex-1 text-[13.5px] font-semibold">History</span>
-        </button>
+    return subPage(
+      "History",
+      <>
+        {row(<L.History {...ic} />, "Open history", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
+        {row(<L.RotateCcw {...ic} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
         {sep}
-        {row(<L.History {...ic} />, "Open history page", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
-        {sep}
-        <p className="px-3 pb-1 pt-2 text-[12px] font-semibold text-fg/50">Recently closed</p>
+        <p className="menu-head">Recently closed</p>
         {closedTabs.length === 0 && <p className="px-3 py-2 text-[12.5px] text-fg/40">Nothing closed yet.</p>}
-        {closedTabs.map((t, i) => (
-          <button key={i} className="row w-full text-left" title={t.url} onClick={go(() => invoke("tab_reopen", { index: i }))}>
-            <Favicon url={t.url} size={16} />
+        {closedTabs.slice(0, 10).map((t, i) => (
+          <button key={i} className="row menu-row w-full text-left" title={t.url} onClick={go(() => invoke("tab_reopen", { index: i }))}>
+            <span className="menu-ic">
+              <Favicon url={t.url} size={16} />
+            </span>
             <span className="min-w-0 flex-1 truncate text-[13px]">{t.title || t.url}</span>
-            {i === 0 && <span className="text-[11.5px] text-fg/40">Ctrl+Shift+T</span>}
           </button>
         ))}
-      </div>
+      </>,
     );
+  if (sub === "bookmarks")
+    return subPage(
+      "Bookmarks and lists",
+      <>
+        {row(<L.Star {...ic} />, "Bookmark this tab", "Ctrl+D", () => run("bookmark"))}
+        {row(<L.LibraryBig {...ic} />, "Bookmark manager", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
+        <div className="row menu-row" onClick={() => setSettings({ show_bookmarks_bar: !barOn })}>
+          <span className="menu-ic">
+            <L.PanelTop {...ic} />
+          </span>
+          <span className="flex-1 text-[13px]">Show bookmarks bar</span>
+          <Switch on={barOn} label="Bookmarks bar" onChange={() => {}} />
+        </div>
+        {marks.length > 0 && sep}
+        {marks.length > 0 && <p className="menu-head">Bookmarks</p>}
+        {marks.slice(0, 10).map((m) => (
+          <button key={m.id} className="row menu-row w-full text-left" title={m.url} onClick={go(() => invoke("tab_new", { url: m.url }))}>
+            <span className="menu-ic">
+              <Favicon url={m.url} size={16} />
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px]">{m.title || m.url}</span>
+          </button>
+        ))}
+      </>,
+    );
+  if (sub === "extensions")
+    return subPage(
+      "Extensions",
+      <>
+        {exts.filter((e) => e.enabled).slice(0, 8).map((e) => (
+          <button key={e.id} className="row menu-row w-full text-left" disabled={!e.popup && !e.options} onClick={go(() => invoke("overlay_msg", { msg: { type: "ext-open", id: e.id, page: e.popup ? "popup" : "options" } }))}>
+            <span className="menu-ic">{e.icon ? <img src={e.icon} className="h-4 w-4" alt="" /> : <IPuzzle size={16} />}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px]">{e.name}</span>
+          </button>
+        ))}
+        {exts.some((e) => e.enabled) && sep}
+        {row(<IPuzzle size={16} />, "Manage extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
+        {row(<L.Store {...ic} />, "Get extensions", "", () => invoke("tab_new", { url: "https://chromewebstore.google.com/" }))}
+      </>,
+    );
+  if (sub === "edit")
+    return subPage(
+      "Search and edit",
+      <>
+        {row(<L.Search {...ic} />, "Find on page", "Ctrl+F", () => invoke("overlay_msg", { msg: { type: "find" } }))}
+        {row(<L.TextCursorInput {...ic} />, "Search the web", "Ctrl+L", () => run("focus-address"))}
+        {sep}
+        {row(<L.Link {...ic} />, "Copy link", "", () => pageUrl && copy(pageUrl))}
+        {row(<L.Sparkles {...ic} />, "Copy clean link", "", () => pageUrl && invoke<string>("clean_link", { url: pageUrl }).then(copy))}
+      </>,
+    );
+  if (sub === "save")
+    return subPage(
+      "Save and share",
+      <>
+        {row(<L.FileDown {...ic} />, "Save page as…", "", () => pageUrl && invoke("save_url", { url: pageUrl }))}
+        {row(<L.Camera {...ic} />, "Screenshot page", "Ctrl+Shift+S", () => invoke("screenshot", { id }))}
+        {row(<L.Printer {...ic} />, "Print…", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
+        {sep}
+        {row(<L.Link {...ic} />, "Copy link", "", () => pageUrl && copy(pageUrl))}
+        {row(<L.Star {...ic} />, "Bookmark this tab", "Ctrl+D", () => run("bookmark"))}
+      </>,
+    );
+  if (sub === "tools")
+    return subPage(
+      "More tools",
+      <>
+        {row(<L.Columns2 {...ic} />, "Split view", "", () => invoke("tab_split", {}))}
+        {row(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
+        {row(<L.Music {...ic} />, "Player", "", () => invoke("tab_new", { url: "eywa://player" }))}
+        {row(<L.LayoutPanelTop {...ic} />, "Search tabs", "Ctrl+Shift+A", () => run("tab-search"))}
+        {sep}
+        {row(<L.ShieldCheck {...ic} />, "Shields", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+        {row(<L.CodeXml {...ic} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
+      </>,
+    );
+  if (sub === "help")
+    return subPage(
+      "Help",
+      <>
+        {row(<L.Sparkles {...ic} />, "What's new", "", () => invoke("tab_new", { url: "eywa://whats-new" }))}
+        {row(<L.CircleHelp {...ic} />, "Help center", "", () => invoke("tab_new", { url: "https://eywa.lol/support" }))}
+        {row(<L.Keyboard {...ic} />, "Keyboard shortcuts", "", () => invoke("tab_new", { url: "eywa://settings/shortcuts" }))}
+        {sep}
+        {row(<CometMark size={16} />, "About Eywa", "", () => invoke("tab_new", { url: "eywa://settings/about" }))}
+      </>,
+    );
+
   const tile = (icon: React.ReactNode, label: string, title: string, fn: () => unknown) => (
     <button className="menu-tile" title={title} onClick={go(fn)}>
       <span className="menu-tile-ic">{icon}</span>
       <span className="text-[11px] leading-tight text-fg/75">{label}</span>
     </button>
   );
+  const who = acct?.name || prof.name?.trim() || "Your profile";
   return (
     <div className="menu-root p-1.5">
-      {/* sync off: an invite on top (like firefox's), comet style */}
-      {syncOn === false && (
-        <div className="sync-invite mb-1.5 flex items-center gap-3 rounded-2xl px-3.5 py-3">
-          <span className="sync-invite-ic grid h-10 w-10 shrink-0 place-items-center rounded-full">
-            <CometMark size={22} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-semibold leading-tight">Turn on sync</span>
-            <span className="block text-[11.5px] leading-snug text-white/65">Your bookmarks and settings everywhere</span>
-          </span>
-          <button className="sync-invite-btn h-8 shrink-0 rounded-full px-3.5 text-[12.5px] font-semibold" onClick={go(() => invoke("tab_new", { url: "eywa://settings/you" }))}>
-            Start
-          </button>
-        </div>
-      )}
       {/* you, like comet's menu: your picture and name, sync state, on a soft glow */}
       <button className="menu-me flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left" onClick={() => setSub("profile")}>
-        <Avatar p={prof} size={34} />
+        {acct?.avatar ? <img src={acct.avatar} alt="" className="h-[34px] w-[34px] rounded-full object-cover" /> : <Avatar p={prof} size={34} />}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-semibold">{prof.name?.trim() || "Your profile"}</span>
+          <span className="block truncate text-[14px] font-semibold">{who}</span>
           <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-fg/55">
             <span className={`h-1.5 w-1.5 rounded-full ${syncOn ? "bg-emerald-400 shadow-[0_0_6px_1px_rgba(52,211,153,0.7)]" : "bg-fg/30"}`} />
-            {syncOn ? "Synced" : "Sync off"}
+            {syncOn ? "Synced" : acct ? "Sync starting" : "Not signed in"}
           </span>
         </span>
-        <L.ChevronRight size={15} className="text-fg/40" />
+        {!acct && !syncOn ? (
+          <span className="menu-signin" onClick={(e) => (e.stopPropagation(), invoke("tab_new", { url: "eywa://settings/you" }), close())}>
+            Sign in
+          </span>
+        ) : (
+          <L.ChevronRight size={15} className="text-fg/40" />
+        )}
       </button>
       <div className="grid grid-cols-4 gap-1.5 px-1 pb-1 pt-2">
         {tile(<L.SquarePlus {...ic} />, "New tab", "New tab (Ctrl+T)", () => invoke("tab_new", {}))}
         {tile(<L.AppWindow {...ic} />, "Private", "New private window (Ctrl+Shift+N)", () => invoke("window_private", {}))}
-        {tile(<TorMark size={17} />, "Tor", "New private tab with Tor (Shift+Alt+N)", () => invoke("tab_new_tor").catch(() => invoke("tab_new", { url: "eywa://tor", private: true })))}
+        {tile(<TorMark size={17} />, "Tor", "New private window with Tor (Shift+Alt+N)", () => invoke("window_private", { tor: true }))}
         {tile(<L.RotateCcw {...ic} />, "Reopen", "Reopen closed tab (Ctrl+Shift+T)", () => invoke("tab_reopen"))}
       </div>
       {sep}
-      {row(<L.VenetianMask {...ic} />, "New private tab", "", () => invoke("tab_new", { private: true }))}
-      {row(<TorMark size={16} />, "New private window with Tor", "", () => invoke("window_private", { tor: true }))}
-      <button className="row w-full text-left" onClick={() => setSub("profiles")}>
-        <span className="grid w-[18px] place-items-center text-fg/70">
-          <L.Users {...ic} />
-        </span>
-        <span className="flex-1 text-[13px]">Profiles</span>
-        <L.ChevronRight size={14} className="text-fg/40" />
-      </button>
-      <div className="row" onClick={() => setSettings({ show_sidebar: !panelsOn })}>
-        <span className="grid w-[18px] place-items-center text-fg/70">
+      {row(<L.SquarePlus {...ic} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
+      {row(<L.VenetianMask {...ic} />, "New private window", "Ctrl+Shift+N", () => invoke("window_private", {}))}
+      {row(<TorMark size={16} />, "New private window with Tor", "Shift+Alt+N", () => invoke("window_private", { tor: true }))}
+      {sep}
+      {row(<CometMark size={16} />, "Assistant", "", () => invoke("overlay_msg", { msg: { type: "assistant" } }))}
+      <div className="row menu-row !cursor-default">
+        <span className="menu-ic">
           <L.PanelRight {...ic} />
         </span>
         <span className="flex-1 text-[13px]">Sidebar</span>
-        <Switch on={panelsOn} label="Sidebar" onChange={() => {}} />
-      </div>
-      {sep}
-      <button className="row w-full text-left" onClick={() => setSub("history")}>
-        <span className="grid w-[18px] place-items-center text-fg/70">
-          <L.History {...ic} />
+        <span className="menu-seg">
+          <button className={panelsOn && !autoHide ? "on" : ""} onClick={() => sidebar("on")}>
+            On
+          </button>
+          <button className={panelsOn && autoHide ? "on" : ""} onClick={() => sidebar("auto")}>
+            Auto-hide
+          </button>
+          <button className={!panelsOn ? "on" : ""} onClick={() => sidebar("off")}>
+            Off
+          </button>
         </span>
-        <span className="flex-1 text-[13px]">History</span>
-        <L.ChevronRight size={14} className="text-fg/40" />
-      </button>
-      {row(<L.Bookmark {...ic} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
-      {row(<L.Download {...ic} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
-      {row(<L.Music {...ic} />, "Player", "", () => invoke("tab_new", { url: "eywa://player" }))}
-      {row(<IPuzzle size={16} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
-      {row(<L.Trash2 {...ic} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+      </div>
+      {subRow(<L.Users {...ic} />, "Profiles", "profiles")}
       {sep}
-      <div className="row !cursor-default">
-        <span className="grid w-[18px] place-items-center text-fg/70">
+      {subRow(<L.KeyRound {...ic} />, "Passwords and autofill", "passwords")}
+      {subRow(<L.History {...ic} />, "History", "history")}
+      {subRow(<L.Bookmark {...ic} />, "Bookmarks and lists", "bookmarks")}
+      {row(<L.Download {...ic} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
+      {subRow(<IPuzzle size={16} />, "Extensions", "extensions")}
+      {row(<L.Trash2 {...ic} />, "Clear browsing data", "Ctrl+Shift+Del", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+      {sep}
+      <div className="row menu-row !cursor-default">
+        <span className="menu-ic">
           <L.ZoomIn {...ic} />
         </span>
         <span className="flex-1 text-[13px]">Zoom</span>
@@ -438,14 +585,11 @@ function Menu({ tab }: { tab: Tab | null }) {
       </div>
       {sep}
       {row(<L.Printer {...ic} />, "Print…", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
-      {row(<L.Search {...ic} />, "Find on page", "Ctrl+F", () => invoke("overlay_msg", { msg: { type: "find" } }))}
-      {row(<L.Camera {...ic} />, "Screenshot page", "Ctrl+Shift+S", () => invoke("screenshot", { id }))}
-      {row(<L.Columns2 {...ic} />, "Split view", "", () => invoke("tab_split", {}))}
-      {row(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
-      {row(<L.CodeXml {...ic} />, "Developer tools", "F12", () => invoke("nav", { id, action: "devtools" }))}
+      {subRow(<L.Search {...ic} />, "Search and edit", "edit")}
+      {subRow(<L.Share2 {...ic} />, "Save and share", "save")}
+      {subRow(<L.Wrench {...ic} />, "More tools", "tools")}
       {sep}
-      {row(<L.Sparkles {...ic} />, "What's new", "", () => invoke("tab_new", { url: "eywa://whats-new" }))}
-      {row(<L.CircleHelp {...ic} />, "Help", "", () => invoke("tab_new", { url: "https://eywa.lol/support" }))}
+      {subRow(<L.CircleHelp {...ic} />, "Help", "help")}
       {row(<L.Settings {...ic} />, "Settings", "", () => invoke("tab_new", { url: "eywa://settings" }))}
       {row(<L.LogOut {...ic} />, "Exit", "", () => invoke("window_action", { action: "close" }))}
     </div>
@@ -494,7 +638,8 @@ function Extensions() {
   const on = list?.filter((e) => e.enabled) ?? [];
   const off = list?.filter((e) => !e.enabled) ?? [];
   const row = (e: Extension, i: number) => (
-    <div key={e.id} className="ext-row group relative flex items-center gap-3 rounded-xl px-2.5 py-1.5" style={{ animationDelay: `${i * 30}ms` }}>
+    // the open one sits above the rows after it (each row is its own layer because of its animation)
+    <div key={e.id} className="ext-row group relative flex items-center gap-3 rounded-xl px-2.5 py-1.5" style={{ animationDelay: `${i * 30}ms`, zIndex: menu === e.id ? 40 : undefined }}>
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-fg/[0.06] ring-1 ring-fg/[0.06]">{e.icon ? <img src={e.icon} className="h-[18px] w-[18px]" alt="" /> : <PuzzlePiece size={17} className="text-fg/45" />}</span>
       <button
         className={`min-w-0 flex-1 truncate text-left text-[13px] ${e.enabled ? "" : "text-fg/40"}`}
@@ -514,7 +659,7 @@ function Extensions() {
         <L.EllipsisVertical size={16} />
       </button>
       {menu === e.id && (
-        <div className="ext-menu pop-in absolute right-2 top-11 z-20 w-[190px] rounded-2xl p-1.5">
+        <div className={`ext-menu pop-in absolute right-2 z-20 w-[200px] rounded-2xl p-1.5 ${i >= Math.max(2, (list?.length ?? 0) - 2) ? "bottom-11" : "top-11"}`}>
           {e.enabled && e.popup && (
             <button className="row w-full text-left text-[13px]" onClick={() => openExt(e, "popup")}>
               <L.SquareArrowOutUpRight size={15} className="text-fg/60" /> Open
@@ -774,7 +919,40 @@ function PageMenu({ t }: { t: PageTarget }) {
 }
 
 /** a page's alert / confirm / prompt, in our look */
-function Dialog({ d }: { d: { id: number; kind: string; message: string; value: string; site: string } }) {
+type PageDialog = { id: number; kind: string; message: string; value: string; site: string; icon?: string | null; url?: string | null };
+
+/** a few stars behind comet popups */
+function PopStars() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      {[
+        [9, 18, 0],
+        [22, 64, 1.1],
+        [80, 14, 2],
+        [90, 58, 0.5],
+        [64, 30, 1.6],
+        [38, 10, 2.6],
+      ].map(([l, t, d], i) => (
+        <span key={i} className="ai-star" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${d}s` }} />
+      ))}
+    </div>
+  );
+}
+
+/** the site's icon on a turning comet ring, optionally with a small badge (what it wants) */
+function SiteOrb({ site, icon, url, badge, size = 52 }: { site: string; icon?: string | null; url?: string | null; badge?: React.ReactNode; size?: number }) {
+  return (
+    <span className="ext-launch-orb relative" style={{ width: size, height: size, borderRadius: size / 3 }}>
+      <span className="ext-launch-tile" style={{ borderRadius: size / 3 - 1.5 }}>
+        <Favicon url={url ?? `https://${site}/`} src={icon} size={Math.round(size * 0.42)} />
+      </span>
+      {badge && <span className="pop-badge">{badge}</span>}
+    </span>
+  );
+}
+
+/** alert / confirm / prompt / "leave this site?", comet style */
+function Dialog({ d }: { d: PageDialog }) {
   const [v, setV] = useState(d.value);
   const answer = (ok: boolean) => {
     invoke("dialog_answer", { id: d.id, ok, text: d.kind === "prompt" ? v : null });
@@ -790,27 +968,35 @@ function Dialog({ d }: { d: { id: number; kind: string; message: string; value: 
   });
   const leave = d.kind === "leave";
   return (
-    <div className="flex h-full flex-col p-5">
-      <p className="text-[13px] font-semibold">{leave ? "Leave this site?" : `${d.site || "This page"} says`}</p>
-      <p className="selectable mt-2 min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-fg/80">{leave ? "Changes you made may not be saved." : d.message}</p>
+    <div className="ext-launch relative flex h-full flex-col overflow-hidden px-6 pb-5 pt-5">
+      <PopStars />
+      <div className="relative flex items-center gap-3.5">
+        <SiteOrb site={d.site} icon={d.icon} url={d.url} size={46} />
+        <div className="min-w-0">
+          <p className="truncate font-serif text-[20px] leading-tight text-white">{leave ? "Leave this site?" : `${d.site || "This page"} says`}</p>
+          {leave && <p className="mt-0.5 text-[12px] text-white/50">{d.site}</p>}
+        </div>
+      </div>
+      <p className="selectable relative mt-3.5 min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-white/80">{leave ? "Changes you made may not be saved." : d.message}</p>
       {d.kind === "prompt" && (
-        <input
-          autoFocus
-          className="field mt-3 w-full"
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") answer(true);
-          }}
-        />
+        <label className="cfield relative mt-3">
+          <input
+            autoFocus
+            value={v}
+            onChange={(e) => setV(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") answer(true);
+            }}
+          />
+        </label>
       )}
-      <div className="mt-4 flex justify-end gap-2">
+      <div className={`relative mt-4 grid gap-2.5 ${d.kind === "alert" ? "grid-cols-1" : "grid-cols-2"}`}>
         {d.kind !== "alert" && (
-          <button className="btn" onClick={() => answer(false)}>
+          <button className="ext-launch-no" onClick={() => answer(false)}>
             {leave ? "Stay" : "Cancel"}
           </button>
         )}
-        <button className="btn primary" autoFocus={d.kind !== "prompt"} onClick={() => answer(true)}>
+        <button className="ext-launch-go" autoFocus={d.kind !== "prompt"} onClick={() => answer(true)}>
           {leave ? "Leave" : "OK"}
         </button>
       </div>
@@ -832,9 +1018,91 @@ const PERMISSION_TEXT: Record<string, string> = {
   other: "use a device feature",
 };
 
-function Permission({ p }: { p: { id: number; kind: string; site: string } }) {
+type ExternalAsk = { id: number; site: string; app: string; icon?: string | null; url?: string | null };
+
+/** "open roblox player?": a site wants to start an app on your pc. eywa's question instead of edge's */
+function External({ x }: { x: ExternalAsk }) {
+  const [always, setAlways] = useState(true);
+  const answered = useRef(false);
+  const answer = (open: boolean) => {
+    if (answered.current) return;
+    answered.current = true;
+    invoke("external_answer", { id: x.id, open, always: open && always }).catch(() => {});
+    close();
+  };
+  useEffect(() => () => void (answered.current || invoke("external_answer", { id: x.id, open: false, always: false }).catch(() => {})), []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") answer(false);
+      if (e.key === "Enter") answer(true);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [always]);
+  return (
+    <div className="ext-launch relative flex h-full flex-col overflow-hidden px-6 pb-5 pt-6">
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        {[
+          [9, 18, 0],
+          [22, 64, 1.1],
+          [80, 14, 2],
+          [90, 58, 0.5],
+          [64, 30, 1.6],
+          [38, 10, 2.6],
+        ].map(([l, t, d], i) => (
+          <span key={i} className="ai-star" style={{ left: `${l}%`, top: `${t}%`, animationDelay: `${d}s` }} />
+        ))}
+      </div>
+      {/* the site (its real icon), a comet flying over to the app (a little window with the same icon) */}
+      <div className="relative flex items-center justify-center gap-3">
+        <span className="ext-launch-orb">
+          <span className="ext-launch-tile">
+            <Favicon url={x.url ?? `https://${x.site}/`} src={x.icon} size={26} />
+          </span>
+        </span>
+        <span className="ext-launch-path">
+          <span className="ext-launch-comet" />
+        </span>
+        <span className="ext-launch-win">
+          <span className="ext-launch-bar">
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="grid flex-1 place-items-center">
+            <Favicon url={x.url ?? `https://${x.site}/`} src={x.icon} size={20} />
+          </span>
+        </span>
+      </div>
+      <p className="relative mt-4 text-center font-serif text-[23px] leading-tight text-white">Open {x.app}?</p>
+      <p className="relative mt-1 text-center text-[12.5px] text-white/55">
+        <span className="font-medium text-white/85">{x.site || "This site"}</span> wants to open an app on your PC.
+      </p>
+      <button className="ext-launch-always relative mt-4 flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left" onClick={() => setAlways(!always)}>
+        <span className="min-w-0 flex-1 text-[12.5px] text-white/75">Always allow for {x.site || "this site"}</span>
+        <Switch on={always} label="Always allow" onChange={() => {}} />
+      </button>
+      <div className="relative mt-auto grid grid-cols-2 gap-2.5 pt-4">
+        <button className="ext-launch-no" onClick={() => answer(false)}>
+          Cancel
+        </button>
+        <button className="ext-launch-go" autoFocus onClick={() => answer(true)}>
+          Open
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const PERM_BADGE: Record<string, typeof L.Camera> = { camera: L.Video, microphone: L.Mic, location: L.MapPin, notifications: L.Bell, sensors: L.Activity, downloads: L.Download, files: L.FilePen, fonts: L.Type, midi: L.Piano, windows: L.AppWindow };
+
+/** "camera?", "location?" …: the site's icon with what it wants, comet style */
+function Permission({ p }: { p: { id: number; kind: string; site: string; icon?: string | null; url?: string | null } }) {
   const [remember, setRemember] = useState(true);
+  const answered = useRef(false);
   const answer = (allow: boolean) => {
+    if (answered.current) return;
+    answered.current = true;
     invoke("permission_answer", { id: p.id, allow, remember, site: p.site, kind: p.kind });
     close();
   };
@@ -843,23 +1111,255 @@ function Permission({ p }: { p: { id: number; kind: string; site: string } }) {
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   });
+  const Badge = PERM_BADGE[p.kind] ?? L.KeyRound;
   return (
-    <div className="p-4">
-      <p className="text-[13.5px]">
-        <b className="font-semibold">{p.site || "This site"}</b> wants to {PERMISSION_TEXT[p.kind] ?? PERMISSION_TEXT.other}.
-      </p>
-      <label className="mt-3 flex items-center gap-2 text-[12.5px] text-fg/65">
-        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} style={{ accentColor: "var(--accent)" }} />
-        Remember for this site
-      </label>
-      <div className="mt-4 flex justify-end gap-2">
-        <button className="btn" onClick={() => answer(false)}>
+    <div className="ext-launch relative flex h-full flex-col overflow-hidden px-5 pb-4 pt-5">
+      <PopStars />
+      <div className="relative flex items-center gap-3.5">
+        <SiteOrb site={p.site} icon={p.icon} url={p.url} size={46} badge={<Badge size={12} />} />
+        <p className="min-w-0 text-[13.5px] leading-snug text-white/80">
+          <b className="font-semibold text-white">{p.site || "This site"}</b> wants to {PERMISSION_TEXT[p.kind] ?? PERMISSION_TEXT.other}.
+        </p>
+      </div>
+      <button className="ext-launch-always relative mt-3.5 flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left" onClick={() => setRemember(!remember)}>
+        <span className="min-w-0 flex-1 text-[12.5px] text-white/75">Remember for this site</span>
+        <Switch on={remember} label="Remember" onChange={() => {}} />
+      </button>
+      <div className="relative mt-auto grid grid-cols-2 gap-2.5 pt-3.5">
+        <button className="ext-launch-no" onClick={() => answer(false)}>
           Block
         </button>
-        <button className="btn primary" onClick={() => answer(true)}>
+        <button className="ext-launch-go" onClick={() => answer(true)}>
           Allow
         </button>
       </div>
+    </div>
+  );
+}
+
+/** a site's own sign-in box (http basic auth) */
+function Auth({ a }: { a: { id: number; site: string; icon?: string | null; url?: string | null } }) {
+  const [user, setUser] = useState("");
+  const [pw, setPw] = useState("");
+  const answered = useRef(false);
+  const answer = (ok: boolean) => {
+    if (answered.current) return;
+    answered.current = true;
+    invoke("auth_answer", { id: a.id, ok, user, password: pw });
+    close();
+  };
+  useEffect(() => () => void (answered.current || invoke("auth_answer", { id: a.id, ok: false, user: "", password: "" }).catch(() => {})), []);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  });
+  return (
+    <form
+      className="ext-launch relative flex h-full flex-col overflow-hidden px-6 pb-5 pt-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        answer(true);
+      }}
+    >
+      <PopStars />
+      <div className="relative flex items-center gap-3.5">
+        <SiteOrb site={a.site} icon={a.icon} url={a.url} size={46} badge={<L.Lock size={11} />} />
+        <div className="min-w-0">
+          <p className="truncate font-serif text-[20px] leading-tight text-white">Sign in</p>
+          <p className="mt-0.5 truncate text-[12px] text-white/50">{a.site} asks for a username and password</p>
+        </div>
+      </div>
+      <div className="relative mt-4 flex flex-col gap-2">
+        <label className="cfield">
+          <L.User size={15} />
+          <input autoFocus placeholder="Username" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" spellCheck={false} />
+        </label>
+        <label className="cfield">
+          <L.Lock size={15} />
+          <input type="password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+        </label>
+      </div>
+      <div className="relative mt-auto grid grid-cols-2 gap-2.5 pt-4">
+        <button type="button" className="ext-launch-no" onClick={() => answer(false)}>
+          Cancel
+        </button>
+        <button type="submit" className="ext-launch-go">
+          Sign in
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** "save password?" after you signed in: the name can still be changed, the password stays hidden */
+function PwSave({ a }: { a: { id: number; tab: number; site: string; user: string; update: boolean; icon?: string | null; url?: string | null } }) {
+  const [user, setUser] = useState(a.user);
+  const answered = useRef(false);
+  const answer = (save: boolean, never = false) => {
+    if (answered.current) return;
+    answered.current = true;
+    invoke("pw_answer", { id: a.id, save, never, user }).catch(() => {});
+    close();
+  };
+  useEffect(() => () => void (answered.current || invoke("pw_answer", { id: a.id, save: false, never: false, user: null }).catch(() => {})), []);
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
+    window.addEventListener("keydown", f);
+    return () => window.removeEventListener("keydown", f);
+  });
+  return (
+    <div className="ext-launch relative flex h-full flex-col overflow-hidden px-5 pb-4 pt-5">
+      <PopStars />
+      <div className="relative flex items-center gap-3.5">
+        <SiteOrb site={a.site} icon={a.icon} url={a.url} size={46} badge={<L.KeyRound size={11} />} />
+        <div className="min-w-0">
+          <p className="font-serif text-[20px] leading-tight text-white">{a.update ? "Update password?" : "Save password?"}</p>
+          <p className="mt-0.5 truncate text-[12px] text-white/50">{a.site}</p>
+        </div>
+      </div>
+      <div className="relative mt-4 flex flex-col gap-2">
+        <label className="cfield">
+          <L.User size={15} />
+          <input value={user} onChange={(e) => setUser(e.target.value)} placeholder="Username" spellCheck={false} disabled={a.update} />
+        </label>
+        <label className="cfield">
+          <L.Lock size={15} />
+          <input value="••••••••••" readOnly tabIndex={-1} />
+          <L.ShieldCheck size={15} className="text-emerald-300/80" />
+        </label>
+      </div>
+      <p className="relative mt-2 text-[11px] text-white/40">Encrypted on this PC, only for you. It never leaves this PC.</p>
+      <div className="relative mt-auto grid grid-cols-[auto_1fr_1fr] items-center gap-2 pt-3">
+        <button className="px-2 text-[12px] text-white/45 hover:text-white/80" onClick={() => answer(false, true)}>
+          Never
+        </button>
+        <button className="ext-launch-no" onClick={() => answer(false)}>
+          Not now
+        </button>
+        <button className="ext-launch-go" onClick={() => answer(true)}>
+          {a.update ? "Update" : "Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** under a login field: your saved logins for the site. one click fills them in */
+function PwFill({ f }: { f: { tab: number; site: string; items: { id: number; user: string }[]; icon?: string | null; url?: string | null } }) {
+  return (
+    <div className="pw-fill flex h-full flex-col p-1.5">
+      <p className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg/45">
+        <CometMark size={12} /> Saved logins
+      </p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {f.items.map((it, i) => (
+          <button
+            key={it.id}
+            className="pw-item stagger w-full"
+            style={{ animationDelay: `${i * 30}ms` }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              invoke("pw_fill", { tab: f.tab, id: it.id }).catch(() => {});
+              close();
+            }}
+          >
+            <span className="pw-item-ic">
+              <Favicon url={f.url ?? `https://${f.site}/`} src={f.icon} size={16} />
+            </span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-[13px]">{it.user || "(no username)"}</span>
+              <span className="block text-[11px] tracking-[0.2em] text-fg/40">••••••••</span>
+            </span>
+            <L.CornerDownLeft size={13} className="pw-item-go text-fg/40" />
+          </button>
+        ))}
+      </div>
+      <button
+        className="row mt-1 w-full border-t pt-2 text-left text-[12.5px] text-fg/65"
+        style={{ borderColor: "rgb(var(--fg) / 0.08)" }}
+        onClick={() => {
+          invoke("tab_new", { url: "eywa://settings/autofill" });
+          close();
+        }}
+      >
+        <L.KeyRound size={14} /> Manage passwords
+      </button>
+    </div>
+  );
+}
+
+/** under a login field: the passkeys windows keeps for this site. picking one asks windows hello for just that one */
+function PkFill({ f }: { f: { tab: number; site: string; items: { id: string; user: string; display: string }[]; icon?: string | null; url?: string | null } }) {
+  return (
+    <div className="pw-fill flex h-full flex-col p-1.5">
+      <p className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg/45">
+        <CometMark size={12} /> Passkeys
+      </p>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {f.items.map((it, i) => (
+          <button
+            key={it.id}
+            className="pw-item stagger w-full !h-[50px]"
+            style={{ animationDelay: `${i * 30}ms` }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              invoke("pk_use", { tab: f.tab, id: it.id }).catch(() => {});
+              close();
+            }}
+          >
+            <span className="pw-item-ic pk">
+              <L.Fingerprint size={16} />
+            </span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-[13px]" data-no-tr>
+                {it.user || it.display || f.site}
+              </span>
+              <span className="block truncate text-[11px] text-fg/45">Passkey · Windows Hello</span>
+            </span>
+            <L.CornerDownLeft size={13} className="pw-item-go text-fg/40" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** a site's notification, while eywa is in front: a little comet card top right, gone after a few seconds */
+function SiteNote({ n }: { n: { id: number; tab: number; site: string; title: string; body: string; icon?: string | null; url?: string | null } }) {
+  const done = useRef(false);
+  const finish = (clicked: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    invoke("note_answer", { id: n.id, clicked, tab: n.tab }).catch(() => {});
+    close();
+  };
+  useEffect(() => {
+    const t = setTimeout(() => finish(false), 7000);
+    return () => {
+      clearTimeout(t);
+      if (!done.current) invoke("note_answer", { id: n.id, clicked: false, tab: null }).catch(() => {});
+    };
+  }, []);
+  return (
+    <div className="note-card ext-launch relative flex h-full cursor-pointer items-start gap-3 overflow-hidden px-4 py-3.5" onClick={() => finish(true)}>
+      <SiteOrb site={n.site} icon={n.icon} url={n.url} size={40} badge={<L.Bell size={10} />} />
+      <div className="relative min-w-0 flex-1">
+        <p className="truncate text-[13.5px] font-semibold text-white">{n.title || n.site}</p>
+        {n.body && <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-white/65">{n.body}</p>}
+        <p className="mt-1 text-[11px] text-white/40">{n.site}</p>
+      </div>
+      <button
+        className="cdlg-x !static !h-7 !w-7"
+        title="Close"
+        onClick={(e) => {
+          e.stopPropagation();
+          finish(false);
+        }}
+      >
+        <L.X size={13} />
+      </button>
+      <span className="note-time" />
     </div>
   );
 }
@@ -1213,10 +1713,10 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
     setSettings({ permissions: next });
   };
   const head = (title: string, back?: boolean) => (
-    <div className="flex items-center gap-2 px-2.5 pb-2 pt-1.5">
+    <div className="flex items-center gap-2.5 px-2.5 pb-2 pt-1.5">
       {back ? (
-        <button className="ib !h-7 !w-7" title="Back" onClick={() => setPage("main")}>
-          <L.ArrowLeft size={16} />
+        <button className="site-back !h-8 !w-8" title="Back" onClick={() => setPage("main")}>
+          <L.ArrowLeft size={15} />
         </button>
       ) : (
         <Favicon url={url} size={18} />
@@ -1228,6 +1728,10 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
     </div>
   );
   const sep = <div className="mx-2 my-1.5 h-px bg-fg/[0.08]" />;
+  const openSite = () => {
+    invoke("tab_new", { url: `eywa://settings/site?host=${encodeURIComponent(host)}` });
+    close();
+  };
 
   if (page === "conn")
     return (
@@ -1247,6 +1751,15 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
             <span className="text-fg/40">Protocol</span> <span className="text-fg/75">{secure ? "HTTPS (TLS)" : uu.protocol.replace(":", "").toUpperCase()}</span>
           </p>
         </div>
+        {secure && (
+          <div className="row mt-2 !cursor-default">
+            <L.BadgeCheck size={16} className="text-emerald-300" />
+            <span className="flex-1">
+              <span className="block text-[13px]">Certificate is valid</span>
+              <span className="block text-[11.5px] text-fg/45">Checked by Windows when the page loaded</span>
+            </span>
+          </div>
+        )}
       </div>
     );
 
@@ -1255,6 +1768,14 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
       <div key="cookies" className="slide-in flex h-full flex-col p-2">
         {head("Cookies and site data", true)}
         <p className="px-3 pb-2 text-[12.5px] leading-relaxed text-fg/60">Sites use cookies to keep you signed in and remember settings. Clearing them signs you out of {host}.</p>
+        <button className="row w-full text-left" onClick={openSite}>
+          <L.Database size={16} className="text-fg/70" />
+          <span className="flex-1">
+            <span className="block text-[13px]">Manage site data on this PC</span>
+            <span className="block text-[11.5px] text-fg/45">{perms.length ? `${perms.length} permission${perms.length === 1 ? "" : "s"} set` : "Permissions, shields and stored data"}</span>
+          </span>
+          <L.SquareArrowOutUpRight size={14} className="text-fg/40" />
+        </button>
         <div className="row !cursor-default">
           <L.Cookie size={16} className="text-fg/70" />
           <span className="flex-1 text-[13px]">Third-party cookies</span>
@@ -1322,12 +1843,9 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
       </button>
       <button
         className="row w-full text-left"
-        onClick={() => {
-          invoke("tab_new", { url: "eywa://settings/privacy" });
-          close();
-        }}
+        onClick={openSite}
       >
-        <L.Settings size={16} className="text-fg/70" />
+        <L.Settings2 size={16} className="text-fg/70" />
         <span className="flex-1 text-[13px]">Site settings</span>
         <L.SquareArrowOutUpRight size={14} className="text-fg/40" />
       </button>
@@ -1414,42 +1932,54 @@ function ExtConfirm({ info }: { info: ExtAsk }) {
   }, []);
   const perms = info.perms ?? [];
   return (
-    <div className="ext-ask flex h-full flex-col p-5">
-      <div className="flex items-start gap-3.5">
-        <span className="ext-ask-ic grid h-12 w-12 shrink-0 place-items-center rounded-2xl">{info.icon ? <img src={info.icon} className="h-8 w-8 object-contain" alt="" /> : <PuzzlePiece size={24} className="text-fg/50" />}</span>
-        <div className="min-w-0 flex-1 pt-0.5">
-          <p className="text-[15.5px] font-semibold leading-snug">
-            Add “{info.name || "this extension"}” to Eywa?
-          </p>
-          <p className="mt-0.5 text-[12px] text-fg/45">
-            {info.dev ? "Loaded from your computer" : "From the extension store"}
-            {info.version ? ` · version ${info.version}` : ""}
-          </p>
-        </div>
+    <div className="ext-launch relative flex h-full flex-col overflow-hidden px-6 pb-5 pt-6">
+      <PopStars />
+      {/* the extension flying into eywa */}
+      <div className="relative flex items-center justify-center gap-3">
+        <span className="ext-launch-orb" style={{ width: 58, height: 58, borderRadius: 19 }}>
+          <span className="ext-launch-tile" style={{ borderRadius: 17.5 }}>
+            {info.icon ? <img src={info.icon} className="h-8 w-8 object-contain" alt="" /> : <PuzzlePiece size={24} className="text-white/60" />}
+          </span>
+        </span>
+        <span className="ext-launch-path">
+          <span className="ext-launch-comet" />
+        </span>
+        <span className="ext-launch-win grid place-items-center !h-[52px] !w-[52px] !rounded-2xl">
+          <CometMark size={26} />
+        </span>
       </div>
-      <div className="mt-4 min-h-0 flex-1">
+      <p className="relative mt-4 text-center font-serif text-[22px] leading-tight text-white">
+        Add “{info.name || "this extension"}” to Eywa?
+      </p>
+      <p className="relative mt-1 text-center text-[12px] text-white/45">
+        {info.dev ? "Loaded from your computer" : "From the extension store"}
+        {info.version ? ` · version ${info.version}` : ""}
+      </p>
+      <div className="ext-launch-always relative mt-4 min-h-0 flex-1 overflow-y-auto rounded-2xl px-4 py-3">
         {perms.length > 0 ? (
           <>
-            <p className="text-[12.5px] font-semibold text-fg/75">It can:</p>
-            <ul className="mt-1.5 space-y-1">
+            <p className="text-[12px] font-semibold uppercase tracking-wider text-white/45">It can:</p>
+            <ul className="mt-2 space-y-1.5">
               {perms.slice(0, 6).map((x, i) => (
-                <li key={x} className="ext-ask-perm flex items-start gap-2 text-[12.5px] leading-snug text-fg/70" style={{ animationDelay: `${120 + i * 50}ms` }}>
-                  <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--accent)" }} />
+                <li key={x} className="ext-ask-perm flex items-start gap-2.5 text-[12.5px] leading-snug text-white/75" style={{ animationDelay: `${120 + i * 50}ms` }}>
+                  <L.Check size={13} className="mt-[2px] shrink-0" style={{ color: "var(--accent)" }} />
                   {x}
                 </li>
               ))}
             </ul>
           </>
         ) : (
-          <p className="text-[12.5px] text-fg/60">It doesn't ask to read anything of yours.</p>
+          <p className="flex items-center gap-2 text-[12.5px] text-white/70">
+            <L.ShieldCheck size={15} className="text-emerald-300" /> It doesn't ask to read anything of yours.
+          </p>
         )}
       </div>
-      <div className="mt-3 flex justify-end gap-2">
-        <button className="btn" onClick={() => answer(false)}>
+      <div className="relative mt-4 grid grid-cols-2 gap-2.5">
+        <button className="ext-launch-no" onClick={() => answer(false)}>
           Cancel
         </button>
-        <button autoFocus className="btn primary" onClick={() => answer(true)}>
-          <L.Plus size={14} /> Add extension
+        <button autoFocus className="ext-launch-go inline-flex items-center justify-center gap-1.5" onClick={() => answer(true)}>
+          <L.Plus size={15} /> Add extension
         </button>
       </div>
     </div>

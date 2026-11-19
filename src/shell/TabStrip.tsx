@@ -1,6 +1,6 @@
 // tabs in a row above the toolbar (the default layout)
-import { useRef, useState } from "react";
 import { useReorder } from "./reorder";
+import { useTabMotion } from "./motion";
 import { Detective } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
 import { openPanel } from "@/lib/panel";
@@ -48,16 +48,11 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
   const pinned = new Set(tabs.filter((t) => t.pinned).map((t) => t.id));
   const pw = usePrivateWindow();
   const [settings] = useSettings();
-  // closing: the tab shrinks and fades first (like brave / comet), then it really goes
-  const [closing, setClosing] = useState<number[]>([]);
+  // closing / opening animations (any way a tab closes: it shrinks away in its spot)
+  const shown = useTabMotion(tabs);
   const close = (id: number) => {
     cardHide();
-    if (closing.includes(id)) return;
-    setClosing((c) => [...c, id]);
-    setTimeout(() => {
-      invoke("tab_close", { id });
-      setClosing((c) => c.filter((x) => x !== id));
-    }, 170);
+    invoke("tab_close", { id });
   };
   const r = useReorder(
     tabs.map((t) => t.id),
@@ -73,13 +68,13 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
           <VenetianMask size={14} /> Private
         </span>
       )}
-      {tabs.map((t) => (
+      {shown.map((t) => (
         <div
           key={t.id}
-          data-tab
-          {...r.bind(t.id)}
-          onClick={() => !r.justDragged() && invoke("tab_activate", { id: t.id })}
-          onMouseEnter={(e) => (settings?.hover_card ?? true) && cardEnter(e, t, "below", settings?.hover_memory ?? true)}
+          data-tab={t.ghost ? undefined : ""}
+          {...(t.ghost ? {} : r.bind(t.id))}
+          onClick={() => !t.ghost && !r.justDragged() && invoke("tab_activate", { id: t.id })}
+          onMouseEnter={(e) => !t.ghost && (settings?.hover_card ?? true) && cardEnter(e, t, "below", settings?.hover_memory ?? true)}
           onMouseLeave={cardLeave}
           onMouseDown={(e) => {
             cardHide();
@@ -88,7 +83,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
           onAuxClick={(e) => e.button === 1 && close(t.id)}
           onContextMenu={(e) => tabMenu(e, t, workspaces)}
           data-nodrag
-          className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${r.dragging === t.id ? "dragging" : ""} ${closing.includes(t.id) ? "closing" : ""}`}
+          className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${r.dragging === t.id ? "dragging" : ""} ${t.ghost ? "closing" : ""} ${t.fresh ? "opening" : ""}`}
           style={{ ...(t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }), ...r.style(t.id) }}
         >
           <span className="grid h-4 w-4 shrink-0 place-items-center">

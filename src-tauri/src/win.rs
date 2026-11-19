@@ -400,13 +400,154 @@ mod imp {
                         let s = b.store.settings.lock();
                         (s.save_passwords, s.autofill)
                     };
-                    let _ = s4.SetIsPasswordAutosaveEnabled(pw);
+                    // passwords: eywa's own manager (passwords.rs), never edge's box
+                    let _ = pw;
+                    let _ = s4.SetIsPasswordAutosaveEnabled(false);
                     let _ = s4.SetIsGeneralAutofillEnabled(af);
                 }
                 // swipe on the touchpad to go back / forward
                 if let Ok(s6) = st.cast::<ICoreWebView2Settings6>() {
                     let _ = s6.SetIsSwipeNavigationEnabled(b.store.settings.lock().swipe_nav);
                 }
+            }
+            // ── a page that crashed or froze: eywa's page instead of edge's sad face ──
+            {
+                let _ = core.add_ProcessFailed(
+                    &ProcessFailedEventHandler::create(Box::new(move |sender, args| {
+                        let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
+                        args.ProcessFailedKind(&mut kind)?;
+                        let frozen = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE;
+                        if kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED && !frozen {
+                            return Ok(());
+                        }
+                        let mut src = PWSTR::null();
+                        sender.Source(&mut src)?;
+                        let url = take_pwstr(src);
+                        if url.starts_with("http") {
+                            let _ = sender.NavigateToString(&HSTRING::from(crash_html(&url, frozen)));
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── messages from our scripts in the page (the password manager) ──
+            {
+                let app = app.clone();
+                let b = b.clone();
+                let _ = core.add_WebMessageReceived(
+                    &WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut src = PWSTR::null();
+                        args.Source(&mut src)?;
+                        let src = take_pwstr(src);
+                        let mut m = PWSTR::null();
+                        if args.TryGetWebMessageAsString(&mut m).is_err() {
+                            return Ok(());
+                        }
+                        let m = take_pwstr(m);
+                        if m.len() < 4000 && m.contains("\"__eywa\":\"pw\"") {
+                            crate::pw_message(&app, &b, id, &src, &m);
+                        } else if m.len() < 4000 && m.contains("\"__eywa\":\"pk\"") {
+                            crate::pk_message(&app, &b, id, &src, &m);
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── a site's own sign-in box (http basic auth): eywa's popup instead of edge's ──
+            if let Ok(c10) = core.cast::<ICoreWebView2_10>() {
+                let app = app.clone();
+                let _ = c10.add_BasicAuthenticationRequested(
+                    &BasicAuthenticationRequestedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        let uri = take_pwstr(uri);
+                        let host = url::Url::parse(&uri).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+                        let deferral = args.GetDeferral()?;
+                        let key = remember(Pending::Auth(args.clone(), deferral));
+                        let _ = app.emit_to(EventTarget::webview("ui"), "page-auth", serde_json::json!({ "id": key, "tab": id, "site": host }));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── a site's notification: eywa shows it (comet style) while eywa is in front, windows does when it isn't ──
+            if let Ok(c24) = core.cast::<ICoreWebView2_24>() {
+                let app = app.clone();
+                let _ = c24.add_NotificationReceived(
+                    &NotificationReceivedEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let front = app.get_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+                        if !front {
+                            return Ok(());
+                        }
+                        let n = args.Notification()?;
+                        let mut origin = PWSTR::null();
+                        args.SenderOrigin(&mut origin)?;
+                        let origin = take_pwstr(origin);
+                        let (mut title, mut body) = (PWSTR::null(), PWSTR::null());
+                        n.Title(&mut title)?;
+                        n.Body(&mut body)?;
+                        args.SetHandled(true)?;
+                        let _ = n.ReportShown();
+                        let key = remember(Pending::Note(n));
+                        let site = shields::site_of(&origin).unwrap_or_default();
+                        let _ = app.emit_to(EventTarget::webview("ui"), "page-note", serde_json::json!({ "id": key, "tab": id, "site": site, "title": take_pwstr(title).chars().take(120).collect::<String>(), "body": take_pwstr(body).chars().take(300).collect::<String>() }));
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // ── "this site wants to open an app" (roblox, discord, steam …): our question instead of edge's ──
+            if let Ok(c18) = core.cast::<ICoreWebView2_18>() {
+                let app = app.clone();
+                let b = b.clone();
+                let _ = c18.add_LaunchingExternalUriScheme(
+                    &LaunchingExternalUriSchemeEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        let uri = take_pwstr(uri);
+                        let mut origin = PWSTR::null();
+                        args.InitiatingOrigin(&mut origin)?;
+                        let origin = take_pwstr(origin);
+                        // edge's own box never shows: eywa asks (or remembers) and opens the app itself
+                        args.SetCancel(true)?;
+                        crate::external_ask(&app, &b, id, uri, origin);
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+            // ── a site's own javascript switch (settings → that site → javascript: block) ──
+            {
+                let b = b.clone();
+                let _ = core.add_NavigationStarting(
+                    &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
+                        let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        let uri = take_pwstr(uri);
+                        let off = shields::site_of(&uri).map(|site| b.store.settings.lock().permissions.get(&format!("{site}|javascript")) == Some(&false)).unwrap_or(false);
+                        if let Ok(st) = sender.Settings() {
+                            let mut cur = BOOL(1);
+                            let _ = st.IsScriptEnabled(&mut cur);
+                            if cur.as_bool() == off {
+                                let _ = st.SetIsScriptEnabled(!off);
+                            }
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                );
             }
             // scripts every page of this tab gets before its own: global privacy control, the focus ring
             {
@@ -720,6 +861,10 @@ mod imp {
     pub enum Pending {
         Dialog(ICoreWebView2ScriptDialogOpeningEventArgs, ICoreWebView2Deferral),
         Permission(ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral),
+        /// a site's own "sign in" box (http basic auth). text = "user\npassword"
+        Auth(ICoreWebView2BasicAuthenticationRequestedEventArgs, ICoreWebView2Deferral),
+        /// a site's notification shown in eywa: ok = clicked, else closed
+        Note(ICoreWebView2Notification),
     }
     thread_local! {
         static PENDING: RefCell<HashMap<u64, Pending>> = RefCell::new(HashMap::new());
@@ -751,6 +896,24 @@ mod imp {
                 Pending::Permission(args, deferral) => {
                     let _ = args.SetState(if ok { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY });
                     let _ = deferral.Complete();
+                }
+                Pending::Auth(args, deferral) => {
+                    match (ok, text) {
+                        (true, Some(t)) => {
+                            let (user, pass) = t.split_once('\n').unwrap_or((t.as_str(), ""));
+                            if let Ok(r) = args.Response() {
+                                let _ = r.SetUserName(&HSTRING::from(user));
+                                let _ = r.SetPassword(&HSTRING::from(pass));
+                            }
+                        }
+                        _ => {
+                            let _ = args.SetCancel(true);
+                        }
+                    }
+                    let _ = deferral.Complete();
+                }
+                Pending::Note(n) => {
+                    let _ = if ok { n.ReportClicked() } else { n.ReportClosed() };
                 }
             }
         }
@@ -794,6 +957,21 @@ mod imp {
             COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED => ("Too many redirects", format!("<b>{}</b> keeps sending Eywa somewhere else. Clearing its cookies may help.", esc(&host))),
             _ => ("This page didn't load", format!("Something went wrong while opening <b>{}</b>.", esc(&host))),
         };
+        page_html(url, &host, title, &text, "Try again")
+    }
+
+    /// eywa's own page for "this page crashed / froze" (instead of edge's sad face)
+    fn crash_html(url: &str, frozen: bool) -> String {
+        let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(|h| h.to_string())).unwrap_or_else(|| url.to_string());
+        let (title, text) = if frozen {
+            ("This page froze", format!("<b>{}</b> stopped answering. Reloading it usually helps.", esc(&host)))
+        } else {
+            ("This page crashed", format!("Something inside <b>{}</b> went wrong and the page closed. Your other tabs are fine.", esc(&host)))
+        };
+        page_html(url, &host, title, &text, "Reload")
+    }
+
+    fn page_html(url: &str, host: &str, title: &str, text: &str, button: &str) -> String {
         let (bg, fg, accent) = crate::THEME_COLORS.lock().clone();
         format!(
             r##"<!doctype html><html><head><meta charset="utf-8"><title>{host}</title><style>
@@ -808,8 +986,9 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
 .glow{{position:fixed;left:-10%;top:-30%;width:70%;height:80%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 18%,transparent),transparent);pointer-events:none}}
 </style></head><body><div class="glow"></div><div class="box">
 <svg width="56" height="56" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7fa8f0" stop-opacity=".1"/><stop offset=".6" stop-color="#a5c8ff" stop-opacity=".8"/><stop offset="1" stop-color="#eef4ff"/></linearGradient><radialGradient id="g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#cfe0ff" stop-opacity=".8"/><stop offset="1" stop-color="#a5c8ff" stop-opacity="0"/></radialGradient></defs><path d="M4 60 L38.5 17 L45.5 23.5 Z" fill="url(#t)"/><path d="M15 62 L44 26 L46.5 28.2 Z" fill="url(#t)" opacity=".75"/><path d="M2 49 L35.8 17.6 L38 19.8 Z" fill="url(#t)" opacity=".75"/><circle cx="42" cy="20" r="14" fill="url(#g)"/><path d="M42 5 C43.3 16.2 45.8 18.7 57 20 C45.8 21.3 43.3 23.8 42 35 C40.7 23.8 38.2 21.3 27 20 C38.2 18.7 40.7 16.2 42 5 Z" fill="#fff"/></svg>
-<h1>{title}</h1><p>{text}</p><a class="btn" href="{href}"><i>&#8635;</i>Try again</a><small>{shown}</small></div></body></html>"##,
-            host = esc(&host),
+<h1>{title}</h1><p>{text}</p><a class="btn" href="{href}"><i>&#8635;</i>{button}</a><small>{shown}</small></div></body></html>"##,
+            host = esc(host),
+            button = button,
             title = title,
             text = text,
             href = esc(url),

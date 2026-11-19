@@ -272,6 +272,25 @@ pub fn start(store: &Store, code: &str) -> Result<String, String> {
     Ok(code)
 }
 
+/// sync with an account: its key comes from eywa.lol instead of code words
+pub fn start_account(store: &Store, secret: &str) {
+    let code = format!("acct:{secret}");
+    let mut st = load(store);
+    if st.code.as_deref() == Some(code.as_str()) {
+        return;
+    }
+    st.code = Some(code);
+    st.rev = 0;
+    st.last_sync = 0;
+    st.last_error = None;
+    st.settings_at = 0;
+    save(store, &st);
+}
+/// this pc syncs through an account (not code words)
+pub fn is_account(store: &Store) -> bool {
+    load(store).code.is_some_and(|c| c.starts_with("acct:"))
+}
+
 /// sync off on this pc. with `wipe`, the chain's data on eywa.lol goes too (every pc on it stops)
 pub async fn stop(store: &Store, wipe: bool) -> Result<(), String> {
     let st = load(store);

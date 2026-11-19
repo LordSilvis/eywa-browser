@@ -1,6 +1,7 @@
 // the address bar. typing shows suggestions (history, bookmarks, search) in the popup layer under it
+import { Settings2 } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Detective, LockSimple, MagnifyingGlass, Warning } from "@phosphor-icons/react";
+import { Detective, MagnifyingGlass, Warning } from "@phosphor-icons/react";
 import { calc, invoke, on, type Suggestions, type Tab } from "@/lib/api";
 import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
@@ -167,7 +168,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         ) : internal ? (
           <CometMark size={15} />
         ) : secure ? (
-          <LockSimple size={14} />
+          <Settings2 size={15} strokeWidth={2} />
         ) : (
           <Warning size={15} className="text-amber-300/80" />
         )}

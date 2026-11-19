@@ -58,6 +58,10 @@ export function Shell() {
   // pinned tabs show in every workspace (like zen's essentials)
   const tabs = allTabs.filter((t) => t.pinned || t.workspace === ws.id);
   const tab = allTabs.find((t) => t.id === active) ?? null;
+  const tabsRef = useRef(allTabs);
+  tabsRef.current = allTabs;
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const layout = settings?.tabs ?? "top";
   // tabs as a list: left (zen) or right
   const side = layout === "side" || layout === "right";
@@ -83,6 +87,10 @@ export function Shell() {
   const [openWeb, setOpenWeb] = useState<string | null>(null);
   // the assistant in the sidebar: a chatbot you pick, in its own panel
   const [aiOpen, setAiOpen] = useState(false);
+  const [railShown, setRailShown] = useState(false);
+  const railTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // the menu (in the popup layer) can ask the frame to do a shortcut's job
+  const runRef = useRef<((name: string) => unknown) | null>(null);
   const aiId = customOf(settings).ai;
   const ai = ASSISTANTS.find((a) => a.id === aiId) ?? null;
   // a panel that was taken off the sidebar closes too
@@ -169,7 +177,7 @@ export function Shell() {
       ro.disconnect();
       window.removeEventListener("resize", send);
     };
-  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius, askDefault, askPin, aiOpen, aiCenter]);
+  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius, askDefault, askPin, aiOpen, aiCenter, railShown, custom.sidebarAuto, openWeb]);
 
   // the web panel follows its box
   useLayoutEffect(() => {
@@ -213,7 +221,7 @@ export function Shell() {
     () =>
       on<{ token: number; perms?: string[] }>("ext-confirm", (info) => {
         const el = document.getElementById("ext-btn") ?? document.body;
-        openPanel({ kind: "extconfirm", info }, el, 380, 236 + Math.min(6, info.perms?.length ?? 0) * 26);
+        openPanel({ kind: "extconfirm", info }, el, 400, 292 + Math.min(6, info.perms?.length ?? 0) * 26);
       }),
     [],
   );
@@ -227,19 +235,7 @@ export function Shell() {
       }),
     [],
   );
-  // the popup closes itself when the frame gets clicked, before the button's click arrives. remember which one
-  // closed just now, so a second click on the same button closes it instead of opening it again
-  const panelRef = useRef<string | null>(null);
-  panelRef.current = panel;
-  const justClosed = useRef<{ name: string | null; at: number }>({ name: null, at: 0 });
-  useEffect(
-    () =>
-      on("overlay-closed", () => {
-        justClosed.current = { name: panelRef.current, at: Date.now() };
-        setPanel(null);
-      }),
-    [],
-  );
+  useEffect(() => on("overlay-closed", () => setPanel(null)), []);
   useEffect(() => {
     privateWindow.then((pw) => (pw ? undefined : invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => { if (u) setUpdate(u); }))).catch(() => {});
     return on<{ version: string; ready?: boolean }>("update", setUpdate);
@@ -253,8 +249,10 @@ export function Shell() {
     const a = on<Extension[]>("extensions", setExts);
     const f = () => setPins(loadPins());
     window.addEventListener("storage", f);
-    const b = on<{ type: string; id?: string; page?: string }>("overlay-msg", (m) => {
+    const b = on<{ type: string; id?: string; page?: string; name?: string }>("overlay-msg", (m) => {
       if (m.type === "pins") f();
+      if (m.type === "run" && m.name) runRef.current?.(m.name);
+      if (m.type === "assistant") setAiOpen((o) => !o);
       if (m.type === "find") setFinding(true);
       if (m.type === "ext-open" && m.id) {
         const r = document.getElementById("ext-btn")?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 60, 40, 30, 30);
@@ -286,24 +284,90 @@ export function Shell() {
       openPanel({ kind: "pagemenu", target: t }, new DOMRect(x, y - 6, 0, 0), 290, menuHeight(pageMenu(t)), "left");
     };
     window.addEventListener("eywa-edit-menu", edit);
-    const b = on<{ id: number; kind: string; message: string; value: string; site: string }>("page-dialog", (d) => {
+    // the asking tab's real icon goes along, the popups show it
+    const withIcon = <T extends { tab?: number }>(x: T) => {
+      const t = tabsRef.current.find((y) => y.id === x.tab);
+      return { ...x, icon: t?.favicon ?? null, url: t?.url ?? null };
+    };
+    const b = on<{ id: number; tab?: number; kind: string; message: string; value: string; site: string }>("page-dialog", (d) => {
       const r = content.current?.getBoundingClientRect();
       if (!r) return;
-      const lines = Math.min(10, Math.ceil(d.message.length / 52) + (d.message.match(/\n/g)?.length ?? 0));
-      const h = 128 + lines * 20 + (d.kind === "prompt" ? 46 : 0);
+      const lines = Math.min(10, Math.ceil(d.message.length / 48) + (d.message.match(/\n/g)?.length ?? 0));
+      const h = 168 + lines * 21 + (d.kind === "prompt" ? 56 : 0);
       setPanel("dialog");
-      openPanel({ kind: "dialog", dialog: d }, new DOMRect(r.left + r.width / 2 - 220, r.top + 6, 0, 0), 440, h, "left");
+      openPanel({ kind: "dialog", dialog: withIcon(d) }, new DOMRect(r.left + r.width / 2 - 220, r.top + 10, 0, 0), 440, h, "left");
     });
-    const c = on<{ id: number; kind: string; site: string }>("page-permission", (p) => {
+    const c = on<{ id: number; tab?: number; kind: string; site: string }>("page-permission", (p) => {
       const r = omniBox.current?.getBoundingClientRect() ?? new DOMRect(200, 80, 0, 0);
       setPanel("permission");
-      openPanel({ kind: "permission", permission: p }, new DOMRect(r.left, r.bottom, 0, 0), 340, 178, "left");
+      openPanel({ kind: "permission", permission: withIcon(p) }, new DOMRect(r.left, r.bottom, 0, 0), 360, 196, "left");
+    });
+    const e = on<{ id: number; tab?: number; site: string }>("page-auth", (x) => {
+      const r = content.current?.getBoundingClientRect();
+      if (!r) return;
+      setPanel("auth");
+      openPanel({ kind: "auth", auth: withIcon(x) }, new DOMRect(r.left + r.width / 2 - 200, r.top + 10, 0, 0), 400, 276, "left");
+    });
+    const g = on<{ id: number; tab: number; site: string; title: string; body: string }>("page-note", (x) => {
+      const r = content.current?.getBoundingClientRect();
+      if (!r) return;
+      openPanel({ kind: "sitenote", sitenote: withIcon(x) }, new DOMRect(r.right - 372, r.top + 10, 0, 0), 360, 104, "left");
+    });
+    // passwords: "save password?" under the address bar, saved logins right under the login field
+    const pwOpen = { cur: false, timer: 0 as unknown as ReturnType<typeof setTimeout> };
+    const h = on<{ id: number; tab: number; site: string; user: string; update: boolean }>("pw-ask", (x) => {
+      const r = omniBox.current?.getBoundingClientRect() ?? new DOMRect(200, 80, 0, 0);
+      pwOpen.cur = false;
+      setPanel("pwsave");
+      openPanel({ kind: "pwsave", pwsave: withIcon(x) }, new DOMRect(r.left, r.bottom, 0, 0), 370, 292, "left");
+    });
+    const k = on<{ tab: number; site: string; x: number; y: number; w: number; items: { id: number; user: string }[] }>("pw-suggest", (x) => {
+      const r = content.current?.getBoundingClientRect();
+      if (!r || x.tab !== activeRef.current) return;
+      clearTimeout(pwOpen.timer);
+      const z = tabsRef.current.find((t) => t.id === x.tab)?.zoom ?? 1;
+      const w = Math.max(290, Math.min(420, (x.w ?? 0) * z));
+      pwOpen.cur = true;
+      openPanel({ kind: "pwfill", pwfill: withIcon(x) }, new DOMRect(r.left + x.x * z, r.top + x.y * z + 2, 0, 0), w, 90 + Math.min(6, x.items.length) * 46, "left");
+    });
+    const n = on<{ tab: number; site: string; x: number; y: number; w: number; items: { id: string; user: string; display: string }[] }>("pk-suggest", (x) => {
+      const r = content.current?.getBoundingClientRect();
+      if (!r || x.tab !== activeRef.current) return;
+      clearTimeout(pwOpen.timer);
+      const z = tabsRef.current.find((t) => t.id === x.tab)?.zoom ?? 1;
+      const w = Math.max(300, Math.min(420, (x.w ?? 0) * z));
+      pwOpen.cur = true;
+      openPanel({ kind: "pkfill", pkfill: withIcon(x) }, new DOMRect(r.left + x.x * z, r.top + x.y * z + 2, 0, 0), w, 58 + Math.min(6, x.items.length) * 50, "left");
+    });
+    const m = on<{ tab: number }>("pw-blur", () => {
+      if (!pwOpen.cur) return;
+      clearTimeout(pwOpen.timer);
+      pwOpen.timer = setTimeout(() => {
+        pwOpen.cur = false;
+        invoke<{ kind?: string } | null>("overlay_panel").then((p) => (p?.kind === "pwfill" || p?.kind === "pkfill") && closePanel()).catch(() => {});
+      }, 220);
+    });
+    const d = on<{ id: number; tab: number; site: string; app: string }>("page-external", (x0) => {
+      const r = content.current?.getBoundingClientRect();
+      if (!r) return;
+      // the asking tab's own icon (the site's real favicon)
+      const t = tabsRef.current.find((y) => y.id === x0.tab);
+      const x = { ...x0, icon: t?.favicon ?? (x0 as { icon?: string }).icon ?? null, url: t?.url ?? (x0 as { url?: string }).url ?? null };
+      setPanel("external");
+      openPanel({ kind: "external", external: x }, new DOMRect(r.left + r.width / 2 - 190, r.top + 10, 0, 0), 380, 304, "left");
     });
     return () => {
       window.removeEventListener("eywa-edit-menu", edit);
       a();
       b();
       c();
+      d();
+      e();
+      g();
+      h();
+      k();
+      m();
+      n();
     };
   }, []);
 
@@ -380,6 +444,7 @@ export function Shell() {
     },
     [active, tab, collapsed, side, setSettings, split],
   );
+  runRef.current = run;
 
   // shortcuts: from a page (rust catches them there) and from the frame itself
   useEffect(() => on<string>("shortcut", (n) => void run(n)), [run]);
@@ -420,9 +485,17 @@ export function Shell() {
     return () => window.removeEventListener("keydown", f);
   }, [run]);
 
-  // any click in the frame closes an open extension popup
+  // any click in the frame closes an open extension popup. pressing its own button again only closes it
+  const extOpen = useRef<string | null>(null);
+  const extPressed = useRef<{ id: string; at: number } | null>(null);
   useEffect(() => {
-    const f = () => invoke("ext_popup_close").catch(() => {});
+    const f = (e: MouseEvent) => {
+      const id = extOpen.current;
+      extPressed.current = id && (e.target as Element | null)?.closest(`[data-ext="${CSS.escape(id)}"]`) ? { id, at: Date.now() } : null;
+      if (!id) return;
+      extOpen.current = null;
+      invoke("ext_popup_close").catch(() => {});
+    };
     window.addEventListener("mousedown", f);
     return () => window.removeEventListener("mousedown", f);
   }, []);
@@ -433,18 +506,12 @@ export function Shell() {
     else invoke("window_action", { action: "drag" });
   };
 
+  // a second click on the same button closes its popup (panel.ts keeps track of that)
   const toggle = (name: string, w: number, h: number, extra: Record<string, unknown> = {}, align: "left" | "right" = "right") => (e: React.MouseEvent) => {
-    if (panel === name) {
-      closePanel();
-      setPanel(null);
-      return;
-    }
-    if (justClosed.current.name === name && Date.now() - justClosed.current.at < 400) {
-      justClosed.current = { name: null, at: 0 };
-      return;
-    }
     setPanel(name);
-    openPanel({ kind: name, tab, ...extra }, e.currentTarget, w, h, align);
+    openPanel({ kind: name, tab, ...extra }, e.currentTarget, w, h, align)
+      .then((opened) => !opened && setPanel(null))
+      .catch(() => setPanel(null));
   };
 
   // compact mode: the bars slide in when the mouse reaches the top edge, and away again after
@@ -468,7 +535,11 @@ export function Shell() {
   const pinned = exts.filter((e) => e.enabled && pins.includes(e.id));
 
   const openExt = (e: Extension, el: HTMLElement) => {
+    const p = extPressed.current;
+    extPressed.current = null;
+    if (p && p.id === e.id && Date.now() - p.at < 2500) return;
     const r = el.getBoundingClientRect();
+    if (e.popup) extOpen.current = e.id;
     invoke("ext_open", { id: e.id, page: e.popup ? "popup" : "options", x: r.right, y: r.bottom + 6 }).catch((err) => note(String(err)));
   };
 
@@ -566,7 +637,7 @@ export function Shell() {
         </button>
       )}
       {pinned.map((e) => (
-        <button key={e.id} className="ib" title={e.name} onClick={(ev) => openExt(e, ev.currentTarget)}>
+        <button key={e.id} data-ext={e.id} className="ib" title={e.name} onClick={(ev) => openExt(e, ev.currentTarget)}>
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
       ))}
@@ -584,7 +655,7 @@ export function Shell() {
           <IUpdate size={15} /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 300, syncOff ? 1002 : 930)}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 320, Math.min(892, window.innerHeight - 56))}>
         <IMenu size={19} />
       </button>
       {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
@@ -664,6 +735,8 @@ export function Shell() {
   // the page card: rust clips the page itself to the same rounded corners
   const panels = settings?.panels ?? [];
   const rail = (settings?.show_sidebar ?? true) && !fullscreen;
+  // auto-hide: only a thin edge until the mouse gets there (stays out while a panel or the assistant is open)
+  const railOpen = !custom.sidebarAuto || railShown || aiOpen || !!openWeb;
   const page = (
     <div className={`toolbar-bg relative flex min-h-0 flex-1 gap-2 ${fullscreen ? "" : "pb-2 pl-2"} ${rail ? "pr-0" : "pr-2"} ${showBar || finding ? "pt-0" : "pt-0.5"}`}>
       {aiOpen && aiCenter && (
@@ -705,8 +778,18 @@ export function Shell() {
           {!inTauri && <div className="grid h-full place-items-center text-fg/40">{openWeb}</div>}
         </div>
       )}
-      {rail && (
-        <div className="flex w-[42px] shrink-0 flex-col items-center gap-1 pr-1.5" data-nodrag>
+      {rail && !railOpen && <div className="rail-edge w-[6px] shrink-0" data-nodrag onMouseEnter={() => (clearTimeout(railTimer.current), setRailShown(true))} />}
+      {rail && railOpen && (
+        <div
+          className={`flex w-[42px] shrink-0 flex-col items-center gap-1 pr-1.5 ${custom.sidebarAuto ? "rail-in" : ""}`}
+          data-nodrag
+          onMouseEnter={() => clearTimeout(railTimer.current)}
+          onMouseLeave={() => {
+            if (!custom.sidebarAuto) return;
+            clearTimeout(railTimer.current);
+            railTimer.current = setTimeout(() => setRailShown(false), 700);
+          }}
+        >
           <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
             <CometMark size={19} />
           </button>
@@ -832,7 +915,7 @@ export function Shell() {
                   <IUpdate size={15} /> Update
                 </button>
               )}
-              <button className="ib" title="Menu" onClick={toggle("menu", 300, syncOff ? 1002 : 930)}>
+              <button className="ib" title="Menu" onClick={toggle("menu", 320, Math.min(892, window.innerHeight - 56))}>
                 <IMenu size={19} />
               </button>
               {windowButtons}

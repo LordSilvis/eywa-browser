@@ -1,12 +1,12 @@
 // the new tab page: the theme's picture, shields stats, clock, search and your most used sites.
 // a private tab gets its own page saying what private means
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Detective, DotsThree, Gear, MagnifyingGlass, PaintBrush, Plus } from "@phosphor-icons/react";
 import { Modal } from "./Account";
 import { hostOf, invoke, SEARCH_ENGINES, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { customOf } from "@/lib/custom";
-import { background, ntLayout, themeById, useLook, useTheme, useWallpaper } from "@/lib/themes";
+import { background, ntLayout, themeById, useLook, useTheme, useWallpaper, type NtLayout } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 import { CustomizeNewTab, openCustomize } from "./NewTabCustomize";
 import { Sky } from "./Welcome";
@@ -42,6 +42,17 @@ export function NewTab() {
   );
 }
 
+/** true inside the small live previews of the layout picker: nothing there grabs the keyboard */
+const Mini = createContext(false);
+/** the real new tab page with one layout, for the layout picker's previews */
+export function MiniNewTab({ layout }: { layout: NtLayout }) {
+  return (
+    <Mini.Provider value={true}>
+      <NormalTab preview={layout} />
+    </Mini.Provider>
+  );
+}
+
 function SearchBox({ placeholder, dark }: { placeholder: string; dark?: boolean }) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -61,7 +72,7 @@ function SearchBox({ placeholder, dark }: { placeholder: string; dark?: boolean 
   );
 }
 
-function NormalTab() {
+function NormalTab({ preview }: { preview?: NtLayout }) {
   const theme = useTheme();
   const wall = useWallpaper();
   const look = useLook();
@@ -109,7 +120,7 @@ function NormalTab() {
     invoke<{ version: string }>("app_info").then((i) => setVersion(i.version)).catch(() => {});
   }, []);
 
-  const layout = ntLayout(theme, look);
+  const layout = ntLayout(theme, preview ? { ...look, layout: preview } : look);
   // the picture: yours > one you picked from another theme > the layout's own > the theme's
   const home: Record<string, string> = { xp: "xp", seven: "seven", w98: "w98", classic06: "classic06", block: theme.skin === "block" ? theme.id : "blockworld" };
   const picked = look.bg ? themeById(look.bg) : layout !== (theme.skin ?? "eywa") && home[layout] ? themeById(home[layout]) : theme;
@@ -318,7 +329,10 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
   const [q, setQ] = useState("");
   const [mode, setMode] = useState<(typeof MODES)[number]["k"]>("all");
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  const mini = useContext(Mini);
+  useEffect(() => {
+    if (!mini) input.current?.focus();
+  }, []);
   const go = () => {
     const t = q.trim();
     if (!t) return;
@@ -646,7 +660,10 @@ function Shortcut({ s, shape = "round" }: { s: { url: string; title: string }; s
 function BigSearch({ engine, light }: { engine: string; light?: boolean }) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
+  const mini = useContext(Mini);
+  useEffect(() => {
+    if (!mini) input.current?.focus();
+  }, []);
   return (
     <form
       className="w-full max-w-[720px]"

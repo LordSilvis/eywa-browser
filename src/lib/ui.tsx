@@ -1,4 +1,8 @@
 import { Globe } from "@phosphor-icons/react";
+import { Bookmark, Download, History, Music, Puzzle, Settings, ShieldCheck, Sparkles } from "lucide-react";
+
+/** eywa's own pages get their own icon on the tab (a gear for settings, like brave), the comet for the rest */
+const PAGE_ICON: Record<string, typeof Settings> = { settings: Settings, history: History, bookmarks: Bookmark, downloads: Download, extensions: Puzzle, shields: ShieldCheck, player: Music, "whats-new": Sparkles };
 import { faviconFor } from "./api";
 import { useImgOk } from "./hooks";
 
@@ -34,7 +38,10 @@ export function CometMark({ size = 18, className = "" }: { size?: number; classN
 export function Favicon({ url, src, size = 16 }: { url: string; src?: string | null; size?: number }) {
   const first = src && !src.startsWith("http://") ? src : faviconFor(url);
   const [ok, fail] = useImgOk(first);
-  if (url.startsWith("eywa://")) return <CometMark size={size} />;
+  if (url.startsWith("eywa://")) {
+    const Icon = PAGE_ICON[url.slice(7).split(/[/?#]/)[0]];
+    return Icon ? <Icon size={size} strokeWidth={1.9} className="text-fg/80" /> : <CometMark size={size} />;
+  }
   if (!ok) return <Globe size={size} className="text-fg/45" />;
   return <img src={first!} width={size} height={size} onError={fail} className="rounded-[4px]" style={{ width: size, height: size }} alt="" draggable={false} />;
 }

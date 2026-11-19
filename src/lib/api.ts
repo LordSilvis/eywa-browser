@@ -157,6 +157,7 @@ export const PAGE_TITLES: Record<string, string> = {
   tor: "Private tab with Tor",
   player: "Player",
   "whats-new": "What's new",
+  pdf: "PDF",
 };
 
 /** the title a tab shows in the list */

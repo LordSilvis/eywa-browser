@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import { Shell } from "./shell/Shell";
 import { Overlay } from "./overlay/Overlay";
+import { Uninstall } from "./pages/Uninstall";
 import { Pages } from "./pages/Pages";
 import { useTheme } from "./lib/themes";
 import { on } from "./lib/api";
@@ -29,7 +30,7 @@ function App() {
     return () => window.removeEventListener("hashchange", f);
   }, []);
   useEffect(() => {
-    document.body.className = r === "overlay" || r === "status" ? "overlay-body" : r === "shell" ? "" : "page-body";
+    document.body.className = r === "overlay" || r === "status" || r === "uninstall" ? "overlay-body" : r === "shell" ? "" : "page-body";
   }, [r]);
   // no browser context menu / reload keys on our frame
   useEffect(() => {
@@ -43,6 +44,7 @@ function App() {
   if (r === "shell") return <Shell />;
   if (r === "overlay") return <Overlay />;
   if (r === "status") return <StatusBubble />;
+  if (r === "uninstall") return <Uninstall />;
   return <Pages page={r} />;
 }
 

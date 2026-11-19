@@ -41,6 +41,10 @@ pub fn send_ctrl(wv: &Webview, key: char) {
     let _ = wv.eval(format!("document.execCommand('{cmd}')"));
 }
 #[cfg(not(windows))]
+pub fn tab_memory(_wv: &Webview, done: impl FnOnce(Option<u64>) + Send + 'static) {
+    done(None);
+}
+#[cfg(not(windows))]
 pub fn round_corners(_wv: &Webview, _radius: f64) {}
 /// put a webview above its siblings (the popup layer must cover the tab)
 #[cfg(not(windows))]
@@ -108,6 +112,18 @@ mod imp {
         }
     }
 
+    /// "news.bbc.co.uk" → "bbc.co.uk", "a.b.example.com" → "example.com" (good enough to tell sites apart)
+    fn base_domain(host: &str) -> String {
+        let parts: Vec<&str> = host.split('.').collect();
+        if parts.len() <= 2 || host.parse::<std::net::IpAddr>().is_ok() {
+            return host.to_string();
+        }
+        let n = parts.len();
+        let two = parts[n - 2];
+        let keep = if parts[n - 1].len() == 2 && (two.len() <= 3 || ["co", "com", "org", "net", "gov", "ac", "edu"].contains(&two)) { 3 } else { 2 };
+        parts[n.saturating_sub(keep)..].join(".")
+    }
+
     fn pressed(vk: i32) -> bool {
         unsafe { GetKeyState(vk) < 0 }
     }
@@ -120,6 +136,7 @@ mod imp {
         Some(match (ctrl, shift, alt, vk) {
             (true, false, false, 0x54) => "new-tab",
             (true, true, false, 0x4E) => "new-private",
+            (false, true, true, 0x4E) => "new-tor",
             (true, true, false, 0x41) => "tab-search",
             (true, true, false, 0x54) => "reopen-tab",
             (true, false, false, 0x57) | (true, false, false, 0x73) => "close-tab",
@@ -183,6 +200,15 @@ mod imp {
                         if !uri.starts_with("http") {
                             return Ok(());
                         }
+                        let (gpc, cookies) = {
+                            let s = b.store.settings.lock();
+                            (s.gpc, s.third_party_cookies.clone())
+                        };
+                        if gpc {
+                            if let Ok(h) = req.Headers() {
+                                let _ = h.SetHeader(&HSTRING::from("Sec-GPC"), &HSTRING::from("1"));
+                            }
+                        }
                         let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
                         args.ResourceContext(&mut ctx)?;
                         // the page itself (the tab is navigating there) is never blocked
@@ -198,6 +224,21 @@ mod imp {
                         } else if !pending.is_empty() && page != pending {
                             // early requests of a page that's still loading belong to the new page
                             page = pending.clone();
+                        }
+                        // third-party cookies: requests to another site go out without cookies
+                        let strip = match cookies.as_str() {
+                            "block" => true,
+                            "private" => b.inner.lock().tabs.iter().any(|t| t.id == id && t.private),
+                            _ => false,
+                        };
+                        if strip {
+                            if let (Some(a), Some(p)) = (shields::site_of(&uri), shields::site_of(&page)) {
+                                if base_domain(&a) != base_domain(&p) {
+                                    if let Ok(h) = req.Headers() {
+                                        let _ = h.RemoveHeader(&HSTRING::from("Cookie"));
+                                    }
+                                }
+                            }
                         }
                         let on = {
                             let s = b.store.settings.lock();
@@ -354,6 +395,27 @@ mod imp {
                 }
                 // alert / confirm / prompt are drawn by us (ScriptDialogOpening below)
                 let _ = st.SetAreDefaultScriptDialogsEnabled(false);
+                // swipe on the touchpad to go back / forward
+                if let Ok(s6) = st.cast::<ICoreWebView2Settings6>() {
+                    let _ = s6.SetIsSwipeNavigationEnabled(b.store.settings.lock().swipe_nav);
+                }
+            }
+            // scripts every page of this tab gets before its own: global privacy control, the focus ring
+            {
+                let (gpc, ring) = {
+                    let s = b.store.settings.lock();
+                    (s.gpc, s.focus_ring)
+                };
+                let mut js = String::new();
+                if gpc {
+                    js.push_str("try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true})}catch(e){};");
+                }
+                if ring {
+                    js.push_str("(function(){var s=document.createElement('style');s.textContent=':focus{outline:2px solid #4c9dff!important;outline-offset:2px!important;border-radius:2px}';(document.head||document.documentElement).appendChild(s);document.addEventListener('DOMContentLoaded',function(){document.head&&document.head.appendChild(s)})})();");
+                }
+                if !js.is_empty() {
+                    let _ = core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(|_, _| Ok(()))));
+                }
             }
             set_color_scheme_core(&core, &b.store.settings.lock().site_theme);
 
@@ -680,7 +742,7 @@ mod imp {
             | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
             | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
             | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => ("This connection isn't safe", format!("<b>{}</b> sent a broken or wrong security certificate. Someone could be reading along, so eywa stopped here.", esc(&host))),
-            COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED => ("Too many redirects", format!("<b>{}</b> keeps sending eywa somewhere else. Clearing its cookies may help.", esc(&host))),
+            COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED => ("Too many redirects", format!("<b>{}</b> keeps sending Eywa somewhere else. Clearing its cookies may help.", esc(&host))),
             _ => ("This page didn't load", format!("Something went wrong while opening <b>{}</b>.", esc(&host))),
         };
         let (bg, fg, accent) = crate::THEME_COLORS.lock().clone();
@@ -752,6 +814,80 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             if let Some(d) = done.lock().unwrap().take() {
                 d(Err("no page".into()));
             }
+        }
+    }
+
+    /// the memory of the process that draws this tab: find the renderer whose frames include the tab's main
+    /// frame, then ask windows how much private memory that process holds
+    pub fn tab_memory(wv: &Webview, done: impl FnOnce(Option<u64>) + Send + 'static) {
+        let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
+        let d2 = done.clone();
+        let r = wv.with_webview(move |pv| unsafe {
+            let fin = move |v: Option<u64>| {
+                if let Some(d) = d2.lock().unwrap().take() {
+                    d(v);
+                }
+            };
+            let Some(core) = core_of(&pv) else { return fin(None) };
+            let mut frame = 0u32;
+            let Some(c20) = core.cast::<ICoreWebView2_20>().ok() else { return fin(None) };
+            if c20.FrameId(&mut frame).is_err() {
+                return fin(None);
+            }
+            let Some(env) = core.cast::<ICoreWebView2_2>().ok().and_then(|c| c.Environment().ok()).and_then(|e| e.cast::<ICoreWebView2Environment13>().ok()) else { return fin(None) };
+            let f2 = fin.clone();
+            let h = GetProcessExtendedInfosCompletedHandler::create(Box::new(move |hr, list| {
+                let pid = (|| -> Option<u32> {
+                    hr.ok()?;
+                    let list = list?;
+                    let mut n = 0u32;
+                    list.Count(&mut n).ok()?;
+                    for i in 0..n {
+                        let Ok(info) = list.GetValueAtIndex(i) else { continue };
+                        let Ok(frames) = info.AssociatedFrameInfos() else { continue };
+                        let Ok(it) = frames.GetIterator() else { continue };
+                        let mut has = BOOL(0);
+                        while it.HasCurrent(&mut has).is_ok() && has.as_bool() {
+                            if let Ok(f) = it.GetCurrent().and_then(|f| f.cast::<ICoreWebView2FrameInfo2>()) {
+                                let mut fid = 0u32;
+                                if f.FrameId(&mut fid).is_ok() && fid == frame {
+                                    let mut p = 0i32;
+                                    info.ProcessInfo().ok()?.ProcessId(&mut p).ok()?;
+                                    return Some(p as u32);
+                                }
+                            }
+                            let mut more = BOOL(0);
+                            if it.MoveNext(&mut more).is_err() || !more.as_bool() {
+                                break;
+                            }
+                        }
+                    }
+                    None
+                })();
+                f2(pid.and_then(process_memory));
+                Ok(())
+            }));
+            if env.GetProcessExtendedInfos(&h).is_err() {
+                fin(None);
+            }
+        });
+        if r.is_err() {
+            if let Some(d) = done.lock().unwrap().take() {
+                d(None);
+            }
+        }
+    }
+
+    fn process_memory(pid: u32) -> Option<u64> {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+        use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
+            let ok = GetProcessMemoryInfo(h, &mut c as *mut _ as *mut PROCESS_MEMORY_COUNTERS, c.cb).is_ok();
+            let _ = CloseHandle(h);
+            ok.then_some(c.PrivateUsage as u64)
         }
     }
 

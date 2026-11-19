@@ -11,10 +11,12 @@ import { SettingsPage } from "./Settings";
 import { ExtensionsPage } from "./Extensions";
 import { ShieldsPage } from "./ShieldsPage";
 import { Welcome } from "./Welcome";
+import { TorPage } from "./TorPage";
+import { PlayerPage } from "./Player";
 
 export function Pages({ page }: { page: string }) {
   useEffect(() => {
-    document.title = PAGE_TITLES[page] ?? "eywa";
+    document.title = PAGE_TITLES[page] ?? "Eywa";
   }, [page]);
   switch (page) {
     case "history":
@@ -31,6 +33,10 @@ export function Pages({ page }: { page: string }) {
       return <ShieldsPage />;
     case "welcome":
       return <Welcome />;
+    case "tor":
+      return <TorPage />;
+    case "player":
+      return <PlayerPage />;
     default:
       return <NewTab />;
   }

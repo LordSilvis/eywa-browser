@@ -8,7 +8,7 @@ import { applyCustom, customOf } from "./custom";
 export type Theme = {
   id: string;
   name: string;
-  group: "eywa" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  group: "Eywa" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -36,14 +36,14 @@ const dark = { fg: "236 238 242" };
 const light = { fg: "24 26 32" };
 
 export const THEMES: Theme[] = [
-  { id: "eywa", name: "eywa", group: "eywa", strip: "#090b11", toolbar: "#141821", field: "#0b0e15", page: "#0b0d13", panel: "#171b25", accent: "#a5c8ff", art: "comet", ...dark },
+  { id: "eywa", name: "Eywa", group: "Eywa", strip: "#090b11", toolbar: "#141821", field: "#0b0e15", page: "#0b0d13", panel: "#171b25", accent: "#a5c8ff", art: "comet", ...dark },
   { id: "xp", name: "XP Luna", group: "Retro desktop", strip: "#0b52d6", toolbar: "#ece9d8", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#316ac5", art: "hills", skin: "xp", ...light },
   { id: "seven", name: "Seven Aero", group: "Retro desktop", strip: "#5d8fc7", toolbar: "#dbe7f5", field: "#ffffff", page: "#ffffff", panel: "#f5f9fd", accent: "#2b78d6", art: "aero", skin: "seven", ...light },
   { id: "w98", name: "Classic 98", group: "Retro desktop", strip: "#000080", toolbar: "#c0c0c0", field: "#ffffff", page: "#ffffff", panel: "#c0c0c0", accent: "#000080", art: "#008080", skin: "w98", ...light },
   { id: "blockworld", name: "Block World", group: "Game worlds", strip: "#2a1f15", toolbar: "#3a3a3a", field: "#000000", page: "#1d1a16", panel: "#100010", accent: "#ffff55", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
   { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
-  { id: "comet", name: "Comet", group: "eywa", newtab: "launch", sky: true, strip: "#121415", toolbar: "#1b1e20", field: "#24282a", page: "#101213", panel: "#1d2123", accent: "#22b8cf", art: "radial-gradient(60% 45% at 50% 0%,rgba(34,184,207,.16),transparent 70%),radial-gradient(50% 40% at 90% 100%,rgba(140,90,255,.14),transparent 70%),radial-gradient(40% 35% at 0% 80%,rgba(45,134,196,.14),transparent 70%),#0d0f11", ...dark },
-  { id: "nova", name: "Nova", group: "eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
+  { id: "comet", name: "Comet", group: "Eywa", newtab: "launch", sky: true, strip: "#121415", toolbar: "#1b1e20", field: "#24282a", page: "#101213", panel: "#1d2123", accent: "#22b8cf", art: "radial-gradient(60% 45% at 50% 0%,rgba(34,184,207,.16),transparent 70%),radial-gradient(50% 40% at 90% 100%,rgba(140,90,255,.14),transparent 70%),radial-gradient(40% 35% at 0% 80%,rgba(45,134,196,.14),transparent 70%),#0d0f11", ...dark },
+  { id: "nova", name: "Nova", group: "Eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
   { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
   { id: "paper", name: "Paper", group: "Plain", strip: "#e4e6ea", toolbar: "#fbfbfc", field: "#eef0f3", page: "#f6f7f9", panel: "#ffffff", accent: "#3b6fd8", art: "linear-gradient(180deg,#f6f7f9,#e8ebf0)", ...light },
@@ -52,7 +52,7 @@ export const THEMES: Theme[] = [
   { id: "sunset", name: "Sunset", group: "Colour", strip: "#1a0b10", toolbar: "#2a121a", field: "#1d0c12", page: "#170a0e", panel: "#2f1520", accent: "#ff9a6a", art: "linear-gradient(180deg,#2b0f2e 0%,#7a2a3c 45%,#e0784a 80%,#f6b26b 100%)", ...dark },
   { id: "ocean", name: "Deep sea", group: "Colour", strip: "#03101c", toolbar: "#0a1b2c", field: "#04121f", page: "#05111c", panel: "#0d2135", accent: "#56c2ff", art: "radial-gradient(90% 70% at 50% 0%,rgba(86,194,255,.28),transparent 65%),linear-gradient(180deg,#06243a,#020a12)", ...dark },
   { id: "sakura", name: "Sakura", group: "Colour", strip: "#f3dde4", toolbar: "#fff4f7", field: "#f8e6ec", page: "#fdf0f4", panel: "#ffffff", accent: "#d6457a", art: "radial-gradient(60% 50% at 20% 20%,#ffd1df,transparent 70%),radial-gradient(60% 50% at 85% 70%,#ffe4ec,transparent 70%),#fdf0f4", ...light },
-  { id: "nebula", name: "Nebula", group: "eywa", newtab: "launch", sky: true, strip: "#120c1f", toolbar: "#1b1430", field: "#150f26", page: "#0f0a1a", panel: "#211936", accent: "#c492ff", art: "radial-gradient(55% 45% at 30% 20%,rgba(196,146,255,.28),transparent 70%),radial-gradient(50% 45% at 80% 75%,rgba(255,122,198,.2),transparent 70%),#0c0816", ...dark },
+  { id: "nebula", name: "Nebula", group: "Eywa", newtab: "launch", sky: true, strip: "#120c1f", toolbar: "#1b1430", field: "#150f26", page: "#0f0a1a", panel: "#211936", accent: "#c492ff", art: "radial-gradient(55% 45% at 30% 20%,rgba(196,146,255,.28),transparent 70%),radial-gradient(50% 45% at 80% 75%,rgba(255,122,198,.2),transparent 70%),#0c0816", ...dark },
   { id: "dusk", name: "Dusk", group: "Colour", strip: "#1a1020", toolbar: "#261830", field: "#1d1226", page: "#170e1c", panel: "#2c1c36", accent: "#ff9e7a", art: "linear-gradient(180deg,#2a1840 0%,#6b2d5c 45%,#e07a5f 85%,#f2b880 100%)", ...dark },
   { id: "matcha", name: "Matcha", group: "Colour", strip: "#dfe6d3", toolbar: "#f4f7ee", field: "#e8eedf", page: "#f1f4ea", panel: "#ffffff", accent: "#5f8a3a", art: "radial-gradient(60% 50% at 20% 20%,#dbe9c4,transparent 70%),radial-gradient(60% 50% at 85% 75%,#eef3e2,transparent 70%),#f1f4ea", ...light },
   { id: "arctic", name: "Arctic", group: "Colour", strip: "#dbe6f0", toolbar: "#f3f7fb", field: "#e6eef6", page: "#eff4f9", panel: "#ffffff", accent: "#2f7fd1", art: "linear-gradient(180deg,#f4f8fc,#d6e5f3)", ...light },
@@ -180,7 +180,7 @@ export function useWallpaper(): string | null {
 export type NtLayout = "theme" | "eywa" | "launch" | "spotlight" | "feed" | "focus" | "xp" | "seven" | "w98" | "block" | "classic06";
 export const NT_LAYOUTS: { id: NtLayout; name: string }[] = [
   { id: "theme", name: "Same as theme" },
-  { id: "eywa", name: "eywa" },
+  { id: "eywa", name: "Eywa" },
   { id: "launch", name: "Launch pad" },
   { id: "spotlight", name: "Spotlight" },
   { id: "feed", name: "Feed" },

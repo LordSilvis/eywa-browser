@@ -128,12 +128,25 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
 
   return (
     <div ref={box} className={`omni flex items-center gap-2 pl-3 pr-1 ${focused ? "focus" : ""}`} onMouseDown={(e) => !focused && e.target === e.currentTarget && input.current?.focus()}>
-      {tab?.private && !focused && (
+      {tab?.tor && !focused && (
+        <span className="flex shrink-0 items-center gap-1 rounded-md bg-[#7d4698]/35 px-1.5 py-0.5 text-[11px] font-semibold text-[#e3b8ff]">
+          <img src="/tor.png" width={13} height={13} alt="" /> Tor
+        </span>
+      )}
+      {tab?.private && !tab?.tor && !focused && (
         <span className="flex shrink-0 items-center gap-1 rounded-md bg-[#8b5cf6]/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#d8b4ff]">
           <Detective size={12} weight="fill" /> Private
         </span>
       )}
-      <span className="grid w-4 shrink-0 place-items-center text-fg/45">
+      <span
+        className={`grid shrink-0 place-items-center text-fg/45 ${!focused && tab?.url.startsWith("http") ? "-ml-1.5 h-7 w-7 cursor-pointer rounded-full transition-colors hover:bg-fg/10 hover:text-fg/80" : "w-4"}`}
+        title={!focused && tab?.url.startsWith("http") ? "About this site" : undefined}
+        onMouseDown={(e) => {
+          if (focused || !tab?.url.startsWith("http")) return;
+          e.preventDefault();
+          openPanel({ kind: "siteinfo", url: tab.url, id: tab.id }, e.currentTarget, 340, 300, "left");
+        }}
+      >
         {focused || !tab || tab.url === "eywa://newtab" ? (
           <MagnifyingGlass size={15} />
         ) : internal ? (

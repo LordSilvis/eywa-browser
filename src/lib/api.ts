@@ -19,6 +19,8 @@ export type Tab = {
   audible: boolean;
   muted: boolean;
   private: boolean;
+  /** goes through tor */
+  tor?: boolean;
   asleep: boolean;
   workspace: number;
 };
@@ -48,6 +50,16 @@ export type Settings = {
   clear_on_exit: boolean;
   animations: "lively" | "subtle" | "off";
   strip_tracking: boolean;
+  search_suggestions?: boolean;
+  gpc?: boolean;
+  third_party_cookies?: "allow" | "private" | "block";
+  focus_ring?: boolean;
+  swipe_nav?: boolean;
+  copy_toast?: boolean;
+  hw_accel?: boolean;
+  languages?: string[];
+  translate?: boolean;
+  translate_to?: string;
   ask_download?: boolean;
   custom: Record<string, unknown>;
   profile?: { name?: string; color?: string; picture?: string };
@@ -89,10 +101,17 @@ export function on<T>(ev: string, cb: (payload: T) => void): () => void {
 
 export const SEARCH_ENGINES: { id: string; name: string; url: string }[] = [
   { id: "google", name: "Google", url: "https://www.google.com/search?q=" },
-  { id: "eywa", name: "eywa search", url: "https://eywa.lol/search?q=" },
+  { id: "eywa", name: "Eywa search", url: "https://eywa.lol/search?q=" },
   { id: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
   { id: "brave", name: "Brave Search", url: "https://search.brave.com/search?q=" },
-  { id: "bing", name: "Bing", url: "https://www.bing.com/search?q=" },
+  { id: "startpage", name: "Startpage", url: "https://www.startpage.com/do/search?q=" },
+  { id: "ecosia", name: "Ecosia", url: "https://www.ecosia.org/search?q=" },
+  { id: "qwant", name: "Qwant", url: "https://www.qwant.com/?q=" },
+  { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/search?q=" },
+  { id: "bing", name: "Microsoft Bing", url: "https://www.bing.com/search?q=" },
+  { id: "yahoo", name: "Yahoo Search", url: "https://search.yahoo.com/search?p=" },
+  { id: "mojeek", name: "Mojeek", url: "https://www.mojeek.com/search?q=" },
+  { id: "yandex", name: "Yandex", url: "https://yandex.com/search/?text=" },
 ];
 
 /** "https://www.youtube.com/watch?v=…" → "youtube.com" */
@@ -126,11 +145,13 @@ export const PAGE_TITLES: Record<string, string> = {
   extensions: "Extensions",
   shields: "Shields",
   welcome: "Welcome",
+  tor: "Private tab with Tor",
+  player: "Player",
 };
 
 /** the title a tab shows in the list */
 export function tabTitle(t: Tab): string {
-  if (t.url.startsWith("eywa://")) return PAGE_TITLES[t.url.slice(7).replace(/\/$/, "")] ?? "eywa";
+  if (t.url.startsWith("eywa://")) return PAGE_TITLES[t.url.slice(7).replace(/\/$/, "")] ?? "Eywa";
   return t.title || hostOf(t.url) || "Loading…";
 }
 

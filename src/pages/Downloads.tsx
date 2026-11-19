@@ -14,7 +14,7 @@ export function DownloadsPage() {
   return (
     <PageShell
       title="Downloads"
-      sub="Everything downloaded since eywa started."
+      sub="Everything downloaded since Eywa started."
       icon={<DownloadSimple size={22} />}
       search={{ value: q, set: setQ, placeholder: "Search downloads" }}
       right={
@@ -23,7 +23,7 @@ export function DownloadsPage() {
         </button>
       }
     >
-      {!list.length && <p className="py-16 text-center text-[14px] text-fg/40">Nothing downloaded since eywa started.</p>}
+      {!list.length && <p className="py-16 text-center text-[14px] text-fg/40">Nothing downloaded since Eywa started.</p>}
       {list.length > 0 && (
         <div className="card p-1.5">
           {list.map((d) => (

@@ -37,6 +37,8 @@ pub struct Tab {
     pub private: bool,
     /// put to sleep by the memory saver (wakes up when you open it)
     pub asleep: bool,
+    /// goes through tor (always private too)
+    pub tor: bool,
     /// which workspace the tab belongs to
     pub workspace: u32,
     /// the page's own colour (theme-color or its background): ambient mode glows with it
@@ -63,8 +65,8 @@ pub struct Inner {
     /// a video went fullscreen: the active tab covers the whole window
     pub fullscreen: bool,
     pub window_size: (f64, f64),
-    /// recently closed tabs (ctrl+shift+t)
-    pub closed: Vec<String>,
+    /// recently closed tabs (ctrl+shift+t, menu → history): url and title
+    pub closed: Vec<(String, String)>,
     /// two tabs side by side (left, right)
     pub split: Option<(u32, u32)>,
     /// the workspace that's open
@@ -96,7 +98,7 @@ pub struct Browser {
     pub dl_recent: Mutex<HashMap<u32, std::time::Instant>>,
 }
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")
@@ -315,6 +317,11 @@ impl Browser {
     }
 
     pub fn open_with(self: &Arc<Self>, app: &AppHandle, target: Url, activate: bool, private: bool) -> Result<u32, String> {
+        self.open_full(app, target, activate, private, false)
+    }
+
+    pub fn open_full(self: &Arc<Self>, app: &AppHandle, target: Url, activate: bool, private: bool, tor: bool) -> Result<u32, String> {
+        let private = private || tor;
         let id = {
             let mut g = self.inner.lock();
             let id = g.next_id;
@@ -329,12 +336,24 @@ impl Browser {
         {
             let mut g = self.inner.lock();
             let workspace = g.workspace;
-            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, workspace, tint: None });
+            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, tor, workspace, tint: None });
             if activate || g.active.is_none() {
                 g.active = Some(id);
             }
         }
-        let builder = self.builder(app, id, url, private);
+        let mut builder = self.builder(app, id, url, private);
+        // tor tabs: their own profile, everything through tor
+        if tor {
+            let port = crate::tor::port();
+            if port == 0 {
+                self.inner.lock().tabs.retain(|t| t.id != id);
+                return Err("Tor isn't running".into());
+            }
+            if let Some(dir) = crate::tor::profile_dir(app) {
+                builder = builder.data_directory(dir);
+            }
+            builder = builder.additional_browser_args(&crate::tor::browser_args(port)).browser_extensions_enabled(false);
+        }
         let window = app.get_window("main").ok_or("no window")?;
         let (pos, size) = self.content_rect();
         let wv = window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
@@ -445,7 +464,8 @@ impl Browser {
                 let app = app_new.clone();
                 std::thread::spawn(move || {
                     let private = me.is_private(id);
-                    let _ = me.open_with(&app, u, true, private);
+                    let tor = me.inner.lock().tabs.iter().any(|t| t.id == id && t.tor);
+                    let _ = me.open_full(&app, u, true, private, tor);
                 });
                 NewWindowResponse::Deny
             })
@@ -570,7 +590,7 @@ impl Browser {
             let Some(i) = g.tabs.iter().position(|t| t.id == id) else { return };
             let t = g.tabs.remove(i);
             if t.url.starts_with("http") && !t.private {
-                g.closed.push(t.url);
+                g.closed.push((t.url.clone(), t.title.clone()));
                 if g.closed.len() > 25 {
                     g.closed.remove(0);
                 }
@@ -764,9 +784,9 @@ function tick(){
  document.querySelectorAll('button,a[role=button]').forEach(function(e){if(e.id!=='eywa-add'&&NATIVE.test((e.textContent||'').trim()))e.style.display='none'});
  if(b&&b.dataset.id===x)return;
  if(b)b.remove();
- b=document.createElement('button');b.id='eywa-add';b.dataset.id=x;b.textContent='Add to eywa';
+ b=document.createElement('button');b.id='eywa-add';b.dataset.id=x;b.textContent='Add to Eywa';
  b.setAttribute('style','position:fixed;right:24px;top:84px;z-index:2147483647;height:44px;padding:0 22px 0 18px;border:0;border-radius:999px;background:#20b8cd;color:#04161a;font:600 15px/44px system-ui,Segoe UI,sans-serif;box-shadow:0 12px 30px -8px rgba(32,184,205,.6);cursor:pointer');
- b.onclick=function(){b.textContent='Adding\u2026';b.disabled=true;location.href='https://eywa.lol/__eywa_install/'+x+(location.host.indexOf('microsoftedge')>=0?'?edge=1':'');setTimeout(function(){b.textContent='Add to eywa';b.disabled=false},8000)};
+ b.onclick=function(){b.textContent='Adding\u2026';b.disabled=true;location.href='https://eywa.lol/__eywa_install/'+x+(location.host.indexOf('microsoftedge')>=0?'?edge=1':'');setTimeout(function(){b.textContent='Add to Eywa';b.disabled=false},8000)};
  document.documentElement.appendChild(b);
 }
 tick();new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true});

@@ -36,10 +36,19 @@ function loadPins(): string[] {
   }
 }
 
+/** a short message in a small popup under the toolbar (alert() boxes don't work in the frame and got stuck) */
+function note(text: string) {
+  const w = 360;
+  openPanel({ kind: "note", text }, new DOMRect(Math.max(8, window.innerWidth / 2 - w / 2), 44, w, 0), w, 120, "left");
+}
+
 export function Shell() {
   const st = useTabs();
   const { tabs: allTabs, active, fullscreen, split } = st;
   const [settings, setSettings] = useSettings();
+  // "translate page" in the right-click menu (the handler below is set up once, so it reads this)
+  const trRef = useRef<string | null>(null);
+  trRef.current = settings?.translate === false ? null : (settings?.translate_to ?? "en");
   const theme = useTheme();
   const bookmarks = useBookmarks();
   const workspaces = settings?.workspaces ?? [{ id: 1, name: "Home", icon: "house" }];
@@ -77,6 +86,19 @@ export function Shell() {
   const panelBox = useRef<HTMLDivElement>(null);
   const showBars = !compact || revealed;
 
+  // "eywa works best as your default browser" (like comet's bar): only when it isn't, and at most every 2 weeks
+  const [askDefault, setAskDefault] = useState(false);
+  useEffect(() => {
+    let last = 0;
+    try {
+      last = Number(localStorage.getItem("eywa.default-asked") ?? 0);
+    } catch {
+      /* fine */
+    }
+    if (Date.now() - last < 14 * 86_400_000) return;
+    const t = setTimeout(() => invoke<boolean>("is_default").then((d) => setAskDefault(!d)).catch(() => {}), 4000);
+    return () => clearTimeout(t);
+  }, []);
   // tell rust where the page goes whenever the box moves or resizes
   useLayoutEffect(() => {
     const el = content.current;
@@ -97,7 +119,7 @@ export function Shell() {
       ro.disconnect();
       window.removeEventListener("resize", send);
     };
-  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius]);
+  }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius, askDefault]);
 
   // the web panel follows its box
   useLayoutEffect(() => {
@@ -130,17 +152,35 @@ export function Shell() {
   }, []);
 
   useEffect(() => on<boolean>("maximized", setMaxed), []);
+  // tor's state for the pill in tor tabs
+  const [torUp, setTorUp] = useState<{ ready: boolean; progress: number } | null>(null);
+  useEffect(() => {
+    invoke<{ ready: boolean; progress: number }>("tor_status").then(setTorUp).catch(() => {});
+    return on<{ ready: boolean; progress: number }>("tor", setTorUp);
+  }, []);
   // an extension came in through the store's own "Add to Chrome" button: show it
   useEffect(
     () =>
       on<{ ok: boolean; name?: string; error?: string }>("ext-installed", (r) => {
-        if (!r.ok) return alert(`Couldn't add the extension: ${r.error}`);
+        if (!r.ok) return note(`Couldn't add the extension: ${r.error}`);
         const el = document.getElementById("ext-btn");
         if (el) openPanel({ kind: "extensions" }, el, 320, 420);
       }),
     [],
   );
-  useEffect(() => on("overlay-closed", () => setPanel(null)), []);
+  // the popup closes itself when the frame gets clicked, before the button's click arrives. remember which one
+  // closed just now, so a second click on the same button closes it instead of opening it again
+  const panelRef = useRef<string | null>(null);
+  panelRef.current = panel;
+  const justClosed = useRef<{ name: string | null; at: number }>({ name: null, at: 0 });
+  useEffect(
+    () =>
+      on("overlay-closed", () => {
+        justClosed.current = { name: panelRef.current, at: Date.now() };
+        setPanel(null);
+      }),
+    [],
+  );
   useEffect(() => {
     invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => u && setUpdate(u)).catch(() => {});
     return on<{ version: string; ready?: boolean }>("update", setUpdate);
@@ -159,7 +199,7 @@ export function Shell() {
       if (m.type === "find") setFinding(true);
       if (m.type === "ext-open" && m.id) {
         const r = document.getElementById("ext-btn")?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 60, 40, 30, 30);
-        invoke("ext_open", { id: m.id, page: m.page ?? "popup", x: r.right, y: r.bottom + 6 }).catch((err) => alert(String(err)));
+        invoke("ext_open", { id: m.id, page: m.page ?? "popup", x: r.right, y: r.bottom + 6 }).catch((err) => note(String(err)));
       }
     });
     return () => {
@@ -171,10 +211,11 @@ export function Shell() {
 
   // ── things a page asks for: our right-click menu, alert / confirm / prompt, permissions ──
   useEffect(() => {
-    const a = on<PageTarget>("page-menu", (t) => {
+    const a = on<PageTarget>("page-menu", (t0) => {
+      const t = { ...t0, translate: trRef.current };
       const items = pageMenu(t);
       setPanel("pagemenu");
-      openPanel({ kind: "pagemenu", target: t }, new DOMRect(t.x, t.y - 6, 0, 0), 250, menuHeight(items), "left");
+      openPanel({ kind: "pagemenu", target: t }, new DOMRect(t.x, t.y - 6, 0, 0), 290, menuHeight(items), "left");
     });
     const b = on<{ id: number; kind: string; message: string; value: string; site: string }>("page-dialog", (d) => {
       const r = content.current?.getBoundingClientRect();
@@ -204,6 +245,8 @@ export function Shell() {
           return invoke("tab_new", {});
         case "new-private":
           return invoke("tab_new", { private: true });
+        case "new-tor":
+          return invoke("tab_new_tor").catch((err) => note(String(err)));
         case "reopen-tab":
           return invoke("tab_reopen");
         case "close-tab":
@@ -218,8 +261,13 @@ export function Shell() {
           return invoke("nav", { id, action: "back" });
         case "forward":
           return invoke("nav", { id, action: "forward" });
-        case "bookmark":
-          return tab && tab.url.startsWith("http") && invoke("bookmark_toggle", { url: tab.url, title: tab.title });
+        case "bookmark": {
+          // like other browsers: the star saves it and opens a little "edit bookmark" box (name, remove)
+          if (!tab || !tab.url.startsWith("http")) return;
+          const star = document.getElementById("star-btn");
+          const show = () => star && openPanel({ kind: "bookmark", url: tab.url, title: tab.title }, star, 360, 214);
+          return invoke<{ url: string }[]>("bookmarks").then((all) => (all.some((b) => b.url === tab.url) ? show() : invoke("bookmark_toggle", { url: tab.url, title: tab.title }).then(show)));
+        }
         case "screenshot":
           return invoke("screenshot", { id });
         case "history":
@@ -269,6 +317,7 @@ export function Shell() {
       const c = e.ctrlKey || e.metaKey;
       let n: string | null = null;
       if (c && e.shiftKey && k === "n") n = "new-private";
+      else if (!c && e.shiftKey && e.altKey && k === "n") n = "new-tor";
       else if (c && e.shiftKey && k === "a") n = "tab-search";
       else if (c && !e.shiftKey && k === "t") n = "new-tab";
       else if (c && e.shiftKey && k === "t") n = "reopen-tab";
@@ -318,6 +367,10 @@ export function Shell() {
       setPanel(null);
       return;
     }
+    if (justClosed.current.name === name && Date.now() - justClosed.current.at < 400) {
+      justClosed.current = { name: null, at: 0 };
+      return;
+    }
     setPanel(name);
     openPanel({ kind: name, tab, ...extra }, e.currentTarget, w, h, align);
   };
@@ -344,7 +397,7 @@ export function Shell() {
 
   const openExt = (e: Extension, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
-    invoke("ext_open", { id: e.id, page: e.popup ? "popup" : "options", x: r.right, y: r.bottom + 6 }).catch((err) => alert(String(err)));
+    invoke("ext_open", { id: e.id, page: e.popup ? "popup" : "options", x: r.right, y: r.bottom + 6 }).catch((err) => note(String(err)));
   };
 
   const windowButtons = (
@@ -363,6 +416,11 @@ export function Shell() {
 
   const omniRight = (
     <>
+      {tab?.tor && (
+        <span className="mr-1 flex h-[26px] items-center gap-1.5 rounded-full bg-[#7d4698]/30 px-2.5 text-[12px] font-semibold text-[#e3b8ff]" title={torUp?.ready ? "Connected to Tor" : `Tor is connecting… ${torUp?.progress ?? 0}%`}>
+          <span className={`h-2 w-2 rounded-full ${torUp?.ready ? "bg-[#5ef0b4]" : "animate-pulse bg-amber-300"}`} /> Tor
+        </span>
+      )}
       {tab?.url.startsWith("http") && (
         <button className="ib !h-7 !w-7" title="Share this page" onClick={toggle("share", 300, 444, { url: tab.url, title: tab.title })}>
           <L.Share2 size={15} strokeWidth={1.75} />
@@ -372,16 +430,16 @@ export function Shell() {
         <button
           className="add-ext mr-1 flex h-[26px] items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold"
           disabled={installed}
-          title="Install this extension in eywa"
+          title="Install this extension in Eywa"
           onClick={async () => {
             try {
               await invoke("ext_install", { input: tab!.url });
             } catch (err) {
-              alert(String(err));
+              note(String(err));
             }
           }}
         >
-          <PlusCircle size={14} weight="bold" /> {installed ? "Added to eywa" : "Add to eywa"}
+          <PlusCircle size={14} weight="bold" /> {installed ? "Added to Eywa" : "Add to Eywa"}
         </button>
       )}
       {tab && tab.zoom !== 1 && (
@@ -394,7 +452,7 @@ export function Shell() {
           <IReader size={16} />
         </button>
       )}
-      {showTool(custom, "star") && <button className="ib !h-7 !w-7" title={starred ? "Remove bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
+      {showTool(custom, "star") && <button id="star-btn" className="ib !h-7 !w-7" title={starred ? "Edit bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
         <IStar size={16} filled={starred} style={starred ? { color: "var(--accent)" } : undefined} />
       </button>}
     </>
@@ -420,6 +478,11 @@ export function Shell() {
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
       {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />}
+      {showTool(custom, "ambient") && (
+        <button className={`ib ${custom.ambient ? "on-state" : ""}`} title={custom.ambient ? "Ambient mode: on" : "Ambient mode: off"} onClick={() => setSettings({ custom: { ...custom, ambient: !custom.ambient } })}>
+          <L.SunMedium size={18} strokeWidth={1.75} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
+        </button>
+      )}
       {(showTool(custom, "split") || inSplit) && (
         <button className={`ib ${inSplit ? "on-state" : ""}`} title={inSplit ? "Close split view" : "Split view"} onClick={() => run("split")}>
           <ISplit filled={inSplit} />
@@ -440,11 +503,11 @@ export function Shell() {
         </button>
       )}
       {update?.ready && (
-        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" title={`eywa ${update.version} is downloaded`} onClick={toggle("update", 300, 150, { update })}>
+        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" title={`Eywa ${update.version} is downloaded`} onClick={toggle("update", 340, 260, { update })}>
           <IUpdate size={15} /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 296, 692)}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 296, 836)}>
         <IMenu size={19} />
       </button>
       {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
@@ -457,6 +520,36 @@ export function Shell() {
         <BookmarksBar bookmarks={bookmarks} />
       )}
       {finding && <FindBar onClose={() => setFinding(false)} />}
+      {askDefault && (
+        <div className="default-bar flex h-[42px] shrink-0 items-center justify-center gap-3 px-4 text-[13px]" data-nodrag>
+          <CometMark size={17} />
+          <span className="text-fg/85">Eywa works best as your default browser</span>
+          <button
+            className="h-[28px] rounded-full px-4 text-[12.5px] font-semibold"
+            style={{ background: "var(--accent)", color: "var(--page)" }}
+            onClick={() => {
+              invoke("make_default").catch(() => {});
+              setAskDefault(false);
+            }}
+          >
+            Make Eywa my default
+          </button>
+          <button
+            className="ib absolute right-3 !h-7 !w-7"
+            title="Not now"
+            onClick={() => {
+              setAskDefault(false);
+              try {
+                localStorage.setItem("eywa.default-asked", String(Date.now()));
+              } catch {
+                /* fine */
+              }
+            }}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
     </>
   );
 
@@ -511,7 +604,7 @@ export function Shell() {
           <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
             <div className={`flex h-[44px] shrink-0 items-center gap-2 ${right && !collapsed ? "pl-3" : "px-4"}`} onMouseDown={drag}>
               <CometMark size={18} />
-              {!collapsed && <span className="brand text-[14px] font-semibold">eywa</span>}
+              {!collapsed && <span className="brand text-[14px] font-semibold">Eywa</span>}
               <div className="flex-1" />
               {!collapsed && (
                 <button className="ib" title="Small sidebar (Ctrl+B)" onClick={() => setSettings({ sidebar_collapsed: true })}>
@@ -589,11 +682,11 @@ export function Shell() {
                 <IPuzzle />
               </button>
               {update?.ready && (
-                <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" onClick={toggle("update", 300, 150, { update })}>
+                <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" onClick={toggle("update", 340, 260, { update })}>
                   <IUpdate size={15} /> Update
                 </button>
               )}
-              <button className="ib" title="Menu" onClick={toggle("menu", 296, 692)}>
+              <button className="ib" title="Menu" onClick={toggle("menu", 296, 836)}>
                 <IMenu size={19} />
               </button>
               {windowButtons}

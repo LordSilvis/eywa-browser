@@ -28,7 +28,7 @@ export function Welcome() {
       <Backdrop />
       <header className="relative z-10 flex h-16 items-center gap-2.5 px-8">
         <CometMark size={24} />
-        <span className="text-[15px] font-semibold">eywa</span>
+        <span className="text-[15px] font-semibold">Eywa</span>
         <div className="flex-1" />
         {/* where you are: four little bars that fill up (like comet's onboarding) */}
         <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
@@ -54,7 +54,7 @@ export function Welcome() {
             A new browser from eywa.lol
           </p>
           <h1 className="serif welcome-rise mt-4 text-[96px] leading-[0.92]" style={{ animationDelay: "0.14s" }}>
-            Welcome to <em style={{ color: "var(--accent)" }}>eywa</em>
+            Welcome to <em style={{ color: "var(--accent)" }}>Eywa</em>
           </h1>
           <p className="welcome-rise mt-6 max-w-[460px] text-[16px] leading-relaxed text-fg/60" style={{ animationDelay: "0.2s" }}>
             A minute of setup and you're in. Shields are already on, ads and trackers are gone from the first page.
@@ -73,10 +73,10 @@ export function Welcome() {
             Step {step} of {STEPS.length - 1}
           </p>
           <h1 className="serif welcome-rise mt-3 text-[58px] leading-[0.95]" style={{ animationDelay: "0.05s" }}>
-            {step === 1 ? "Coming from another browser?" : step === 2 ? "Make it yours" : "Open links with eywa?"}
+            {step === 1 ? "Coming from another browser?" : step === 2 ? "Make it yours" : "Open links with Eywa?"}
           </h1>
           <p className="welcome-rise mt-3 max-w-[520px] text-[15px] leading-relaxed text-fg/60" style={{ animationDelay: "0.1s" }}>
-            {step === 1 ? "Bring your bookmarks, history and extensions over. It takes a few seconds." : step === 2 ? "Pick where your tabs go and a theme. You can change both any time." : "Then links from Discord, mails and other apps open here. Windows shows its Default apps page, pick eywa under Web browser."}
+            {step === 1 ? "Bring your bookmarks, history and extensions over. It takes a few seconds." : step === 2 ? "Pick where your tabs go and a theme. You can change both any time." : "Then links from Discord, mails and other apps open here. Windows shows its Default apps page, pick Eywa under Web browser."}
           </p>
 
           <div className="welcome-rise welcome-card mt-8 w-full rounded-[24px] p-5 text-left" style={{ animationDelay: "0.16s" }}>
@@ -120,8 +120,8 @@ export function Welcome() {
                   <Preview />
                 </div>
                 <div className="flex-1">
-                  <p className="text-[15px] font-medium">One click, then pick eywa</p>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-fg/55">Windows opens its own settings for this, eywa can't switch it for you. Under “Web browser”, choose eywa.</p>
+                  <p className="text-[15px] font-medium">One click, then pick Eywa</p>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-fg/55">Windows opens its own settings for this, Eywa can't switch it for you. Under “Web browser”, choose Eywa.</p>
                   <button
                     className="pill mt-5 !text-[14.5px]"
                     onClick={() => {

@@ -92,7 +92,7 @@ export function AccountCard({ s, set, importRow }: { s: Settings; set: (p: Parti
       ) : (
         <div className="flex items-center gap-4 px-4 py-4">
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-medium">Get the most out of eywa</p>
+            <p className="text-[14px] font-medium">Get the most out of Eywa</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-fg/55">Sync bookmarks and settings between your PCs. No account needed, just a code of 16 words. Everything is encrypted on your PC first.</p>
           </div>
           <button className="btn primary !h-10 !rounded-full !px-5" onClick={() => setSetup(true)}>
@@ -110,7 +110,7 @@ export function AccountCard({ s, set, importRow }: { s: Settings; set: (p: Parti
   );
 }
 
-function Modal({ title, children, onClose, w = 440 }: { title: string; children: React.ReactNode; onClose: () => void; w?: number }) {
+export function Modal({ title, children, onClose, w = 440 }: { title: string; children: React.ReactNode; onClose: () => void; w?: number }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -307,7 +307,7 @@ function SyncSetup({ onClose, onOn }: { onClose: () => void; onOn: (v: SyncInfo)
         )}
         {mode === "join" && (
           <>
-            <p className="mb-3 text-center text-[13px] text-fg/60">On your other PC: Settings → You and eywa → Show code.</p>
+            <p className="mb-3 text-center text-[13px] text-fg/60">On your other PC: Settings → You and Eywa → Show code.</p>
             <textarea value={typed} onChange={(e) => setTyped(e.target.value)} rows={4} spellCheck={false} placeholder="sixteen words, with spaces in between" className="field w-full !min-h-[110px] font-mono text-[13px]" />
             {err && <p className="mt-3 text-[12.5px] text-red-300">{err}</p>}
             <div className="mt-5 flex items-center justify-end gap-2">
@@ -329,7 +329,7 @@ function CodeDialog({ code, onClose }: { code: string; onClose: () => void }) {
   return (
     <Modal title="Your sync code" onClose={onClose} w={520}>
       <div className="px-7 pb-6 pt-4">
-        <p className="mb-4 text-center text-[13px] text-fg/60">Type these words in on another PC (Settings → You and eywa → Turn on sync → I have a code). Don't share them.</p>
+        <p className="mb-4 text-center text-[13px] text-fg/60">Type these words in on another PC (Settings → You and Eywa → Turn on sync → I have a code). Don't share them.</p>
         <Words code={code} />
         <div className="mt-5 flex justify-between">
           <CopyButton text={code} />

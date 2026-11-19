@@ -13,6 +13,7 @@ mod news;
 mod shields;
 mod store;
 mod sync;
+mod tor;
 mod win;
 
 use browser::{internal_page, label, resolve_input, Bounds, Browser};
@@ -55,11 +56,32 @@ pub trait WebDir {
 }
 impl WebDir for WebviewBuilder<tauri::Wry> {
     fn web_dir(self) -> Self {
-        match portable_dir() {
-            Some(d) => self.data_directory(d.join("webview")),
+        let me = match START_ARGS.get() {
+            Some(a) => self.additional_browser_args(a),
             None => self,
+        };
+        match portable_dir() {
+            Some(d) => me.data_directory(d.join("webview")),
+            None => me,
         }
     }
+}
+
+/// the browser switches every webview starts with (they all need the same ones). worked out once at the start
+/// from the settings, so "hardware acceleration" and "languages" take effect after a restart
+pub static START_ARGS: once_cell::sync::OnceCell<String> = once_cell::sync::OnceCell::new();
+
+fn start_args(s: &store::Settings) -> String {
+    // what wry would set on its own (no edge mini menu, no smartscreen): setting our own replaces those
+    let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    if !s.hw_accel {
+        a.push_str(" --disable-gpu");
+    }
+    let langs: Vec<&str> = s.languages.iter().map(|l| l.trim()).filter(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).collect();
+    if !langs.is_empty() {
+        a.push_str(&format!(" --accept-lang={} --lang={}", langs.join(","), langs[0]));
+    }
+    a
 }
 
 /// installed for everyone on the pc (Program Files) instead of just this account
@@ -114,6 +136,71 @@ async fn do_ext_install(app: &AppHandle, b: &Arc<Browser>, input: &str) -> R<Val
 /// what the popup layer is showing right now
 static PANEL: Lazy<Mutex<Value>> = Lazy::new(|| Mutex::new(Value::Null));
 static HTTP: Lazy<reqwest::Client> = Lazy::new(|| reqwest::Client::builder().timeout(Duration::from_millis(1800)).user_agent("eywa-browser").build().unwrap());
+
+// ───────────── eywa's own uninstaller ─────────────
+// windows' "uninstall" (Settings → Apps) runs `eywa.exe --uninstall`: a small comet-style window instead of the
+// plain windows box. when an installer or update runs it (with /UPDATE, _?=…), it goes straight to the real one
+
+static UNINSTALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// eywa's folder's own uninstaller (the one the setup put there)
+fn uninstaller_exe() -> Option<std::path::PathBuf> {
+    std::env::current_exe().ok()?.parent().map(|d| d.join("uninstall.exe")).filter(|p| p.exists())
+}
+
+/// an installer / update asked for the uninstall: hand it on unchanged and wait (they need its exit code)
+fn uninstall_passthrough(rest: &[String]) -> i32 {
+    let Some(exe) = uninstaller_exe() else { return 1 };
+    let mut cmd = std::process::Command::new(exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // "_?=C:\Program Files\eywa" has to arrive in one piece, exactly as it was written
+        cmd.raw_arg(rest.join(" "));
+    }
+    #[cfg(not(windows))]
+    cmd.args(rest);
+    cmd.status().ok().and_then(|s| s.code()).unwrap_or(1)
+}
+
+fn uninstall_guard(wv: &Webview) -> R<()> {
+    let url = wv.url().map_err(|e| e.to_string())?;
+    if wv.label() == "uninstall" && internal_page(&url).is_some() {
+        Ok(())
+    } else {
+        Err("not allowed".into())
+    }
+}
+
+/// the uninstall window's button: optionally your data away, then the real uninstaller (it needs eywa closed)
+#[tauri::command]
+async fn uninstall_go(wv: Webview, app: AppHandle, keep_data: bool) -> R<()> {
+    uninstall_guard(&wv)?;
+    let exe = uninstaller_exe().ok_or("Eywa's uninstaller isn't in its folder. Remove Eywa in Windows Settings → Apps.")?;
+    if !keep_data {
+        for d in [app.path().app_data_dir().ok(), app.path().app_local_data_dir().ok()].into_iter().flatten() {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+    // start it a moment after this window is gone, so it finds no eywa running
+    let mut cmd = std::process::Command::new("cmd");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.raw_arg(format!("/C ping -n 3 127.0.0.1 >nul & \"{}\" /S", exe.display()));
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.spawn().map_err(|e| e.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+async fn uninstall_cancel(wv: Webview, app: AppHandle) -> R<()> {
+    uninstall_guard(&wv)?;
+    app.exit(0);
+    Ok(())
+}
 
 /// only our own pages may use the browser's commands
 fn guard(wv: &Webview) -> R<()> {
@@ -250,14 +337,86 @@ async fn tab_cycle(wv: Webview, app: AppHandle, b: B<'_>, step: Option<i32>, ind
 }
 
 #[tauri::command]
-async fn tab_reopen(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+async fn tab_reopen(wv: Webview, app: AppHandle, b: B<'_>, index: Option<usize>) -> R<()> {
     guard(&wv)?;
-    let last = b.inner.lock().closed.pop();
-    if let Some(u) = last {
+    // the newest one (ctrl+shift+t) or one picked from menu → history (0 = newest)
+    let last = {
+        let mut g = b.inner.lock();
+        match index {
+            Some(i) if i < g.closed.len() => {
+                let at = g.closed.len() - 1 - i;
+                Some(g.closed.remove(at))
+            }
+            _ => g.closed.pop(),
+        }
+    };
+    if let Some((u, _)) = last {
         let u = Url::parse(&u).map_err(|e| e.to_string())?;
         b.inner().open(&app, u, true)?;
     }
     Ok(())
+}
+
+/// "new private tab with tor": starts tor (first time) and opens a tor tab with its own start page
+#[tauri::command]
+async fn tab_new_tor(wv: Webview, app: AppHandle, b: B<'_>, url: Option<String>) -> R<u32> {
+    guard(&wv)?;
+    tor::start(&app)?;
+    // "open link in a tor tab": the tor page goes there once tor is connected
+    *TOR_NEXT.lock() = url.filter(|u| u.starts_with("http://") || u.starts_with("https://"));
+    let target = Url::parse("eywa://tor").unwrap();
+    let browser = b.inner().clone();
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || browser.open_full(&app2, target, true, true, true)).await.map_err(|e| e.to_string())?
+}
+
+static TOR_NEXT: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
+
+/// the link a tor tab should open as soon as tor is ready (once)
+#[tauri::command]
+async fn tor_take_next(wv: Webview) -> R<Option<String>> {
+    guard(&wv)?;
+    Ok(TOR_NEXT.lock().take())
+}
+
+/// "save link as… / save image as…": windows' save box, then the file straight to where you picked
+#[tauri::command]
+async fn save_url(wv: Webview, b: B<'_>, url: String) -> R<Option<String>> {
+    guard(&wv)?;
+    let u = Url::parse(&url).map_err(|e| e.to_string())?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("only web addresses can be saved".into());
+    }
+    let name = u.path_segments().and_then(|mut s| s.next_back()).filter(|n| !n.is_empty()).map(|n| n.to_string()).unwrap_or_else(|| "download".into());
+    let dir = b.downloads.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || -> Option<std::path::PathBuf> {
+        #[cfg(windows)]
+        {
+            return rfd::FileDialog::new().set_directory(&dir).set_file_name(&name).set_title("Save as").save_file();
+        }
+        #[allow(unreachable_code)]
+        Some(dir.join(name))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(path) = picked else { return Ok(None) };
+    let bytes = reqwest::Client::builder().user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Safari/537.36").build().map_err(|e| e.to_string())?.get(u).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?.bytes().await.map_err(|e| e.to_string())?;
+    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+async fn tor_status(wv: Webview) -> R<Value> {
+    guard(&wv)?;
+    Ok(tor::status())
+}
+
+/// recently closed tabs, newest first (menu → history)
+#[tauri::command]
+async fn tabs_closed(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let g = b.inner.lock();
+    Ok(json!(g.closed.iter().rev().take(10).map(|(u, t)| json!({ "url": u, "title": t })).collect::<Vec<_>>()))
 }
 
 #[tauri::command]
@@ -363,6 +522,27 @@ async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: Str
         }
         _ => return Err("unknown".into()),
     }
+    Ok(())
+}
+
+/// "cookies and site data" in the site box: everything this site stored, gone (cookies, storage, cache, workers)
+#[tauri::command]
+async fn site_clear(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, origin: String) -> R<()> {
+    guard(&wv)?;
+    let u = url::Url::parse(&origin).map_err(|e| e.to_string())?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("not a website".into());
+    }
+    let origin = u.origin().ascii_serialization();
+    let id = tab_or_active(&b, id)?;
+    let t = tab_view(&app, id)?;
+    let params = serde_json::json!({ "origin": origin, "storageTypes": "cookies,local_storage,indexeddb,cache_storage,service_workers,websql,file_systems,shader_cache" }).to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    win::devtools_call(&t, "Storage.clearDataForOrigin", params, move |r| {
+        let _ = tx.send(r);
+    });
+    tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10))).await.map_err(|e| e.to_string())?.map_err(|_| "the page didn't answer".to_string())??;
+    let _ = t.reload();
     Ok(())
 }
 
@@ -527,6 +707,33 @@ async fn screenshot(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>) -> R
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// how much memory a tab's page uses (bytes of its renderer process, like chrome's hover card). None = asleep / unknown
+#[tauri::command]
+async fn tab_memory(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<Option<u64>> {
+    guard(&wv)?;
+    if b.inner.lock().tabs.iter().any(|t| t.id == id && t.asleep) {
+        return Ok(None);
+    }
+    let t = tab_view(&app, id)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    win::tab_memory(&t, move |r| {
+        let _ = tx.send(r);
+    });
+    Ok(tokio::task::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(4))).await.ok().and_then(|r| r.ok()).flatten())
+}
+
+/// windows' proxy settings (eywa uses the same proxy as the rest of the pc)
+#[tauri::command]
+async fn open_proxy_settings(wv: Webview) -> R<()> {
+    guard(&wv)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("cmd").raw_arg("/C start \"\" ms-settings:network-proxy").creation_flags(0x0800_0000).spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 const ZOOMS: &[f64] = &[0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
 
 /// step: 1 bigger, -1 smaller, 0 back to 100%
@@ -575,7 +782,7 @@ fn close_overlay(app: &AppHandle, b: &Browser) {
 async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f64, y: f64, w: f64, h: f64) -> R<()> {
     guard(&wv)?;
     *PANEL.lock() = panel.clone();
-    let takes_focus = panel["kind"] != "suggest";
+    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast"));
     {
         let mut g = b.inner.lock();
         g.overlay = true;
@@ -643,7 +850,8 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
     }
     // search suggestions (duckduckgo's public endpoint, nothing but the typed text is sent)
     let mut search: Vec<String> = vec![];
-    if q.len() < 120 && !q.contains("://") {
+    let wanted = b.store.settings.lock().search_suggestions;
+    if wanted && q.len() < 120 && !q.contains("://") {
         let url = format!("https://duckduckgo.com/ac/?q={}&type=list", urlencode(&q));
         if let Ok(r) = HTTP.get(url).send().await {
             if let Ok(v) = r.json::<Value>().await {
@@ -677,6 +885,7 @@ async fn settings_reset(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
         let mut d = Settings::default();
         d.workspaces = std::mem::take(&mut g.workspaces);
         d.panels = std::mem::take(&mut g.panels);
+        d.profile = std::mem::take(&mut g.profile);
         d.welcomed = true;
         *g = d.clone();
         d
@@ -1055,6 +1264,24 @@ async fn clear_data(wv: Webview, app: AppHandle, b: B<'_>, cookies: bool, cache:
 async fn make_default(wv: Webview, app: AppHandle) -> R<()> {
     guard(&wv)?;
     app.opener().open_url("ms-settings:defaultapps?registeredAppUser=eywa", None::<&str>).map_err(|e| e.to_string())
+}
+
+/// is eywa what opens links on this pc? (windows keeps the pick per user, for http and https)
+#[tauri::command]
+async fn is_default(wv: Webview) -> R<bool> {
+    guard(&wv)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("reg")
+            .args(["query", r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "/v", "ProgId"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .map_err(|e| e.to_string())?;
+        return Ok(String::from_utf8_lossy(&out.stdout).contains("eywaURL"));
+    }
+    #[allow(unreachable_code)]
+    Ok(true)
 }
 
 // ───────────── import from other browsers ─────────────
@@ -1436,8 +1663,18 @@ fn urls_from_args(args: &[String]) -> Vec<Url> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--uninstall") {
+        let rest = &args[i + 1..];
+        if rest.iter().any(|a| a.starts_with("_?=") || a == "/S" || a == "/P" || a == "/UPDATE") {
+            std::process::exit(uninstall_passthrough(rest));
+        }
+        UNINSTALL.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    let uninstalling = UNINSTALL.load(std::sync::atomic::Ordering::SeqCst);
+    let builder = tauri::Builder::default();
+    // the uninstall window runs on its own, next to an open eywa
+    let builder = if uninstalling { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(w) = app.get_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
@@ -1450,11 +1687,23 @@ pub fn run() {
                     let _ = b.open(&app, u, true);
                 }
             });
-        }))
+        })) };
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            if UNINSTALL.load(std::sync::atomic::Ordering::SeqCst) {
+                tauri::WebviewWindowBuilder::new(app, "uninstall", WebviewUrl::App("index.html#/uninstall".into()))
+                    .title("Uninstall Eywa")
+                    .inner_size(560.0, 440.0)
+                    .resizable(false)
+                    .decorations(false)
+                    .transparent(true)
+                    .center()
+                    .build()?;
+                return Ok(());
+            }
             let handle = app.handle().clone();
             let data = match portable_dir() {
                 Some(d) => d,
@@ -1464,13 +1713,18 @@ pub fn run() {
             let downloads = dirs::download_dir().unwrap_or_else(|| data.join("downloads"));
             let _ = std::fs::create_dir_all(&downloads);
             let store = Arc::new(Store::open(data.clone()));
+            let _ = START_ARGS.set(start_args(&store.settings.lock()));
             shields::start(data.clone(), store.settings.lock().block_cookie_banners);
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
+            // tor tabs leave nothing behind: their profile from last time goes
+            if let Some(d) = tor::profile_dir(app.handle()) {
+                let _ = std::fs::remove_dir_all(d);
+            }
             start_sync_loop(app.handle().clone(), browser.clone());
 
             let window = tauri::window::WindowBuilder::new(app, "main")
-                .title("eywa")
+                .title("Eywa")
                 .inner_size(1320.0, 840.0)
                 .min_inner_size(720.0, 480.0)
                 .decorations(false)
@@ -1637,6 +1891,7 @@ pub fn run() {
                 return;
             }
             if let WindowEvent::CloseRequested { .. } = event {
+                tor::stop();
                 let app = window.app_handle();
                 if let Some(b) = app.try_state::<Arc<Browser>>() {
                     b.save_session();
@@ -1670,6 +1925,14 @@ pub fn run() {
             tab_close_right,
             tab_cycle,
             tab_reopen,
+            tabs_closed,
+            tab_new_tor,
+            tor_status,
+            tor_take_next,
+            save_url,
+            uninstall_go,
+            is_default,
+            uninstall_cancel,
             tab_duplicate,
             tab_pin,
             tab_move,
@@ -1710,6 +1973,8 @@ pub fn run() {
             update_check,
             theme_sync,
             settings_reset,
+            tab_memory,
+            open_proxy_settings,
             import_sources,
             import_run,
             update_install,
@@ -1731,6 +1996,7 @@ pub fn run() {
             clean_link,
             screenshot,
             news,
+            site_clear,
             sync_status,
             sync_new_code,
             sync_start,

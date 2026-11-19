@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>eywa Setup</title>
+    <title>Eywa Setup</title>
     <style>
       @font-face {
         font-family: "Instrument Serif";
@@ -45,6 +45,91 @@
       @keyframes drift {
         to {
           transform: scale(1.06) translate(-1.5%, 1%);
+        }
+      }
+      .planet {
+        position: fixed;
+        border-radius: 50%;
+        overflow: hidden;
+        animation: float 14s ease-in-out infinite alternate;
+      }
+      .planet i {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.16), transparent 42%, rgba(0, 0, 0, 0.6) 88%);
+      }
+      .p1 {
+        width: 300px;
+        height: 300px;
+        left: -190px;
+        top: 34%;
+        background: radial-gradient(circle at 40% 40%, #5fb3e0, #2d86c4 40%, #0a1f36 75%);
+        box-shadow: 0 0 120px -20px rgba(110, 180, 255, 0.5);
+      }
+      .p2 {
+        width: 340px;
+        height: 340px;
+        right: -200px;
+        bottom: -150px;
+        background: radial-gradient(circle at 35% 30%, #d9805c, #8a3fa8 45%, #24123d 80%);
+        box-shadow: 0 0 120px -20px rgba(230, 140, 200, 0.4);
+        animation-delay: -7s;
+      }
+      @keyframes float {
+        to {
+          transform: translate(10px, -14px);
+        }
+      }
+      .orbits {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        stroke-dasharray: 1400;
+        stroke-dashoffset: 1400;
+        animation: draw 3s 0.3s ease forwards;
+      }
+      @keyframes draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      .streak {
+        position: fixed;
+        width: 200px;
+        height: 2px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, transparent, rgba(165, 200, 255, 0.5), #fff);
+        transform: rotate(-24deg) translateX(-60px);
+        opacity: 0;
+        animation: streak 9s ease-in infinite;
+      }
+      @keyframes streak {
+        0%,
+        82% {
+          opacity: 0;
+          transform: rotate(-24deg) translateX(-60px);
+        }
+        86% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+          transform: rotate(-24deg) translateX(320px);
+        }
+      }
+      #twinkle span {
+        position: fixed;
+        width: 2px;
+        height: 2px;
+        border-radius: 50%;
+        background: #fff;
+        animation: tw 4s ease-in-out infinite;
+      }
+      @keyframes tw {
+        50% {
+          opacity: 0.15;
         }
       }
       .shade {
@@ -274,44 +359,275 @@
       [hidden] {
         display: none !important;
       }
+
+      /* ── comet glass card + rows (same look as eywa's welcome and settings) ── */
+      main {
+        justify-content: flex-start;
+        padding-top: 46px;
+      }
+      .icon-wrap {
+        position: relative;
+        width: 74px;
+        height: 74px;
+      }
+      .icon {
+        width: 74px;
+        height: 74px;
+      }
+      .ring {
+        position: absolute;
+        inset: -12px;
+        border-radius: 50%;
+        border: 1px solid rgba(165, 200, 255, 0.18);
+        opacity: 0;
+        transition: opacity 0.4s;
+      }
+      .ring::after {
+        content: "";
+        position: absolute;
+        top: -3px;
+        left: 50%;
+        width: 6px;
+        height: 6px;
+        margin-left: -3px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 0 10px 2px rgba(165, 200, 255, 0.9);
+      }
+      .busy .ring {
+        opacity: 1;
+        animation: orbit 1.6s linear infinite;
+      }
+      @keyframes orbit {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      h1 {
+        margin-top: 16px;
+        font-size: 44px;
+      }
+      .sub {
+        margin-top: 8px;
+        font-size: 14px;
+      }
+      .stage {
+        margin-top: 22px;
+        height: auto;
+      }
+      .glass {
+        width: 440px;
+        border-radius: 24px;
+        padding: 8px;
+        background: linear-gradient(180deg, rgba(28, 32, 44, 0.62), rgba(14, 16, 24, 0.72));
+        backdrop-filter: blur(22px) saturate(1.3);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.08),
+          0 0 0 1px rgba(255, 255, 255, 0.07),
+          0 30px 70px -24px rgba(0, 0, 0, 0.8);
+        text-align: left;
+      }
+      .rows {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-bottom: 8px;
+      }
+      .opt {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 12px;
+        border-radius: 16px;
+        font-size: 13px;
+        color: #eef2fa;
+        transition: background 0.15s;
+      }
+      .opt:hover {
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .opt .ic {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        background: rgba(255, 255, 255, 0.07);
+        color: #cfe0ff;
+        flex-shrink: 0;
+      }
+      .opt .t {
+        flex: 1;
+        line-height: 1.3;
+      }
+      .opt .t small {
+        display: block;
+        font-size: 11.5px;
+        color: rgba(238, 242, 250, 0.45);
+      }
+      .glass .pill {
+        width: 100%;
+        justify-content: center;
+        padding: 0 20px;
+        height: 46px;
+        border-radius: 16px;
+        font-weight: 600;
+        font-size: 14.5px;
+      }
+      .glass .pill::before,
+      .glass .pill::after {
+        display: none;
+      }
+      .glass .pill .c {
+        width: auto;
+        height: auto;
+        background: none;
+        color: inherit;
+      }
+      .busy-box {
+        padding: 18px 14px 16px;
+        text-align: center;
+      }
+      .busy-box .track {
+        width: 100%;
+        margin-top: 0;
+      }
+      .busy-box .note {
+        margin: 12px 0 0;
+      }
+      .done-box {
+        padding: 6px 6px 2px;
+      }
+      .tips {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-top: 8px;
+      }
+      .tip {
+        border-radius: 14px;
+        padding: 9px 10px;
+        background: rgba(255, 255, 255, 0.05);
+        font-size: 11.5px;
+        color: rgba(238, 242, 250, 0.6);
+        animation: in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      .tip kbd {
+        display: block;
+        margin-bottom: 3px;
+        font: 600 11.5px Inter, sans-serif;
+        color: #eef2fa;
+      }
+      .check {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #a5c8ff;
+        color: #0b0d13;
+        display: grid;
+        place-items: center;
+        animation: popc 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+      }
+      @keyframes popc {
+        from {
+          transform: scale(0.3);
+          opacity: 0;
+        }
+      }
+      .steps {
+        position: fixed;
+        top: 12px;
+        left: 16px;
+        z-index: 6;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 11.5px;
+        color: rgba(238, 242, 250, 0.45);
+      }
+      .steps b {
+        width: 18px;
+        height: 4px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.15);
+        transition:
+          background 0.4s,
+          width 0.4s;
+      }
+      .steps b.on {
+        width: 30px;
+        background: #a5c8ff;
+      }
+      .steps span {
+        margin-left: 6px;
+      }
+      .err {
+        margin: 10px auto 0;
+        text-align: center;
+      }
     </style>
   </head>
   <body>
     <div class="sky"></div>
     <div class="shade"></div>
+    <!-- planets, orbits and shooting stars, like eywa's welcome -->
+    <div class="planet p1"><i></i></div>
+    <div class="planet p2"><i></i></div>
+    <svg class="orbits" viewBox="0 0 760 480" preserveAspectRatio="none" fill="none">
+      <path d="M-20 430 C 160 250, 460 210, 790 150" stroke="rgba(165,200,255,.22)" stroke-width="1" />
+      <path d="M200 500 C 120 360, 300 290, 450 320 S 650 440, 610 520" stroke="rgba(255,170,130,.18)" stroke-width="1" />
+    </svg>
+    <span class="streak" style="left: 6%; top: 18%; animation-delay: 1.2s"></span>
+    <span class="streak" style="left: 55%; top: 8%; animation-delay: 5.5s; animation-duration: 10s"></span>
+    <div id="twinkle"></div>
     <div class="bar" data-tauri-drag-region>
       <div class="sp" data-tauri-drag-region></div>
       <button title="Minimize" id="min"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor" /></svg></button>
       <button title="Close" class="x" id="close"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor" /></svg></button>
     </div>
 
+    <div class="steps" data-tauri-drag-region><b class="on" id="st1"></b><b id="st2"></b><b id="st3"></b><span id="st-label">Eywa Setup</span></div>
+
     <main id="main" data-tauri-drag-region>
-      <img class="icon fade" src="icon.png" alt="" />
-      <h1 class="fade" id="title">Welcome to <em>eywa</em></h1>
+      <div class="icon-wrap fade"><span class="ring"></span><img class="icon" src="icon.png" alt="" /></div>
+      <h1 class="fade" id="title">Welcome to <em>Eywa</em></h1>
       <p class="sub fade" id="sub">The browser that blocks the junk.</p>
 
       <div class="stage">
-        <div id="s-start" class="fade" style="display: flex; flex-direction: column; align-items: center">
-          <button class="pill" id="go">
-            <span class="c"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg></span>
-            <span id="go-label">Install eywa</span>
-          </button>
-          <div class="opts" id="opt-row">
-            <label class="opt"><button class="sw" id="opt-default" type="button" role="switch" aria-checked="false"></button> Make it my default browser</label>
-            <label class="opt"><button class="sw" id="opt-all" type="button" role="switch" aria-checked="false"></button> Install for everyone on this PC <span class="dim">(asks for admin)</span></label>
+        <div id="s-start" class="glass fade" style="animation-delay: 0.08s">
+          <div class="rows" id="opt-row">
+            <div class="opt" data-sw="opt-default">
+              <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg></span>
+              <span class="t">Make Eywa my default browser<small>Links from other apps open in Eywa.</small></span>
+              <button class="sw" id="opt-default" type="button" role="switch" aria-checked="false"></button>
+            </div>
+            <div class="opt" data-sw="opt-all">
+              <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" /></svg></span>
+              <span class="t">Install for everyone on this PC<small>Windows asks for admin rights.</small></span>
+              <button class="sw" id="opt-all" type="button" role="switch" aria-checked="false"></button>
+            </div>
           </div>
+          <button class="pill" id="go">
+            <span class="c"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg></span>
+            <span id="go-label">Install Eywa</span>
+          </button>
         </div>
 
-        <div id="s-busy" hidden>
+        <div id="s-busy" class="glass busy-box fade" hidden>
           <div class="track"><i></i></div>
           <p class="note" id="status">This takes a few seconds.</p>
         </div>
 
-        <div id="s-done" hidden class="fade">
+        <div id="s-done" class="glass done-box fade" hidden>
           <button class="pill" id="open">
-            <span class="c"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
-            Open eywa
+            <span class="c"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg></span>
+            Open Eywa
           </button>
+          <div class="tips">
+            <div class="tip" style="animation-delay: 0.15s"><kbd>Ctrl + T</kbd>New tab</div>
+            <div class="tip" style="animation-delay: 0.22s"><kbd>Ctrl + Shift + N</kbd>Private tab</div>
+            <div class="tip" style="animation-delay: 0.29s"><kbd>Shift + Alt + N</kbd>Private with Tor</div>
+          </div>
         </div>
 
         <div id="err" class="err" hidden></div>
@@ -339,41 +655,47 @@
         $(id).setAttribute("aria-checked", String(on));
       };
       const isOn = (id) => $(id).classList.contains("on");
-      $("opt-default").onclick = () => toggle("opt-default");
-      $("opt-all").onclick = () => toggle("opt-all");
+      document.querySelectorAll("[data-sw]").forEach((row) => (row.onclick = () => toggle(row.dataset.sw)));
 
       let update = false;
       invoke("installed").then((yes) => {
         if (!yes) return;
         update = true;
-        $("title").innerHTML = "A fresh <em>eywa</em>";
+        $("title").innerHTML = "A fresh <em>Eywa</em>";
         $("sub").textContent = "Your tabs, bookmarks and settings stay as they are.";
-        $("go-label").textContent = "Update eywa";
+        $("go-label").textContent = "Update Eywa";
         $("opt-row").hidden = true;
       });
 
+      const step = (n, label) => {
+        ["st1", "st2", "st3"].forEach((id, i) => $(id).classList.toggle("on", i < n));
+        $("st-label").textContent = label;
+      };
       async function run() {
+        step(2, update ? "Updating" : "Installing");
         $("s-start").hidden = true;
         $("err").hidden = true;
         $("s-busy").hidden = false;
         $("close").disabled = true;
         document.body.classList.add("busy");
         swap($("title"), update ? "Updating&hellip;" : "Hang tight&hellip;");
-        $("sub").textContent = update ? "Putting the new eywa in place." : isOn("opt-all") ? "Windows will ask for admin rights." : "Putting eywa on your PC.";
+        $("sub").textContent = update ? "Putting the new Eywa in place." : isOn("opt-all") ? "Windows will ask for admin rights." : "Putting Eywa on your PC.";
         try {
           await invoke("install", { everyone: isOn("opt-all") });
           document.body.classList.remove("busy");
           $("s-busy").hidden = true;
           $("s-done").hidden = false;
           $("close").disabled = false;
+          step(3, "Done");
           swap($("title"), "You're all <em>set.</em>");
-          $("sub").textContent = "eywa is in your Start menu.";
+          $("sub").textContent = "Eywa is in your Start menu.";
           $("foot").textContent = "";
           if (isOn("opt-default")) invoke("default_browser");
         } catch (e) {
           document.body.classList.remove("busy");
           $("s-busy").hidden = true;
           $("close").disabled = false;
+          step(1, "Eywa Setup");
           swap($("title"), "That didn't work");
           $("sub").textContent = "You can try again.";
           $("err").textContent = String(e);
@@ -385,6 +707,20 @@
       }
       $("go").onclick = run;
       $("open").onclick = () => invoke("launch");
+    </script>
+    <script>
+      // twinkling stars
+      (function () {
+        var box = document.getElementById("twinkle");
+        for (var i = 0; i < 45; i++) {
+          var d = document.createElement("span");
+          d.style.left = Math.random() * 100 + "%";
+          d.style.top = Math.random() * 100 + "%";
+          d.style.animationDelay = Math.random() * 4 + "s";
+          d.style.opacity = 0.3 + Math.random() * 0.6;
+          box.appendChild(d);
+        }
+      })();
     </script>
   </body>
 </html>

@@ -50,7 +50,10 @@ import {
   type Theme,
 } from "@/lib/themes";
 import { ColorButton } from "@/lib/ColorPicker";
-import { AccountCard } from "./Account";
+import { Select } from "@/lib/Select";
+import { AccountCard, Modal } from "./Account";
+import { Favicon } from "@/lib/ui";
+import { LANGUAGES, langName } from "@/lib/pagemenu";
 import { CometMark, Switch } from "@/lib/ui";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
@@ -58,7 +61,7 @@ import { ACCENTS, customOf, STYLES, type Custom } from "@/lib/custom";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
-  { id: "you", name: "You and eywa", icon: L.User },
+  { id: "you", name: "You and Eywa", icon: L.User },
   { id: "privacy", name: "Privacy and security", icon: L.ShieldCheck },
   { id: "performance", name: "Performance", icon: L.Gauge },
   { id: "customize", name: "Make it yours", icon: L.SlidersHorizontal },
@@ -67,13 +70,16 @@ const SECTIONS = [
   { id: "search", name: "Search engine", icon: L.Search },
   { id: "default", name: "Default browser", icon: L.Monitor },
   { id: "startup", name: "On startup", icon: L.Power },
+  { id: "languages", name: "Languages", icon: L.Languages },
+  { id: "accessibility", name: "Accessibility", icon: L.Accessibility },
+  { id: "system", name: "System", icon: L.Cpu },
   { id: "-", name: "", icon: L.Minus },
   { id: "downloads", name: "Downloads", icon: L.Download },
   { id: "shortcuts", name: "Keyboard shortcuts", icon: L.Keyboard },
   { id: "reset", name: "Reset settings", icon: L.RotateCcw },
   { id: "-", name: "", icon: L.Minus },
   { id: "extensions", name: "Extensions", icon: IPuzzle },
-  { id: "about", name: "About eywa", icon: L.Info },
+  { id: "about", name: "About Eywa", icon: L.Info },
 ] as const;
 
 /** the section on screen ("*" while searching: everything, filtered) */
@@ -234,6 +240,9 @@ export function SettingsPage() {
                 <Customize s={s} set={set} />
                 <Appearance s={s} set={set} />
                 <Search s={s} set={set} />
+                <Languages s={s} set={set} />
+                <Accessibility s={s} set={set} />
+                <System s={s} set={set} />
                 <Downloads />
                 <Shortcuts />
                 <Reset />
@@ -340,7 +349,7 @@ function Start({ s, set }: P) {
   return (
     <>
       <Part id="you">
-        <H>You and eywa</H>
+        <H>You and Eywa</H>
         <AccountCard s={s} set={set} importRow={<ImportRow />} />
         <div className="card mt-3">
           <Row icon={<BookmarkSimple size={18} />} title="Bookmarks file" sub="An HTML bookmarks export from any browser.">
@@ -351,7 +360,7 @@ function Start({ s, set }: P) {
       <Part id="default">
         <H>Default browser</H>
         <div className="card">
-          <Row icon={<CometMark size={18} />} title="Make eywa your default browser" sub="Windows opens its Default apps page, pick eywa under Web browser.">
+          <Row icon={<CometMark size={18} />} title="Make Eywa your default browser" sub="Windows opens its Default apps page, pick Eywa under Web browser.">
             <button
               className="btn primary"
               onClick={() => {
@@ -367,7 +376,7 @@ function Start({ s, set }: P) {
       <Part id="startup">
         <H>On startup</H>
         <div className="card">
-          <Row icon={<ArrowCounterClockwise size={18} />} title="Open the tabs from last time" sub="Otherwise eywa starts with a new tab.">
+          <Row icon={<ArrowCounterClockwise size={18} />} title="Open the tabs from last time" sub="Otherwise Eywa starts with a new tab.">
             <Switch on={s.restore_session} onChange={(v) => set({ restore_session: v })} />
           </Row>
         </div>
@@ -423,7 +432,7 @@ function ImportBookmarks() {
 }
 
 const GROUPS: Theme["group"][] = [
-  "eywa",
+  "Eywa",
   "Retro desktop",
   "Game worlds",
   "Plain",
@@ -466,19 +475,7 @@ function Appearance({ s, set }: P) {
       </p>
       <div className="card divide-y divide-fg/10">
         <Row icon={<Rows size={18} />} title="Layout">
-          <select
-            className="field h-8 px-2 text-[13px]"
-            value={look.layout}
-            onChange={(e) =>
-              setLook({ layout: e.target.value as typeof look.layout })
-            }
-          >
-            {NT_LAYOUTS.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+          <Select value={look.layout} options={NT_LAYOUTS} onChange={(v) => setLook({ layout: v })} />
         </Row>
         {has("picture background wallpaper image photo") && (
           <div className="px-4 py-3.5">
@@ -749,31 +746,198 @@ function ThemeCard({
 }
 
 function Search({ s, set }: P) {
+  const [picking, setPicking] = useState(false);
+  const cur = SEARCH_ENGINES.find((e) => e.id === s.search) ?? SEARCH_ENGINES[0];
   return (
     <Part id="search">
       <H>Search engine</H>
-      <p className="hint mb-3 text-[13px] text-fg/55">
-        Used when you type something that isn't a web address.
-      </p>
       <div className="card divide-y divide-fg/10">
-        {SEARCH_ENGINES.map((e) => (
-          <label
+        <Row icon={<MagnifyingGlass size={18} />} title="Search engine used in the address bar" sub="What you type that isn't a web address is searched here.">
+          <button className="btn !pl-2.5" onClick={() => setPicking(true)}>
+            <Favicon url={cur.url} size={16} />
+            {cur.name}
+            <L.ChevronDown size={14} className="text-fg/45" />
+          </button>
+        </Row>
+        <Row icon={<L.TextCursorInput size={18} />} title="Show search suggestions" sub="While you type in the address bar. What you type is sent to DuckDuckGo for the suggestions.">
+          <Switch on={s.search_suggestions ?? true} onChange={(v) => set({ search_suggestions: v })} />
+        </Row>
+      </div>
+      {picking && <EnginePicker value={s.search} onClose={() => setPicking(false)} onPick={(id) => (set({ search: id }), setPicking(false))} />}
+    </Part>
+  );
+}
+
+/** comet's "choose your search engine" box: every engine with its icon, pick one, then set it */
+function EnginePicker({ value, onPick, onClose }: { value: string; onPick: (id: string) => void; onClose: () => void }) {
+  const [sel, setSel] = useState(value);
+  return (
+    <Modal title="Choose your search engine" onClose={onClose} w={480}>
+      <p className="mx-auto mt-1.5 max-w-[360px] text-center text-[12.5px] leading-relaxed text-fg/55">Used when you search from the address bar. You can change it here any time.</p>
+      <div className="mx-5 mt-5 max-h-[52vh] overflow-y-auto rounded-2xl p-1 ring-1 ring-fg/10">
+        {SEARCH_ENGINES.map((e, i) => (
+          <button
             key={e.id}
-            className="flex cursor-default items-center gap-3 px-4 py-3"
+            onClick={() => setSel(e.id)}
+            onDoubleClick={() => onPick(e.id)}
+            className={`engine-row stagger flex h-[52px] w-full items-center gap-3.5 rounded-xl px-3.5 text-left ${sel === e.id ? "on" : ""}`}
+            style={{ animationDelay: `${i * 18}ms` }}
           >
-            <input
-              type="radio"
-              name="engine"
-              checked={s.search === e.id}
-              onChange={() => set({ search: e.id })}
-              style={{ accentColor: "var(--accent)" }}
-            />
-            <span className="flex-1 text-[13.5px]">{e.name}</span>
-            <span className="text-[12px] text-fg/40">
-              {e.url.replace(/^https:\/\//, "").split("?")[0]}
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-fg/[0.06]">
+              <Favicon url={e.url} size={18} />
             </span>
-          </label>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium">{e.name}</span>
+              <span className="block truncate text-[11.5px] text-fg/40">{e.url.replace(/^https:\/\//, "").split(/[/?]/)[0]}</span>
+            </span>
+            <span className="radio" />
+          </button>
         ))}
+      </div>
+      <div className="flex justify-end gap-2 px-5 pb-5 pt-4">
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn primary" onClick={() => onPick(sel)}>
+          Set as default
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** languages websites are asked for, and "translate page" */
+function Languages({ s, set }: P) {
+  const langs = s.languages ?? [];
+  const [adding, setAdding] = useState(false);
+  const [start] = useState(() => JSON.stringify(langs));
+  const changed = JSON.stringify(langs) !== start;
+  const move = (i: number, d: number) => {
+    const n = [...langs];
+    const [x] = n.splice(i, 1);
+    n.splice(i + d, 0, x);
+    set({ languages: n });
+  };
+  return (
+    <Part id="languages">
+      <H>Preferred languages</H>
+      <p className="hint mb-3 text-[13px] text-fg/55">Websites show their content in the first of these languages they have. With none, Eywa goes by Windows.</p>
+      <div className="card divide-y divide-fg/10">
+        {langs.length === 0 && <p className="px-4 py-3.5 text-[13px] text-fg/50">Like Windows</p>}
+        {langs.map((l, i) => (
+          <div key={l} className="flex items-center gap-3 px-4 py-2.5">
+            <span className="w-5 text-center text-[12px] text-fg/40">{i + 1}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px]">{langName(l)}</span>
+              <span className="block text-[11.5px] text-fg/45">{LANGUAGES.find((x) => x[0] === l)?.[2] ?? l}</span>
+            </span>
+            <button className="ib !h-7 !w-7" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
+              <L.ArrowUp size={14} />
+            </button>
+            <button className="ib !h-7 !w-7" title="Move down" disabled={i === langs.length - 1} onClick={() => move(i, 1)}>
+              <L.ArrowDown size={14} />
+            </button>
+            <button className="ib !h-7 !w-7" title="Remove" onClick={() => set({ languages: langs.filter((x) => x !== l) })}>
+              <X size={13} />
+            </button>
+          </div>
+        ))}
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          {changed ? (
+            <span className="flex items-center gap-2 text-[12.5px] text-fg/60">
+              <L.RotateCw size={14} style={{ color: "var(--accent)" }} /> Takes effect when Eywa restarts
+            </span>
+          ) : (
+            <span />
+          )}
+          <button className="btn" onClick={() => setAdding(true)}>
+            <L.Plus size={14} /> Add languages
+          </button>
+        </div>
+      </div>
+      <H>Google Translate</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.Languages size={18} />} title="Offer to translate pages" sub="“Translate to …” in the right-click menu opens the page through Google Translate.">
+          <Switch on={s.translate ?? true} onChange={(v) => set({ translate: v })} />
+        </Row>
+        <Row icon={<L.ArrowRightLeft size={18} />} title="Translate into this language">
+          <Select width={220} value={s.translate_to ?? "en"} options={LANGUAGES.filter((l) => !l[0].includes("-") || l[0].startsWith("zh") || l[0] === "pt-BR").map(([id, name]) => ({ id, name }))} onChange={(v) => set({ translate_to: v })} />
+        </Row>
+      </div>
+      {adding && <AddLanguages have={langs} onClose={() => setAdding(false)} onAdd={(add) => (set({ languages: [...langs, ...add] }), setAdding(false))} />}
+    </Part>
+  );
+}
+
+function AddLanguages({ have, onAdd, onClose }: { have: string[]; onAdd: (l: string[]) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const list = LANGUAGES.filter((l) => !have.includes(l[0]) && `${l[1]} ${l[2]} ${l[0]}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <Modal title="Add languages" onClose={onClose} w={440}>
+      <label className="mx-5 mt-4 flex h-10 items-center gap-2.5 rounded-xl px-3.5 ring-1 ring-fg/10" style={{ background: "var(--field)" }}>
+        <MagnifyingGlass size={15} className="text-fg/50" />
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search languages" className="h-full flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fg/40" />
+      </label>
+      <div className="mx-5 mt-3 h-[300px] overflow-y-auto rounded-2xl p-1 ring-1 ring-fg/10">
+        {list.map(([id, name, own]) => {
+          const on = picked.includes(id);
+          return (
+            <button key={id} onClick={() => setPicked(on ? picked.filter((x) => x !== id) : [...picked, id])} className={`engine-row flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left ${on ? "on" : ""}`}>
+              <span className={`check ${on ? "on" : ""}`}>{on && <L.Check size={12} strokeWidth={3} />}</span>
+              <span className="flex-1 text-[13.5px]">{name}</span>
+              <span className="text-[12px] text-fg/40">{own}</span>
+            </button>
+          );
+        })}
+        {list.length === 0 && <p className="py-10 text-center text-[13px] text-fg/45">No language found</p>}
+      </div>
+      <div className="flex justify-end gap-2 px-5 pb-5 pt-4">
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn primary" disabled={!picked.length} onClick={() => onAdd(picked)}>
+          Add
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function Accessibility({ s, set }: P) {
+  return (
+    <Part id="accessibility">
+      <H>Accessibility</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.SquareDashedMousePointer size={18} />} title="Highlight the focused element" sub="A ring around whatever has the keyboard focus on a page. Works on pages you open after switching it on.">
+          <Switch on={s.focus_ring ?? false} onChange={(v) => set({ focus_ring: v })} />
+        </Row>
+        <Row icon={<L.Hand size={18} />} title="Swipe to go back and forward" sub="Two-finger swipe on the touchpad or touchscreen. Works in tabs you open after switching.">
+          <Switch on={s.swipe_nav ?? true} onChange={(v) => set({ swipe_nav: v })} />
+        </Row>
+        <Row icon={<L.ClipboardCheck size={18} />} title="Show a note when you copy a link" sub="A little “Link copied” appears where you clicked.">
+          <Switch on={s.copy_toast ?? true} onChange={(v) => set({ copy_toast: v })} />
+        </Row>
+        <Row icon={<L.ZoomIn size={18} />} title="Page zoom" sub="Ctrl + and Ctrl − on any page, Ctrl 0 back to 100 %. Eywa remembers it per tab." />
+      </div>
+    </Part>
+  );
+}
+
+function System({ s, set }: P) {
+  const [start] = useState(() => s.hw_accel ?? true);
+  return (
+    <Part id="system">
+      <H>System</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.Cpu size={18} />} title="Use graphics acceleration when available" sub={(s.hw_accel ?? true) !== start ? "Takes effect when Eywa restarts." : "Smoother scrolling and video. Switch off if pages flicker or show black boxes."}>
+          <Switch on={s.hw_accel ?? true} onChange={(v) => set({ hw_accel: v })} />
+        </Row>
+        <Row icon={<L.Network size={18} />} title="Open your computer's proxy settings" sub="Eywa uses the same proxy as Windows.">
+          <button className="ib" title="Open" onClick={() => invoke("open_proxy_settings").catch(() => {})}>
+            <ArrowSquareOut size={16} />
+          </button>
+        </Row>
       </div>
     </Part>
   );
@@ -877,6 +1041,21 @@ function Privacy({ s, set }: P) {
         <Row icon={<LinkSimple size={18} />} title="Remove tracking from links" sub="Takes utm_source, fbclid, YouTube's si= and the like off a link before the page loads.">
           <Switch on={s.strip_tracking ?? true} onChange={(v) => set({ strip_tracking: v })} />
         </Row>
+        <Row icon={<L.EyeOff size={18} />} title="Global Privacy Control" sub="Tells every site you don't want your data sold or shared (Sec-GPC). In some places sites have to listen.">
+          <Switch on={s.gpc ?? true} onChange={(v) => set({ gpc: v })} />
+        </Row>
+        <Row icon={<Cookie size={18} />} title="Third-party cookies" sub="Cookies of other sites inside a page (ads, trackers, embeds). Blocked ones aren't sent along.">
+          <Select
+            width={210}
+            value={s.third_party_cookies ?? "private"}
+            options={[
+              { id: "private", name: "Block in private tabs" },
+              { id: "block", name: "Block everywhere" },
+              { id: "allow", name: "Allow" },
+            ]}
+            onChange={(v) => set({ third_party_cookies: v as Settings["third_party_cookies"] })}
+          />
+        </Row>
         <Row icon={<ShieldCheck size={18} />} title="Sites with shields down" sub="See and change every site you lowered shields for.">
           <button className="btn" onClick={() => invoke("go", { input: "eywa://shields" })}>
             Open
@@ -884,8 +1063,8 @@ function Privacy({ s, set }: P) {
         </Row>
         <Row
           icon={<Broom size={18} />}
-          title="Clear data when eywa closes"
-          sub="History, cookies and cache are wiped every time you close eywa. You'll be signed out of sites."
+          title="Clear data when Eywa closes"
+          sub="History, cookies and cache are wiped every time you close Eywa. You'll be signed out of sites."
         >
           <Switch on={s.clear_on_exit} onChange={(v) => set({ clear_on_exit: v })} />
         </Row>
@@ -907,7 +1086,7 @@ function Privacy({ s, set }: P) {
       </div>
       </Part>
       <Part id="privacy">
-      <H>Site permissions</H>
+      <H>Site settings</H>
       <div className="card p-1.5">
         {Object.keys(s.permissions).length === 0 && (
           <p className="px-3 py-3 text-[13px] text-fg/50">
@@ -975,11 +1154,11 @@ function About() {
   return (
     <>
       <Part id="about">
-        <H>About eywa</H>
+        <H>About Eywa</H>
         <div className="card divide-y divide-fg/10">
           <div className="flex items-center gap-3 px-5 py-4">
             <CometMark size={30} />
-            <span className="text-[19px] font-medium">eywa</span>
+            <span className="text-[19px] font-medium">Eywa</span>
           </div>
           <div className="flex items-center gap-4 px-5 py-4">
             <span style={{ color: "var(--accent)" }}>
@@ -987,7 +1166,7 @@ function About() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px]">
-                {typeof up === "object" ? (up.ready ? `eywa ${up.version} is ready` : `Downloading eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : "eywa is up to date"}
+                {typeof up === "object" ? (up.ready ? `Eywa ${up.version} is ready` : `Downloading Eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : "Eywa is up to date"}
               </p>
               <p className="text-[12.5px] text-fg/50">
                 Version {info?.version ?? ""} (64-bit){info?.portable ? " · portable" : info?.everyone ? " · installed for everyone" : ""}
@@ -1020,7 +1199,7 @@ function About() {
             )}
           </div>
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/support" })}>
-            <span className="flex-1">Get help with eywa</span>
+            <span className="flex-1">Get help with Eywa</span>
             <ArrowSquareOut size={16} className="text-fg/50" />
           </button>
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/discord" })}>
@@ -1029,13 +1208,14 @@ function About() {
           </button>
         </div>
         <div className="card mt-6 px-5 py-4 text-[12.5px] leading-relaxed text-fg/50">
-          <p>eywa</p>
-          <p>Copyright {new Date().getFullYear()} eywa.lol. All rights reserved.</p>
+          <p>Eywa</p>
+          <p>Copyright {new Date().getFullYear()} The Eywa authors. All rights reserved.</p>
           <p className="mt-2">
-            eywa is made possible by{" "}
-            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://developer.microsoft.com/microsoft-edge/webview2/" })}>
-              Microsoft Edge WebView2
-            </button>
+            Eywa is made possible by the{" "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://www.chromium.org" })}>
+              Chromium
+            </button>{" "}
+            open-source project (through WebView2)
             ,{" "}
             <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://github.com/brave/adblock-rust" })}>
               adblock-rust
@@ -1047,6 +1227,7 @@ function About() {
             and other open-source software.
           </p>
         </div>
+        <Credits />
       </Part>
     </>
   );
@@ -1075,9 +1256,56 @@ function Downloads() {
   );
 }
 
+/** what eywa is built from, with each one's licence (shown under About) */
+const CREDITS: [string, string, string][] = [
+  ["Microsoft Edge WebView2 (Chromium)", "Microsoft WebView2 runtime licence; Chromium: BSD-3-Clause", "https://developer.microsoft.com/microsoft-edge/webview2/"],
+  ["Tauri", "MIT / Apache-2.0", "https://tauri.app"],
+  ["adblock-rust", "MPL-2.0", "https://github.com/brave/adblock-rust"],
+  ["Filter lists: EasyList, EasyPrivacy, uBlock filters, Peter Lowe's list", "GPL-3.0 / CC BY-SA 3.0 (each list's own)", "https://easylist.to"],
+  ["Tor (tor expert bundle)", "BSD-3-Clause", "https://www.torproject.org"],
+  ["React", "MIT", "https://react.dev"],
+  ["Tailwind CSS", "MIT", "https://tailwindcss.com"],
+  ["Lucide icons", "ISC", "https://lucide.dev"],
+  ["Phosphor icons", "MIT", "https://phosphoricons.com"],
+  ["Material Symbols (extension icon)", "Apache-2.0", "https://fonts.google.com/icons"],
+  ["Inter", "SIL Open Font License 1.1", "https://rsms.me/inter/"],
+  ["Instrument Serif", "SIL Open Font License 1.1", "https://fonts.google.com/specimen/Instrument+Serif"],
+  ["SQLite (rusqlite)", "Public domain / MIT", "https://sqlite.org"],
+  ["BIP-39 word list (sync codes, via @scure/bip39)", "MIT", "https://github.com/paulmillr/scure-bip39"],
+  ["qrcode", "MIT", "https://github.com/soldair/node-qrcode"],
+];
+
+function Credits() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="card mt-3">
+      <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left" onClick={() => setOpen(!open)}>
+        <L.Scale size={18} strokeWidth={1.75} className="text-fg/60" />
+        <span className="flex-1 text-[14px]">Open-source licences</span>
+        <L.ChevronRight size={17} className={`text-fg/40 transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
+      {open && (
+        <div className="divide-y divide-fg/10 border-t border-fg/10">
+          {CREDITS.map(([name, lic, url]) => (
+            <button key={name} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url })}>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px]">{name}</span>
+                <span className="block text-[11.5px] text-fg/45">{lic}</span>
+              </span>
+              <L.SquareArrowOutUpRight size={14} className="text-fg/35" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const SHORTCUTS: [string, string][] = [
   ["New tab", "Ctrl+T"],
   ["New private tab", "Ctrl+Shift+N"],
+  ["New private tab with Tor", "Shift+Alt+N"],
+  ["Screenshot of the whole page", "Ctrl+Shift+S"],
   ["Reopen closed tab", "Ctrl+Shift+T"],
   ["Close tab", "Ctrl+W"],
   ["Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"],
@@ -1122,25 +1350,59 @@ function Shortcuts() {
 }
 
 function Reset() {
-  const [done, setDone] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   return (
     <Part id="reset">
       <H>Reset settings</H>
       <div className="card">
-        <Row icon={<ResetIcon size={18} />} title="Put settings back to how they came" sub="Theme, layout, search engine, shields and so on. Your bookmarks, history, extensions and workspaces stay.">
-          <button
-            className="btn"
-            disabled={done}
-            onClick={async () => {
-              if (!confirm("Reset all settings?")) return;
-              await invoke("settings_reset").catch(() => {});
-              setDone(true);
-            }}
-          >
-            {done ? "Done" : "Reset"}
-          </button>
-        </Row>
+        <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => (setState("idle"), setOpen(true))}>
+          <span className="text-fg/60">
+            <ResetIcon size={18} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px]">Restore settings to their original defaults</span>
+            {state === "done" && <span className="block text-[12px]" style={{ color: "var(--accent)" }}>Done, everything is back to how it came.</span>}
+          </span>
+          <L.ChevronRight size={17} className="text-fg/40" />
+        </button>
       </div>
+      {open && (
+        <Modal title="Reset settings?" onClose={() => setOpen(false)} w={460}>
+          <div className="mx-auto mt-4 grid h-14 w-14 place-items-center rounded-full" style={{ background: "color-mix(in srgb, var(--accent) 16%, transparent)", color: "var(--accent)" }}>
+            <L.RotateCcw size={24} className="reset-spin" />
+          </div>
+          <p className="mx-6 mt-4 text-center text-[13px] leading-relaxed text-fg/60">This puts these back to how they came with Eywa:</p>
+          <ul className="mx-6 mt-3 grid grid-cols-2 gap-1.5 text-[12.5px]">
+            {["Theme and new tab", "Search engine", "Startup and layout", "Shields and privacy", "Site permissions", "Languages and system"].map((x, i) => (
+              <li key={x} className="stagger flex items-center gap-2 rounded-xl bg-fg/[0.05] px-3 py-2" style={{ animationDelay: `${60 + i * 35}ms` }}>
+                <L.Check size={13} style={{ color: "var(--accent)" }} /> {x}
+              </li>
+            ))}
+          </ul>
+          <p className="mx-6 mt-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[12px] leading-relaxed text-fg/55 ring-1 ring-fg/10">
+            <L.ShieldCheck size={14} className="mt-0.5 shrink-0" />
+            Your bookmarks, history, sign-ins on sites, extensions, workspaces and your profile stay as they are.
+          </p>
+          <div className="flex justify-end gap-2 px-6 pb-6 pt-5">
+            <button className="btn" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              disabled={state === "busy"}
+              onClick={async () => {
+                setState("busy");
+                await invoke("settings_reset").catch(() => {});
+                setState("done");
+                setOpen(false);
+              }}
+            >
+              {state === "busy" ? "Resetting…" : "Reset settings"}
+            </button>
+          </div>
+        </Modal>
+      )}
     </Part>
   );
 }
@@ -1219,6 +1481,7 @@ function Customize({ s, set }: P) {
           [
             ["shields", "Shields", L.ShieldCheck],
             ["split", "Split view", L.Columns2],
+            ["ambient", "Ambient mode on / off", L.SunMedium],
             ["reader", "Reader mode (in the address bar)", L.BookOpenText],
             ["star", "Bookmark star (in the address bar)", L.Star],
             ["downloads", "Downloads (after a download)", L.Download],
@@ -1238,7 +1501,7 @@ function Customize({ s, set }: P) {
         {(
           [
             ["shortcuts", "Your most visited sites", L.LayoutGrid],
-            ["wordmark", "The eywa wordmark", L.Type],
+            ["wordmark", "The Eywa wordmark", L.Type],
             ["clock", "Clock", L.Clock],
           ] as const
         ).map(([k, label, Icon]) => (
@@ -1253,7 +1516,7 @@ function Customize({ s, set }: P) {
 
       <H>Custom CSS</H>
       <div className="card p-4">
-        <p className="text-[13px] text-fg/70">Your own styles for eywa's frame and pages (like Zen mods). Websites aren't touched.</p>
+        <p className="text-[13px] text-fg/70">Your own styles for Eywa's frame and pages (like Zen mods). Websites aren't touched.</p>
         <textarea
           value={css}
           onChange={(e) => {

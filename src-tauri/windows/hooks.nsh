@@ -3,20 +3,33 @@
 ; everything goes to SHCTX because eywa installs per user.
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; one desktop icon only: when eywa is on this pc for everyone (public desktop) and an older install
+  ; for just this user left its own, the user's one goes (otherwise you'd see two)
+  ReadEnvStr $0 "PUBLIC"
+  IfFileExists "$0\Desktop\eywa.lnk" 0 eywa_one_icon_done
+    IfFileExists "$PROFILE\Desktop\eywa.lnk" 0 +2
+      Delete "$PROFILE\Desktop\eywa.lnk"
+    IfFileExists "$PROFILE\OneDrive\Desktop\eywa.lnk" 0 +2
+      Delete "$PROFILE\OneDrive\Desktop\eywa.lnk"
+  eywa_one_icon_done:
+  ; "uninstall" in windows settings opens eywa's own uninstall window (eywa.exe --uninstall). installers and updates
+  ; that call it with /UPDATE or _?= get handed straight on to uninstall.exe, so those keep working
+  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" --uninstall"
+
   ; how links / html files open in eywa
-  WriteRegStr SHCTX "Software\Classes\eywaURL" "" "eywa Document"
+  WriteRegStr SHCTX "Software\Classes\eywaURL" "" "Eywa Document"
   WriteRegStr SHCTX "Software\Classes\eywaURL" "URL Protocol" ""
   WriteRegStr SHCTX "Software\Classes\eywaURL\DefaultIcon" "" "$INSTDIR\eywa.exe,0"
   WriteRegStr SHCTX "Software\Classes\eywaURL\shell\open\command" "" '"$INSTDIR\eywa.exe" "%1"'
-  WriteRegStr SHCTX "Software\Classes\eywaHTML" "" "eywa HTML Document"
+  WriteRegStr SHCTX "Software\Classes\eywaHTML" "" "Eywa HTML Document"
   WriteRegStr SHCTX "Software\Classes\eywaHTML\DefaultIcon" "" "$INSTDIR\eywa.exe,0"
   WriteRegStr SHCTX "Software\Classes\eywaHTML\shell\open\command" "" '"$INSTDIR\eywa.exe" "%1"'
 
   ; the browser entry
-  WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa" "" "eywa"
+  WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa" "" "Eywa"
   WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\DefaultIcon" "" "$INSTDIR\eywa.exe,0"
   WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\shell\open\command" "" '"$INSTDIR\eywa.exe"'
-  WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\Capabilities" "ApplicationName" "eywa"
+  WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\Capabilities" "ApplicationName" "Eywa"
   WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\Capabilities" "ApplicationIcon" "$INSTDIR\eywa.exe,0"
   WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\Capabilities" "ApplicationDescription" "A fast browser with ad blocking built in."
   WriteRegStr SHCTX "Software\Clients\StartMenuInternet\eywa\Capabilities\URLAssociations" "http" "eywaURL"

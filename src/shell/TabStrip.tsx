@@ -4,6 +4,7 @@ import { useReorder } from "./reorder";
 import { Detective, SpeakerHigh, SpeakerSlash } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab } from "@/lib/api";
 import { openPanel } from "@/lib/panel";
+import { cardEnter, cardHide, cardLeave } from "./tabcard";
 import { Favicon } from "@/lib/ui";
 import { IClose, IPlus } from "@/lib/icons";
 
@@ -40,10 +41,14 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
           data-tab
           {...r.bind(t.id)}
           onClick={() => !r.justDragged() && invoke("tab_activate", { id: t.id })}
-          onMouseDown={(e) => e.button === 1 && e.preventDefault()}
+          onMouseEnter={(e) => cardEnter(e, t)}
+          onMouseLeave={cardLeave}
+          onMouseDown={(e) => {
+            cardHide();
+            if (e.button === 1) e.preventDefault();
+          }}
           onAuxClick={(e) => e.button === 1 && invoke("tab_close", { id: t.id })}
           onContextMenu={(e) => tabMenu(e, t, workspaces)}
-          title={tabTitle(t)}
           data-nodrag
           className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${r.dragging === t.id ? "dragging" : ""}`}
           style={{ ...(t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }), ...r.style(t.id) }}

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "eywa",
+  "productName": "Eywa",
   "mainBinaryName": "eywa",
-  "version": "0.7.2",
+  "version": "0.8.4",
   "identifier": "lol.eywa.browser",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -29,8 +29,8 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
-    "publisher": "eywa",
-    "shortDescription": "eywa browser",
+    "publisher": "Eywa",
+    "shortDescription": "Eywa browser",
     "category": "Utility",
     "windows": {
       "webviewInstallMode": {
@@ -55,7 +55,7 @@
       ],
       "pubkey": "",
       "windows": {
-        "installMode": "passive"
+        "installMode": "quiet"
       }
     }
   }

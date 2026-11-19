@@ -1,6 +1,7 @@
 // the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
-import { IPuzzle } from "@/lib/icons";
+import { IPuzzle, IShield } from "@/lib/icons";
+import { Avatar } from "@/pages/Account";
 import { useEffect, useState } from "react";
 import * as L from "lucide-react";
 import {
@@ -43,10 +44,10 @@ import {
 } from "@phosphor-icons/react";
 import { inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type ShieldsInfo, type Tab, type TabState } from "@/lib/api";
 import { TabIcon } from "@/shell/TabStrip";
-import { useSettings } from "@/lib/hooks";
-import { pageMenu, type PageTarget } from "@/lib/pagemenu";
+import { useBookmarks, useSettings } from "@/lib/hooks";
+import { pageMenu, translateUrl, type PageTarget } from "@/lib/pagemenu";
 import { WS_ICONS, WsIcon } from "@/lib/workspace";
-import { Favicon, Switch } from "@/lib/ui";
+import { CometMark, Favicon, Switch } from "@/lib/ui";
 import type { Item } from "@/shell/Omnibox";
 
 type Panel = {
@@ -61,6 +62,8 @@ type Panel = {
 } | null;
 
 const close = () => invoke("overlay_close");
+/** a little "copied" pill near the spot, gone by itself */
+export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150, h: 38 });
 
 export function Overlay() {
   const [p, setP] = useState<Panel>(null);
@@ -106,6 +109,16 @@ export function Overlay() {
         return <DownloadsPanel />;
       case "glancebar":
         return <GlanceBar url={(p as { url?: string }).url ?? ""} />;
+      case "siteinfo":
+        return <SiteInfo url={String((p as { url?: string }).url ?? "")} id={(p as { id?: number }).id ?? null} />;
+      case "bookmark":
+        return <EditBookmark url={String((p as { url?: string }).url ?? "")} title={String((p as { title?: string }).title ?? "")} />;
+      case "toast":
+        return <Toast text={String((p as { text?: string }).text ?? "")} />;
+      case "tabcard":
+        return p.tab ? <TabCard tab={p.tab} /> : null;
+      case "note":
+        return <Note text={String((p as { text?: string }).text ?? "")} />;
       case "bookmarks":
         return <MoreBookmarks items={(p as { items?: { url: string; title: string }[] }).items ?? []} />;
       case "panelmenu":
@@ -123,7 +136,7 @@ export function Overlay() {
       case "share":
         return <SharePanel url={(p as { url?: string }).url ?? ""} title={(p as { title?: string }).title ?? ""} />;
       case "update":
-        return <UpdatePanel version={(p as { update?: { version: string } }).update?.version ?? ""} />;
+        return <UpdatePanel version={(p as { update?: { version: string; notes?: string } }).update?.version ?? ""} notes={(p as { update?: { notes?: string } }).update?.notes} />;
       default:
         return null;
     }
@@ -216,7 +229,7 @@ function Shields({ tab }: { tab: Tab | null }) {
       <div className="mx-3 mt-1 divide-y divide-fg/[0.06] px-1">
         {opt(<L.Hand {...ic} />, "Block trackers & ads", info.enabled, (v) => setSettings({ shields: v }), "On every site")}
         {opt(<L.Cookie {...ic} />, "Close cookie banners", settings.block_cookie_banners, (v) => setSettings({ block_cookie_banners: v }))}
-        {opt(<L.Eraser {...ic} />, "Forget me when eywa closes", settings.clear_on_exit, (v) => setSettings({ clear_on_exit: v }), "History, cookies and cache")}
+        {opt(<L.Eraser {...ic} />, "Forget me when Eywa closes", settings.clear_on_exit, (v) => setSettings({ clear_on_exit: v }), "History, cookies and cache")}
       </div>
 
       <div className="mt-auto grid grid-cols-2 gap-2 px-4 pb-3 pt-4">
@@ -252,6 +265,9 @@ function Shields({ tab }: { tab: Tab | null }) {
 /** the main menu, laid out like brave's / chrome's */
 function Menu({ tab }: { tab: Tab | null }) {
   const [settings, setSettings] = useSettings();
+  // the zoom shown here follows every click (the tab we got when the menu opened doesn't change)
+  const [zoom, setZoom] = useState(tab?.zoom ?? 1);
+  const zoomBy = (step: number) => invoke<number>("zoom", { id: tab?.id ?? null, step }).then(setZoom).catch(() => {});
   const go = (fn: () => unknown) => () => {
     fn();
     close();
@@ -268,10 +284,84 @@ function Menu({ tab }: { tab: Tab | null }) {
   const id = tab?.id;
   const ic = { size: 16, strokeWidth: 1.75 };
   const panelsOn = settings?.show_sidebar ?? true;
+  const [sub, setSub] = useState<null | "history" | "profile" | "profiles">(null);
+  const [syncOn, setSyncOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    invoke<{ on: boolean }>("sync_status").then((v) => setSyncOn(v.on)).catch(() => {});
+  }, []);
+  const [closedTabs, setClosedTabs] = useState<{ url: string; title: string }[]>([]);
+  useEffect(() => {
+    if (sub === "history") invoke<{ url: string; title: string }[]>("tabs_closed").then(setClosedTabs).catch(() => {});
+  }, [sub]);
+  const prof = settings?.profile ?? {};
+  const back = (title: string) => (
+    <>
+      <button className="row w-full text-left" onClick={() => setSub(null)}>
+        <L.ChevronLeft size={16} className="text-fg/60" />
+        <span className="flex-1 text-[13.5px] font-semibold">{title}</span>
+      </button>
+      {sep}
+    </>
+  );
+  if (sub === "profile")
+    return (
+      <div className="slide-in p-1.5">
+        {back(prof.name?.trim() || "Your profile")}
+        {row(<L.RefreshCw {...ic} />, syncOn ? "Sync is on" : "Turn on sync", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+        {row(<L.Pencil {...ic} />, "Customize profile", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+        {sep}
+        {row(<L.Trash2 {...ic} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+      </div>
+    );
+  if (sub === "profiles")
+    return (
+      <div className="slide-in p-1.5">
+        {back("Profiles")}
+        {row(<L.VenetianMask {...ic} />, "Open a guest tab", "", () => invoke("tab_new", { private: true }))}
+        {row(<L.FolderInput {...ic} />, "Import from another browser", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+      </div>
+    );
+  if (sub === "history")
+    return (
+      <div className="slide-in p-1.5">
+        <button className="row w-full text-left" onClick={() => setSub(null)}>
+          <L.ChevronLeft size={16} className="text-fg/60" />
+          <span className="flex-1 text-[13.5px] font-semibold">History</span>
+        </button>
+        {sep}
+        {row(<L.History {...ic} />, "Open history page", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
+        {sep}
+        <p className="px-3 pb-1 pt-2 text-[12px] font-semibold text-fg/50">Recently closed</p>
+        {closedTabs.length === 0 && <p className="px-3 py-2 text-[12.5px] text-fg/40">Nothing closed yet.</p>}
+        {closedTabs.map((t, i) => (
+          <button key={i} className="row w-full text-left" title={t.url} onClick={go(() => invoke("tab_reopen", { index: i }))}>
+            <Favicon url={t.url} size={16} />
+            <span className="min-w-0 flex-1 truncate text-[13px]">{t.title || t.url}</span>
+            {i === 0 && <span className="text-[11.5px] text-fg/40">Ctrl+Shift+T</span>}
+          </button>
+        ))}
+      </div>
+    );
   return (
     <div className="p-1.5">
+      {/* you, like comet's menu: your picture and name, sync state */}
+      <button className="row w-full text-left" onClick={() => setSub("profile")}>
+        <Avatar p={prof} size={22} />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{prof.name?.trim() || "Your profile"}</span>
+        <span className="text-[11.5px] text-fg/45">{syncOn ? "Synced" : "Sync off"}</span>
+        <L.ChevronRight size={14} className="text-fg/40" />
+      </button>
+      <button className="row w-full text-left" onClick={() => setSub("profiles")}>
+        <span className="grid w-[18px] place-items-center text-fg/70">
+          <L.Users {...ic} />
+        </span>
+        <span className="flex-1 text-[13px]">Profiles</span>
+        <L.ChevronRight size={14} className="text-fg/40" />
+      </button>
+      {sep}
       {row(<L.SquarePlus {...ic} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
       {row(<L.VenetianMask {...ic} />, "New private tab", "Ctrl+Shift+N", () => invoke("tab_new", { private: true }))}
+      {row(<TorMark size={16} />, "New private tab with Tor", "Shift+Alt+N", () => invoke("tab_new_tor").catch(() => invoke("tab_new", { url: "eywa://tor", private: true })))}
       {row(<L.RotateCcw {...ic} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
       {sep}
       <div className="row !cursor-default">
@@ -288,9 +378,16 @@ function Menu({ tab }: { tab: Tab | null }) {
         </span>
       </div>
       {sep}
-      {row(<L.History {...ic} />, "History", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
+      <button className="row w-full text-left" onClick={() => setSub("history")}>
+        <span className="grid w-[18px] place-items-center text-fg/70">
+          <L.History {...ic} />
+        </span>
+        <span className="flex-1 text-[13px]">History</span>
+        <L.ChevronRight size={14} className="text-fg/40" />
+      </button>
       {row(<L.Bookmark {...ic} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
       {row(<L.Download {...ic} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
+      {row(<L.Music {...ic} />, "Player", "", () => invoke("tab_new", { url: "eywa://player" }))}
       {row(<IPuzzle size={16} />, "Extensions", "", () => invoke("tab_new", { url: "eywa://extensions" }))}
       {row(<L.Trash2 {...ic} />, "Clear browsing data", "", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
       {sep}
@@ -299,11 +396,13 @@ function Menu({ tab }: { tab: Tab | null }) {
           <L.ZoomIn {...ic} />
         </span>
         <span className="flex-1 text-[13px]">Zoom</span>
-        <button className="ib !h-7 !w-7" title="Zoom out" onClick={() => invoke("zoom", { id, step: -1 })}>
+        <button className="ib !h-7 !w-7" title="Zoom out" onClick={() => zoomBy(-1)}>
           <L.Minus size={15} />
         </button>
-        <span className="w-11 text-center text-[12.5px] tabular-nums text-fg/75">{Math.round((tab?.zoom ?? 1) * 100)} %</span>
-        <button className="ib !h-7 !w-7" title="Zoom in" onClick={() => invoke("zoom", { id, step: 1 })}>
+        <button className="w-12 rounded-md text-center text-[12.5px] tabular-nums text-fg/75 hover:bg-fg/10" title="Back to 100 %" onClick={() => zoomBy(0)}>
+          {Math.round(zoom * 100)} %
+        </button>
+        <button className="ib !h-7 !w-7" title="Zoom in" onClick={() => zoomBy(1)}>
           <L.Plus size={15} />
         </button>
         <span className="mx-1 h-5 w-px bg-fg/10" />
@@ -359,7 +458,7 @@ function Extensions() {
       </div>
       {list && list.length > 0 && <p className="px-4 pb-1.5 text-[12px] text-fg/50">Pin one to give it a button in the toolbar.</p>}
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5">
-        {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/45">No extensions yet. Open one in the Chrome Web Store or Edge Add-ons and click “Add to eywa” in the address bar.</p>}
+        {list && list.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg/45">No extensions yet. Open one in the Chrome Web Store or Edge Add-ons and click “Add to Eywa” in the address bar.</p>}
         {list?.map((e) => (
           <div key={e.id} className="row group">
             {e.icon ? <img src={e.icon} className="h-5 w-5 rounded" alt="" /> : <PuzzlePiece size={18} className="text-fg/40" />}
@@ -467,7 +566,43 @@ function TabMenu({ tab }: { tab: Tab }) {
 /** our right-click menu on a page */
 function PageMenu({ t }: { t: PageTarget }) {
   const items = pageMenu(t);
-  const copy = (text: string) => navigator.clipboard.writeText(text).catch(() => {});
+  const [st] = useSettings();
+  let copied = "";
+  const copy = (text: string, what = "") => {
+    copied = what;
+    return navigator.clipboard.writeText(text).catch(() => {});
+  };
+  // the share box with the qr code, right where the menu was
+  const qr = (url: string) => invoke("overlay_open", { panel: { kind: "share", url, title: "" }, x: t.x, y: t.y, w: 300, h: 444 });
+  const icons: Record<string, React.ReactNode> = {
+    "link-tab": <L.SquareArrowOutUpRight size={15} />,
+    "link-glance": <L.Eye size={15} />,
+    "link-private": <L.VenetianMask size={15} />,
+    "link-tor": <TorMark size={15} />,
+    "link-split": <L.Columns2 size={15} />,
+    "link-qr": <L.QrCode size={15} />,
+    "link-save": <L.Download size={15} />,
+    "link-copy": <L.Link size={15} />,
+    "src-tab": <L.ImageUp size={15} />,
+    "src-save": <L.Download size={15} />,
+    "src-copy": <L.Link size={15} />,
+    "src-qr": <L.QrCode size={15} />,
+    "page-qr": <L.QrCode size={15} />,
+    translate: <L.Languages size={15} />,
+    shot: <L.Camera size={15} />,
+    cut: <L.Scissors size={15} />,
+    copy: <L.Copy size={15} />,
+    paste: <L.ClipboardPaste size={15} />,
+    all: <L.TextSelect size={15} />,
+    search: <L.Search size={15} />,
+    back: <L.ArrowLeft size={15} />,
+    forward: <L.ArrowRight size={15} />,
+    reload: <L.RotateCw size={15} />,
+    reader: <L.BookOpenText size={15} />,
+    split: <L.Columns2 size={15} />,
+    print: <L.Printer size={15} />,
+    inspect: <L.Code size={15} />,
+  };
   const act = (id: string) => {
     const tab = t.tab;
     switch (id) {
@@ -480,11 +615,27 @@ function PageMenu({ t }: { t: PageTarget }) {
       case "link-glance":
         return invoke("glance_open", { url: t.link });
       case "link-copy":
-        return copy(t.link);
+        return copy(t.link, "Link copied");
+      case "link-tor":
+        return invoke("tab_new_tor", { url: t.link }).catch(() => {});
+      case "link-qr":
+        return qr(t.link);
+      case "link-save":
+        return invoke("save_url", { url: t.link }).catch(() => {});
+      case "src-save":
+        return invoke("save_url", { url: t.src }).catch(() => {});
+      case "src-qr":
+        return qr(t.src);
+      case "page-qr":
+        return qr(t.page);
+      case "shot":
+        return invoke("screenshot", { id: tab });
       case "src-tab":
         return invoke("tab_new", { url: t.src, background: true });
       case "src-copy":
-        return copy(t.src);
+        return copy(t.src, "Address copied");
+      case "translate":
+        return t.translate ? invoke("tab_new", { url: translateUrl(t.page, t.translate) }) : undefined;
       case "copy":
         return t.selection && !t.editable ? copy(t.selection) : invoke("page_key", { id: tab, key: "copy" });
       case "cut":
@@ -522,9 +673,11 @@ function PageMenu({ t }: { t: PageTarget }) {
             className="row h-8 w-full text-left text-[13px]"
             onClick={async () => {
               await act(it.id);
-              close();
+              if (copied && st?.copy_toast !== false) toast(copied, t.x, t.y);
+              else close();
             }}
           >
+            <span className="grid w-4 shrink-0 place-items-center text-fg/60">{icons[it.id]}</span>
             <span className="min-w-0 flex-1 truncate">{it.label}</span>
             {it.keys && <span className="text-[11px] text-fg/35">{it.keys}</span>}
           </button>
@@ -833,25 +986,52 @@ function DownloadsPanel() {
   );
 }
 
-function UpdatePanel({ version }: { version: string }) {
+/** the update box: eywa's own (the windows installer runs hidden in the background, eywa comes back by itself) */
+function UpdatePanel({ version, notes }: { version: string; notes?: string }) {
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => on<number>("update-progress", setPct), []);
+  const lines = (notes ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^[-*•]\s*/, "").trim())
+    .filter((l) => l && !/^eywa \d/i.test(l))
+    .slice(0, 4);
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-2">
-        <ArrowCircleUp size={18} weight="fill" style={{ color: "var(--accent)" }} />
-        <span className="text-[13.5px] font-semibold">Update to {version}</span>
+    <div className="update-box relative flex h-full flex-col overflow-hidden p-5">
+      <span className="update-glow" />
+      <div className="relative flex items-center gap-3">
+        <span className="relative grid h-11 w-11 place-items-center">
+          <span className="welcome-halo absolute h-14 w-14 rounded-full" />
+          <CometMark size={30} className={busy ? "update-fly relative" : "welcome-float relative"} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[15px] font-semibold">Eywa {version} is ready</p>
+          <p className="text-[12.5px] text-fg/55">Restart and your tabs come right back.</p>
+        </div>
       </div>
-      <p className="mt-1 text-[12.5px] text-fg/55">It's already downloaded. eywa restarts and your tabs come back.</p>
-      {err && <p className="mt-2 text-[12px] text-red-400">{err}</p>}
-      <div className="mt-4 flex justify-end gap-2">
-        <button className="btn" onClick={close}>
-          Not now
+      {lines.length > 0 && (
+        <ul className="relative mt-4 space-y-1.5 text-[12.5px] text-fg/70">
+          {lines.map((l, i) => (
+            <li key={i} className="flex gap-2">
+              <L.Sparkle size={13} className="mt-[3px] shrink-0" style={{ color: "var(--accent)" }} />
+              <span className="line-clamp-2">{l}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {busy && (
+        <div className="relative mt-4 h-1.5 overflow-hidden rounded-full bg-fg/10">
+          <div className="update-bar h-full rounded-full" style={{ width: `${pct ?? 100}%` }} />
+        </div>
+      )}
+      {err && <p className="relative mt-3 text-[12px] text-red-400">{err}</p>}
+      <div className="relative mt-auto flex justify-end gap-2 pt-4">
+        <button className="btn" onClick={close} disabled={busy}>
+          Later
         </button>
         <button
-          className="btn primary"
+          className="pill !py-1 !pl-1 !pr-4 !text-[13.5px]"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -864,6 +1044,7 @@ function UpdatePanel({ version }: { version: string }) {
             }
           }}
         >
+          <span className="pill-c !h-8 !w-8">{busy ? <L.LoaderCircle size={15} className="animate-spin" /> : <L.RotateCw size={15} />}</span>
           {busy ? (pct != null && pct < 100 ? `Downloading ${pct}%` : "Restarting…") : "Restart now"}
         </button>
       </div>
@@ -895,6 +1076,224 @@ const PANEL_SUGGESTIONS: [string, string][] = [
 ];
 
 /** add a site to the web panel rail */
+/** the tor logo (the official one, so people know what it is) */
+export function TorMark({ size = 16 }: { size?: number }) {
+  return <img src="/tor.png" width={size} height={size} alt="" draggable={false} className="shrink-0 select-none" style={{ width: size, height: size }} />;
+}
+
+/** the box behind the lock: is the connection safe, this site's cookies, what it may use, shields */
+function SiteInfo({ url, id }: { url: string; id: number | null }) {
+  const [settings, setSettings] = useSettings();
+  const [cleared, setCleared] = useState<"no" | "busy" | "done" | string>("no");
+  const [sh, setSh] = useState<{ site: string | null; siteOn: boolean } | null>(null);
+  useEffect(() => {
+    invoke<{ site: string | null; siteOn: boolean }>("shields_info", { url }).then(setSh).catch(() => {});
+    return on<unknown>("settings", () => invoke<{ site: string | null; siteOn: boolean }>("shields_info", { url }).then(setSh).catch(() => {}));
+  }, [url]);
+  let u: URL | null = null;
+  try {
+    u = new URL(url);
+  } catch {
+    /* not a url */
+  }
+  if (!u) return null;
+  const host = u.hostname.replace(/^www\./, "");
+  const secure = u.protocol === "https:";
+  const perms = Object.entries(settings?.permissions ?? {}).filter(([k]) => k.split("|")[0] === host || k.split("|")[0] === u!.hostname);
+  const shieldsOff = sh ? !sh.siteOn : false;
+  return (
+    <div className="flex h-full flex-col p-2">
+      <div className="flex items-center gap-2 px-2.5 pb-2 pt-1.5">
+        <Favicon url={url} size={18} />
+        <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{host}</p>
+        <button className="ib !h-7 !w-7" title="Close" onClick={() => close()}>
+          <L.X size={15} />
+        </button>
+      </div>
+      <div className="row !cursor-default">
+        {secure ? <L.Lock size={16} className="text-fg/70" /> : <L.TriangleAlert size={16} className="text-amber-300" />}
+        <span className="flex-1 text-[13px]">{secure ? "Connection is secure" : "Connection isn't secure"}</span>
+      </div>
+      <button
+        className="row w-full text-left"
+        disabled={cleared === "busy"}
+        onClick={async () => {
+          setCleared("busy");
+          try {
+            await invoke("site_clear", { id, origin: u!.origin });
+            setCleared("done");
+          } catch (e) {
+            setCleared(String(e));
+          }
+        }}
+      >
+        <L.Cookie size={16} className="text-fg/70" />
+        <span className="flex-1 text-[13px]">{cleared === "done" ? "Cookies and site data cleared" : cleared === "busy" ? "Clearing…" : "Clear cookies and site data"}</span>
+        {cleared === "done" ? <L.Check size={15} style={{ color: "var(--accent)" }} /> : <L.Trash2 size={14} className="text-fg/40" />}
+      </button>
+      <button className="row w-full text-left" disabled={!sh?.site} onClick={() => sh?.site && invoke("shields_site", { site: sh.site, on: shieldsOff })}>
+        <IShield size={16} />
+        <span className="flex-1 text-[13px]">Shields {shieldsOff ? "down" : "up"} for this site</span>
+        <Switch on={!shieldsOff} label="Shields" onChange={() => {}} />
+      </button>
+      {perms.map(([k, allow]) => (
+        <div key={k} className="row !cursor-default">
+          <L.KeyRound size={16} className="text-fg/70" />
+          <span className="flex-1 text-[13px] capitalize">{k.split("|")[1]}</span>
+          <span className={`text-[12px] ${allow ? "text-fg/60" : "text-red-300"}`}>{allow ? "allowed" : "blocked"}</span>
+          <button
+            className="ib !h-6 !w-6"
+            title="Forget"
+            onClick={() => {
+              const next = { ...(settings?.permissions ?? {}) };
+              delete next[k];
+              setSettings({ permissions: next });
+            }}
+          >
+            <L.X size={12} />
+          </button>
+        </div>
+      ))}
+      {typeof cleared === "string" && !["no", "busy", "done"].includes(cleared) && <p className="px-3 text-[11.5px] text-red-300">{cleared}</p>}
+      <div className="mx-2 my-1 mt-auto h-px bg-fg/[0.08]" />
+      <button
+        className="row w-full text-left"
+        onClick={() => {
+          invoke("tab_new", { url: "eywa://settings/privacy" });
+          close();
+        }}
+      >
+        <L.Settings size={16} className="text-fg/70" />
+        <span className="flex-1 text-[13px]">Site settings</span>
+        <L.SquareArrowOutUpRight size={14} className="text-fg/40" />
+      </button>
+    </div>
+  );
+}
+
+/** the star's box: saved, change the name, or take it away again */
+function EditBookmark({ url, title }: { url: string; title: string }) {
+  const marks = useBookmarks();
+  const b = marks.find((x) => x.url === url);
+  const [name, setName] = useState(title);
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (b && !touched) setName(b.title || title);
+  }, [b?.id]);
+  const save = async () => {
+    if (b && name.trim() && name !== b.title) await invoke("bookmark_edit", { id: b.id, title: name.trim(), url: b.url });
+    close();
+  };
+  return (
+    <div className="flex h-full flex-col p-4">
+      <div className="flex items-center gap-2">
+        <L.Star size={16} fill="currentColor" style={{ color: "var(--accent)" }} />
+        <p className="flex-1 text-[14.5px] font-semibold">{b ? "Bookmark saved" : "Saving…"}</p>
+        <button className="ib !h-7 !w-7" title="Close" onClick={() => close()}>
+          <L.X size={15} />
+        </button>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl" style={{ background: "rgb(var(--fg) / 0.06)" }}>
+          <Favicon url={url} size={26} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => (setName(e.target.value), setTouched(true))}
+            onKeyDown={(e) => e.key === "Enter" && save()}
+            className="field h-9 w-full text-[13.5px]"
+            placeholder="Name"
+          />
+          <p className="mt-1 truncate px-1 text-[11.5px] text-fg/45">{url.replace(/^https?:\/\/(www\.)?/, "")}</p>
+        </div>
+      </div>
+      <div className="mt-auto flex items-center justify-end gap-2">
+        <button
+          className="btn"
+          disabled={!b}
+          onClick={async () => {
+            if (b) await invoke("bookmark_delete", { id: b.id });
+            close();
+          }}
+        >
+          Remove
+        </button>
+        <button className="btn primary" onClick={save}>
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Toast({ text }: { text: string }) {
+  useEffect(() => {
+    const t = setTimeout(() => close(), 1500);
+    return () => clearTimeout(t);
+  }, [text]);
+  return (
+    <div className="flex h-full items-center justify-center gap-2 text-[12.5px] font-medium">
+      <L.Check size={14} style={{ color: "var(--accent)" }} />
+      {text}
+    </div>
+  );
+}
+
+/** hovering a tab: its title, the site, and how much memory it uses (like brave / chrome) */
+function TabCard({ tab }: { tab: Tab }) {
+  const [mem, setMem] = useState<number | null | undefined>(undefined);
+  useEffect(() => {
+    setMem(undefined);
+    if (!inTauri) return setMem(91.6 * 1024 * 1024);
+    invoke<number | null>("tab_memory", { id: tab.id })
+      .then(setMem)
+      .catch(() => setMem(null));
+  }, [tab.id]);
+  const internal = tab.url.startsWith("eywa://");
+  const host = internal ? "Eywa" : (() => {
+    try {
+      return new URL(tab.url).host.replace(/^www\./, "");
+    } catch {
+      return tab.url;
+    }
+  })();
+  const mb = (b: number) => (b >= 1024 * 1024 * 1024 ? `${(b / 1024 / 1024 / 1024).toFixed(2)} GB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+  return (
+    <div className="tabcard flex h-full flex-col">
+      <div className="min-h-0 flex-1 px-4 pt-3.5">
+        <p className="line-clamp-2 text-[13px] font-semibold leading-snug">{tabTitle(tab)}</p>
+        <p className="mt-1 flex items-center gap-1.5 truncate text-[12px] text-fg/55">
+          {tab.tor ? <TorMark size={12} /> : tab.private ? <L.VenetianMask size={12} /> : null}
+          {host}
+        </p>
+      </div>
+      <div className="mx-4 h-px bg-fg/[0.08]" />
+      <p className="flex h-[38px] shrink-0 items-center gap-2 px-4 text-[12px] text-fg/70">
+        <L.Gauge size={14} className="text-fg/50" />
+        {tab.asleep ? "Sleeping, memory freed" : mem === undefined ? <span className="tabcard-shimmer h-3 w-24 rounded-full" /> : mem === null ? "Memory usage unknown" : <>Memory usage: <b className="font-semibold">{mb(mem)}</b></>}
+      </p>
+    </div>
+  );
+}
+
+function Note({ text }: { text: string }) {
+  return (
+    <div className="flex h-full flex-col justify-between p-4">
+      <p className="flex gap-2.5 text-[13px] leading-relaxed">
+        <L.Info size={17} className="mt-0.5 shrink-0" style={{ color: "var(--accent)" }} />
+        <span className="line-clamp-3">{text}</span>
+      </p>
+      <div className="flex justify-end">
+        <button className="btn primary !h-8" onClick={() => close()}>
+          OK
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** the bookmarks that didn't fit on the bar */
 function MoreBookmarks({ items }: { items: { url: string; title: string }[] }) {
   return (

@@ -131,7 +131,7 @@ function Backgrounds() {
         <button className="mb-4 flex items-center gap-1.5 text-[13.5px] text-fg/60 hover:text-fg" onClick={() => setSub(null)}>
           <L.ChevronLeft size={16} /> Background
         </button>
-        <Title>{sub === "eywa" ? "eywa backgrounds" : sub === "colors" ? "Solid colours" : "Gradients"}</Title>
+        <Title>{sub === "eywa" ? "Eywa backgrounds" : sub === "colors" ? "Solid colours" : "Gradients"}</Title>
         <div className={`grid gap-4 ${sub === "colors" ? "grid-cols-4" : "grid-cols-3"}`}>
           {items.map((it) => (
             <Tile key={it.key} label={it.label} on={it.on} onClick={it.pick}>
@@ -156,7 +156,7 @@ function Backgrounds() {
         </div>
       </div>
       <div className={`grid grid-cols-2 gap-5 ${plain ? "pointer-events-none opacity-40" : ""}`}>
-        <Tile label="eywa backgrounds" on={!wall} onClick={() => setSub("eywa")}>
+        <Tile label="Eywa backgrounds" on={!wall} onClick={() => setSub("eywa")}>
           <span className="absolute inset-0" style={{ background: background(THEMES[0], null).css }} />
         </Tile>
         <Tile label={isPhoto ? "Your picture" : "Use your own"} on={isPhoto} onClick={() => file.current?.click()}>
@@ -278,8 +278,8 @@ function Cards() {
         </div>
         <div className="flex items-center gap-4 px-4 py-3.5">
           <div className="flex-1">
-            <p className="text-[14px]">The eywa wordmark</p>
-            <p className="mt-0.5 text-[12px] text-fg/50">The big “eywa” over the search.</p>
+            <p className="text-[14px]">The Eywa wordmark</p>
+            <p className="mt-0.5 text-[12px] text-fg/50">The big “Eywa” over the search.</p>
           </div>
           <Switch on={c.newtab?.wordmark ?? true} onChange={(v) => set({ custom: { ...c, newtab: { ...c.newtab, wordmark: v } } } as Partial<Settings>)} />
         </div>

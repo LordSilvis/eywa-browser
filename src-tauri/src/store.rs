@@ -56,6 +56,26 @@ pub struct Settings {
     pub profile: serde_json::Value,
     /// take tracking bits (utm_source, fbclid …) off links before the page loads
     pub strip_tracking: bool,
+    /// search suggestions while typing in the address bar (the typed text goes to duckduckgo)
+    pub search_suggestions: bool,
+    /// global privacy control: tell sites not to sell or share your data (Sec-GPC header)
+    pub gpc: bool,
+    /// "allow" | "private" | "block": third-party cookies aren't sent with requests to other sites
+    pub third_party_cookies: String,
+    /// accessibility: a ring around whatever has the keyboard focus on a page
+    pub focus_ring: bool,
+    /// go back / forward by swiping on the touchpad
+    pub swipe_nav: bool,
+    /// a little "copied" note when you copy a link
+    pub copy_toast: bool,
+    /// use the graphics card (off = --disable-gpu, after a restart)
+    pub hw_accel: bool,
+    /// the languages websites are asked for, in order ("de-DE", "en" …). empty = like windows
+    pub languages: Vec<String>,
+    /// "translate page" in the right-click menu (opens the page through google translate)
+    pub translate: bool,
+    /// the language pages are translated into
+    pub translate_to: String,
     /// the look you build yourself: browser style, accent, corners, density, tab style, toolbar buttons,
     /// new tab bits, custom css (see src/lib/custom.ts)
     pub custom: serde_json::Value,
@@ -95,23 +115,44 @@ impl Default for Settings {
             clear_on_exit: false,
             animations: "lively".into(),
             strip_tracking: true,
+            search_suggestions: true,
+            gpc: true,
+            third_party_cookies: "private".into(),
+            focus_ring: false,
+            swipe_nav: true,
+            copy_toast: true,
+            hw_accel: true,
+            languages: vec![],
+            translate: true,
+            translate_to: "en".into(),
             ask_download: true,
             profile: serde_json::json!({}),
             custom: serde_json::json!({}),
         }
     }
 }
+/// the search engines you can pick (same list as the settings page)
+const ENGINES: &[(&str, &str)] = &[
+    ("google", "https://www.google.com/search?q="),
+    ("eywa", "https://eywa.lol/search?q="),
+    ("duckduckgo", "https://duckduckgo.com/?q="),
+    ("brave", "https://search.brave.com/search?q="),
+    ("startpage", "https://www.startpage.com/do/search?q="),
+    ("ecosia", "https://www.ecosia.org/search?q="),
+    ("qwant", "https://www.qwant.com/?q="),
+    ("perplexity", "https://www.perplexity.ai/search?q="),
+    ("bing", "https://www.bing.com/search?q="),
+    ("yahoo", "https://search.yahoo.com/search?p="),
+    ("mojeek", "https://www.mojeek.com/search?q="),
+    ("yandex", "https://yandex.com/search/?text="),
+];
+
 impl Settings {
     /// the search url for some text typed in the address bar
     pub fn search_url(&self, q: &str) -> String {
         let q = url::form_urlencoded::byte_serialize(q.as_bytes()).collect::<String>();
-        match self.search.as_str() {
-            "duckduckgo" => format!("https://duckduckgo.com/?q={q}"),
-            "brave" => format!("https://search.brave.com/search?q={q}"),
-            "bing" => format!("https://www.bing.com/search?q={q}"),
-            "eywa" => format!("https://eywa.lol/search?q={q}"),
-            _ => format!("https://www.google.com/search?q={q}"),
-        }
+        let base = ENGINES.iter().find(|(id, _)| *id == self.search).map(|(_, u)| *u).unwrap_or(ENGINES[0].1);
+        format!("{base}{q}")
     }
 }
 

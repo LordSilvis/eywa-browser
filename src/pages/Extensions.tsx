@@ -26,7 +26,7 @@ export function ExtensionsPage() {
       const r = await invoke<{ installed: Extension[]; live: { ok?: boolean; error?: string } | null; name: string | null }>("ext_install", { input: link.trim() });
       setList(r.installed);
       setLink("");
-      setMsg(r.live && r.live.ok === false ? { ok: true, text: `${r.name ?? "It"} is installed. It loads in new tabs (restart eywa if it doesn't show up).` } : { ok: true, text: `${r.name ?? "Extension"} added.` });
+      setMsg(r.live && r.live.ok === false ? { ok: true, text: `${r.name ?? "It"} is installed. It loads in new tabs (restart Eywa if it doesn't show up).` } : { ok: true, text: `${r.name ?? "Extension"} added.` });
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
     }
@@ -73,7 +73,7 @@ export function ExtensionsPage() {
               <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={store("https://microsoftedge.microsoft.com/addons/Microsoft-Edge-Extensions-Home")}>
                 Edge Add-ons
               </button>
-              , then hit “Add to eywa” in the address bar.
+              , then hit “Add to Eywa” in the address bar.
             </p>
           </div>
         </nav>

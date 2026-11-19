@@ -9,6 +9,8 @@ import { background, ntLayout, themeById, useLook, useTheme, useWallpaper } from
 import { CometMark, Favicon } from "@/lib/ui";
 import { CustomizeNewTab, openCustomize } from "./NewTabCustomize";
 import { Sky } from "./Welcome";
+import { TorMark } from "@/overlay/Overlay";
+import { ParticleComet } from "@/lib/ParticleComet";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -145,7 +147,7 @@ function NormalTab() {
           </div>
         )}
         <div className="mb-6 mt-[7vh] flex min-h-[20px] items-center gap-3 [filter:drop-shadow(0_2px_14px_rgba(0,0,0,0.45))]">
-          {(customOf(settings).newtab?.wordmark ?? true) && (theme.pixel ? <span className="font-pixel text-[30px] tracking-tight">eywa</span> : <span className="serif text-[64px] leading-none">eywa</span>)}
+          {(customOf(settings).newtab?.wordmark ?? true) && (theme.pixel ? <span className="font-pixel text-[30px] tracking-tight">Eywa</span> : <span className="serif text-[64px] leading-none">Eywa</span>)}
         </div>
         <SearchBox placeholder={`Search with ${engine} or type a web address`} />
       </div>
@@ -183,22 +185,44 @@ function Stat({ value, unit, label, color }: { value: string; unit: string; labe
   );
 }
 
+/** private tab, comet style: the comet made of dots on the left, what private means on the right */
 function PrivateTab() {
   return (
-    <div className="flex h-screen items-center justify-center bg-[#1b1530] px-6 text-white">
-      <div className="max-w-[560px]">
-        <div className="flex items-center gap-3">
-          <span className="grid h-12 w-12 place-items-center rounded-full bg-[#8b5cf6]/30">
-            <Detective size={26} weight="fill" className="text-[#d8b4ff]" />
-          </span>
-          <h1 className="serif text-[44px] leading-none">Private tab</h1>
+    <div className="private-page relative flex h-screen items-center justify-center overflow-hidden px-10 text-white">
+      {/* the comet sky, quieter than on the normal new tab */}
+      <div className="absolute inset-0 opacity-60">
+        <Sky />
+      </div>
+      <span className="tor-orb tor-orb-a !opacity-30" />
+      <div className="relative z-10 flex w-full max-w-[1100px] items-center justify-center gap-16">
+        <div className="hidden shrink-0 md:block">
+          <ParticleComet size={380} />
         </div>
-        <p className="mt-4 text-[14px] leading-relaxed text-white/75">
-          eywa doesn't keep this tab's history, cookies or site data. When you close it, it's gone. Downloads and bookmarks you make stay.
-        </p>
-        <p className="mt-2 text-[14px] leading-relaxed text-white/75">Sites, your internet provider and your network (school, work) can still see what you visit. Private isn't the same as anonymous.</p>
-        <div className="mt-7">
-          <SearchBox placeholder="Search privately or type a web address" dark />
+        <div className="welcome-rise max-w-[560px]">
+          <p className="flex items-center gap-2 text-[13px] font-medium text-white/50">
+            <Detective size={15} weight="fill" /> Private tab
+          </p>
+          <h1 className="mt-3 text-[30px] font-semibold tracking-[-0.02em]">You're private now</h1>
+          <p className="mt-4 text-[14.5px] leading-relaxed text-white/75">Eywa keeps no history, cookies or site data from this tab on this PC.</p>
+          <p className="mt-3 text-[14.5px] leading-relaxed text-white/75">Private doesn't make you invisible to the sites you visit, your network or trackers that don't need cookies. Your Shields still block ads and trackers here.</p>
+          <p className="mt-5 text-[14px] text-white/75">Eywa doesn't keep:</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-[14px] text-white/75">
+            <li>Your browsing history</li>
+            <li>Cookies and site data</li>
+            <li>What you type into forms</li>
+          </ul>
+          <div className="mt-6">
+            <SearchBox placeholder="Search privately or type a web address" dark />
+          </div>
+          <button className="mt-5 flex w-full items-start gap-3 rounded-2xl bg-white/[0.05] p-4 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.08]" onClick={() => invoke("tab_new_tor").catch(() => {})}>
+            <span className="mt-0.5 text-[#d6b4ff]">
+              <TorMark size={18} />
+            </span>
+            <span>
+              <span className="block text-[14px] font-semibold">Hide your IP address too</span>
+              <span className="mt-1 block text-[13px] leading-relaxed text-white/60">A private tab with Tor sends pages through the Tor network, so sites don't see where you are.</span>
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -244,7 +268,7 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
         <div className="welcome-rise mb-8 flex items-center gap-3">
           <CometMark size={40} />
-          <span className="serif text-[58px] leading-none">eywa</span>
+          <span className="serif text-[58px] leading-none">Eywa</span>
         </div>
         <form
           className="welcome-rise w-full max-w-[680px] rounded-[22px] border p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)] backdrop-blur-xl"
@@ -366,7 +390,7 @@ function BlockTab({ sites, stats, engine, bgCss, version }: SkinProps) {
           <MenuButton onClick={() => invoke("go", { input: "eywa://settings" })}>Options…</MenuButton>
         </div>
       </div>
-      <span className="absolute bottom-2 left-3 z-10 text-[15px] [text-shadow:2px_2px_0_#3f3f3f]">eywa {version}</span>
+      <span className="absolute bottom-2 left-3 z-10 text-[15px] [text-shadow:2px_2px_0_#3f3f3f]">Eywa {version}</span>
       {stats && <span className="absolute bottom-2 right-3 z-10 text-[15px] [text-shadow:2px_2px_0_#3f3f3f]">{stats.blocked.toLocaleString()} ads & trackers blocked</span>}
     </div>
   );
@@ -393,7 +417,7 @@ function ClassicTab({ sites, stats, engine, bgCss }: SkinProps) {
     <div className="c06 min-h-screen">
       <div className="pixelated h-[190px]" style={{ background: bgCss.replace("center bottom", "center 62%") }} />
       <div className="c06-nav">
-        <span className="c06-logo">eywa</span>
+        <span className="c06-logo">Eywa</span>
         {nav.map(([n, u]) => (
           <button key={n} onClick={() => invoke("go", { input: u })}>
             {n}
@@ -451,7 +475,7 @@ function ClassicTab({ sites, stats, engine, bgCss }: SkinProps) {
           )}
         </div>
       </div>
-      <p className="pb-6 text-center text-[10px] text-[#777]">eywa · a browser with shields up</p>
+      <p className="pb-6 text-center text-[10px] text-[#777]">Eywa · a browser with shields up</p>
     </div>
   );
 }
@@ -485,7 +509,7 @@ function DesktopTab({ skin, sites, stats, engine, bgCss, custom }: SkinProps & {
       <div className="desk-win">
         <div className="desk-title">
           <CometMark size={16} />
-          <span>eywa – Search</span>
+          <span>Eywa – Search</span>
         </div>
         <div className={skin === "seven" ? "desk-body p-4" : "p-4"}>
           <p className="mb-2 text-[12px] text-[#222]">Type what you're looking for, or a web address:</p>
@@ -518,7 +542,7 @@ function DesktopTab({ skin, sites, stats, engine, bgCss, custom }: SkinProps & {
           ) : (
             <>
               <CometMark size={skin === "w98" ? 14 : 18} />
-              eywa
+              Eywa
             </>
           )}
         </button>
@@ -584,7 +608,7 @@ function SpotlightTab({ sky, sites, engine, bgCss, pixelated, wordmark }: SkinPr
         {wordmark && (
           <div className="welcome-rise mb-9 flex items-center gap-4">
             <CometMark size={64} />
-            <span className="text-[86px] font-semibold leading-none tracking-[-0.04em]">eywa</span>
+            <span className="text-[86px] font-semibold leading-none tracking-[-0.04em]">Eywa</span>
           </div>
         )}
         <div className="welcome-rise w-full max-w-[720px]" style={{ animationDelay: "0.06s" }}>
@@ -599,7 +623,7 @@ function SpotlightTab({ sky, sites, engine, bgCss, pixelated, wordmark }: SkinPr
         )}
       </div>
       <button className="absolute bottom-5 right-5 z-30 flex h-10 items-center gap-2 rounded-full px-4 text-[13px] font-medium shadow-[0_8px_24px_-10px_rgba(0,0,0,0.6)]" style={{ background: "var(--accent)", color: "var(--page)" }} onClick={() => openCustomize()}>
-        <PaintBrush size={15} weight="bold" /> Customize eywa
+        <PaintBrush size={15} weight="bold" /> Customize Eywa
       </button>
     </div>
   );
@@ -639,7 +663,7 @@ function FeedTab({ sky, sites, engine, bgCss, pixelated, feeds, showNews }: Skin
       <div className="relative z-10 mx-auto max-w-[1180px] px-8 pb-24">
         <div className="flex items-center gap-3 pt-8">
           <CometMark size={46} />
-          <span className="text-[34px] font-semibold tracking-[-0.03em]">eywa</span>
+          <span className="text-[34px] font-semibold tracking-[-0.03em]">Eywa</span>
         </div>
         <div className="mx-auto mt-10 max-w-[760px]">
           <BigSearch engine={engine} />

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "eywa Installer",
+  "productName": "Eywa Installer",
   "mainBinaryName": "eywa-installer",
-  "version": "0.7.2",
+  "version": "0.8.4",
   "identifier": "lol.eywa.installer",
   "build": {
     "frontendDist": "./ui"
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "eywa Setup",
+        "title": "Eywa Setup",
         "width": 760,
         "height": 480,
         "resizable": false,

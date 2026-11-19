@@ -11,3 +11,4 @@ installer/gen
 installer/payload/*.exe
 installer/target
 src-tauri/tauri.machine.json
+src-tauri/tor/

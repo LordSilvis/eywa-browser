@@ -8,7 +8,7 @@ const now = Date.now();
 function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
-const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "comet", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", strip_tracking: true, custom: {} };
+const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "comet", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", strip_tracking: true, search_suggestions: true, gpc: true, third_party_cookies: "private", focus_ring: false, swipe_nav: true, copy_toast: true, hw_accel: true, languages: ["de-DE", "de", "en"], translate: true, translate_to: "de", custom: {} };
 const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
@@ -29,7 +29,7 @@ const history: HistoryItem[] = [
   { id: 6, url: "https://open.spotify.com/", title: "Spotify", at: now - 100_000_000 },
 ];
 const bookmarks: Bookmark[] = [
-  { id: 1, url: "https://eywa.lol/", title: "eywa", pos: 1 },
+  { id: 1, url: "https://eywa.lol/", title: "Eywa", pos: 1 },
   { id: 2, url: "https://github.com/", title: "GitHub", pos: 2 },
   { id: 3, url: "https://www.youtube.com/", title: "YouTube", pos: 3 },
   { id: 4, url: "https://www.reddit.com/", title: "reddit", pos: 4 },
@@ -93,6 +93,20 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         return { on: true, last: Date.now(), error: null, busy: false };
       case "sync_now":
       case "sync_stop":
+        return null;
+      case "tor_take_next":
+        return null;
+      case "save_url":
+        return null;
+      case "is_default":
+        return false;
+      case "tor_status":
+        return { running: true, progress: 45, ready: false, error: null };
+      case "tab_new_tor":
+        return 9;
+      case "tabs_closed":
+        return [{ url: "https://github.com/", title: "GitHub" }, { url: "https://www.youtube.com/", title: "YouTube" }];
+      case "site_clear":
         return null;
       case "clean_link":
         return String(a.url).replace(/[?&](utm_[^&]+|fbclid=[^&]+|si=[^&]+)/g, "");
@@ -183,7 +197,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.7.2", os: "windows" };
+        return { version: "0.8.4", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

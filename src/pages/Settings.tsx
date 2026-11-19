@@ -1198,6 +1198,10 @@ function About() {
               </button>
             )}
           </div>
+          <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "eywa://whats-new" })}>
+            <span className="flex-1">What's new in Eywa</span>
+            <Sparkle size={16} className="text-fg/50" />
+          </button>
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/support" })}>
             <span className="flex-1">Get help with Eywa</span>
             <ArrowSquareOut size={16} className="text-fg/50" />
@@ -1303,7 +1307,7 @@ function Credits() {
 
 const SHORTCUTS: [string, string][] = [
   ["New tab", "Ctrl+T"],
-  ["New private tab", "Ctrl+Shift+N"],
+  ["New private window", "Ctrl+Shift+N"],
   ["New private tab with Tor", "Shift+Alt+N"],
   ["Screenshot of the whole page", "Ctrl+Shift+S"],
   ["Reopen closed tab", "Ctrl+Shift+T"],

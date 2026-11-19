@@ -13,6 +13,7 @@ import { ShieldsPage } from "./ShieldsPage";
 import { Welcome } from "./Welcome";
 import { TorPage } from "./TorPage";
 import { PlayerPage } from "./Player";
+import { WhatsNew } from "./WhatsNew";
 
 export function Pages({ page }: { page: string }) {
   useEffect(() => {
@@ -37,6 +38,8 @@ export function Pages({ page }: { page: string }) {
       return <TorPage />;
     case "player":
       return <PlayerPage />;
+    case "whats-new":
+      return <WhatsNew />;
     default:
       return <NewTab />;
   }

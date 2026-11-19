@@ -142,6 +142,26 @@ static HTTP: Lazy<reqwest::Client> = Lazy::new(|| reqwest::Client::builder().tim
 // plain windows box. when an installer or update runs it (with /UPDATE, _?=…), it goes straight to the real one
 
 static UNINSTALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// this eywa is a private window (started with --private-window): its own app window next to the normal one,
+/// every tab private, nothing of it is written down (session, settings, history)
+static PRIVATE_WINDOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn is_private_window() -> bool {
+    PRIVATE_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// open a private window: a second eywa next to this one (like brave's / comet's "new private window")
+#[tauri::command]
+async fn window_private(wv: Webview, url: Option<String>) -> R<()> {
+    guard(&wv)?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--private-window");
+    if let Some(u) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+        cmd.arg(u);
+    }
+    cmd.spawn().map_err(|e| format!("The private window didn't open: {e}"))?;
+    Ok(())
+}
 
 /// eywa's folder's own uninstaller (the one the setup put there)
 fn uninstaller_exe() -> Option<std::path::PathBuf> {
@@ -1639,7 +1659,7 @@ async fn window_action(wv: Webview, app: AppHandle, action: String) -> R<bool> {
 #[tauri::command]
 async fn app_info(wv: Webview, app: AppHandle, b: B<'_>) -> R<Value> {
     guard(&wv)?;
-    Ok(json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "portable": portable_dir().is_some(), "everyone": per_machine(), "downloads": b.downloads.display().to_string() }))
+    Ok(json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "portable": portable_dir().is_some(), "everyone": per_machine(), "downloads": b.downloads.display().to_string(), "privateWindow": is_private_window() }))
 }
 
 /// open urls given on the command line (a link clicked in another app, an .html file double-clicked)
@@ -1671,10 +1691,13 @@ pub fn run() {
         }
         UNINSTALL.store(true, std::sync::atomic::Ordering::SeqCst);
     }
+    if args.iter().any(|a| a == "--private-window") {
+        PRIVATE_WINDOW.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     let uninstalling = UNINSTALL.load(std::sync::atomic::Ordering::SeqCst);
     let builder = tauri::Builder::default();
-    // the uninstall window runs on its own, next to an open eywa
-    let builder = if uninstalling { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    // the uninstall window and private windows run on their own, next to an open eywa
+    let builder = if uninstalling || is_private_window() { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(w) = app.get_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
@@ -1717,14 +1740,17 @@ pub fn run() {
             shields::start(data.clone(), store.settings.lock().block_cookie_banners);
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
+            let private_window = is_private_window();
             // tor tabs leave nothing behind: their profile from last time goes
             if let Some(d) = tor::profile_dir(app.handle()) {
                 let _ = std::fs::remove_dir_all(d);
             }
-            start_sync_loop(app.handle().clone(), browser.clone());
+            if !private_window {
+                start_sync_loop(app.handle().clone(), browser.clone());
+            }
 
             let window = tauri::window::WindowBuilder::new(app, "main")
-                .title("Eywa")
+                .title(if private_window { "Eywa (Private)" } else { "Eywa" })
                 .inner_size(1320.0, 840.0)
                 .min_inner_size(720.0, 480.0)
                 .decorations(false)
@@ -1767,7 +1793,7 @@ pub fn run() {
                 // give the ui a moment to report the content area first
                 std::thread::sleep(Duration::from_millis(250));
                 let session = b.store.load_session();
-                let restore = b.store.settings.lock().restore_session;
+                let restore = b.store.settings.lock().restore_session && !is_private_window();
                 let mut opened = 0;
                 if restore {
                     // known workspaces only (one may have been deleted)
@@ -1793,7 +1819,20 @@ pub fn run() {
                     opened += 1;
                 }
                 // the very first start: the welcome page (look, theme, default browser)
-                if !b.store.settings.lock().welcomed {
+                // after an update: what's new (not on the very first start, that's the welcome page)
+                if !is_private_window() {
+                    let now = h.package_info().version.to_string();
+                    let file = b.store.dir.join("seen-version");
+                    let seen = std::fs::read_to_string(&file).unwrap_or_default();
+                    if seen.trim() != now {
+                        let _ = std::fs::write(&file, &now);
+                        if b.store.settings.lock().welcomed {
+                            let _ = b.open(&h, Url::parse("eywa://whats-new").unwrap(), true);
+                            opened += 1;
+                        }
+                    }
+                }
+                if !b.store.settings.lock().welcomed && !is_private_window() {
                     let _ = b.open(&h, Url::parse("eywa://welcome").unwrap(), true);
                 } else if opened == 0 {
                     let _ = b.open(&h, Url::parse("eywa://newtab").unwrap(), true);
@@ -1823,7 +1862,7 @@ pub fn run() {
             });
 
             // "clear on exit" from last time: cookies and cache go once a tab is up
-            if browser.store.dir.join("clear-pending").exists() {
+            if !private_window && browser.store.dir.join("clear-pending").exists() {
                 let b = browser.clone();
                 let h = handle.clone();
                 std::thread::spawn(move || {
@@ -1893,6 +1932,9 @@ pub fn run() {
             if let WindowEvent::CloseRequested { .. } = event {
                 tor::stop();
                 let app = window.app_handle();
+                if is_private_window() {
+                    return;
+                }
                 if let Some(b) = app.try_state::<Arc<Browser>>() {
                     b.save_session();
                     // clear on exit: history now, cookies + cache right after the next start (they need a running webview)
@@ -1974,6 +2016,7 @@ pub fn run() {
             theme_sync,
             settings_reset,
             tab_memory,
+            window_private,
             open_proxy_settings,
             import_sources,
             import_run,

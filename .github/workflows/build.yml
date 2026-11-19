@@ -89,11 +89,19 @@ jobs:
         run: |
           if [ "${{ matrix.arch }}" = "x86" ]; then tarch=i686; else tarch=x86_64; fi
           base=https://dist.torproject.org/torbrowser
-          ver=$(curl -fsSL "$base/" | grep -oE 'href="[0-9]+\.[0-9]+(\.[0-9]+)?/"' | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -V | tail -1)
-          f="tor-expert-bundle-windows-$tarch-$ver.tar.gz"
-          curl -fsSL -o "$f" "$base/$ver/$f"
-          curl -fsSL -o sums.txt "$base/$ver/sha256sums-signed-build.txt"
-          grep " $f\$" sums.txt | sha256sum -c -
+          # the newest version folder that really has the bundle (a fresh folder can still be empty)
+          vers=$(curl -fsSL "$base/" | grep -oE 'href="[0-9]+\.[0-9]+(\.[0-9]+)?/"' | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vr | head -6)
+          f=""
+          for v in $vers; do
+            cand="tor-expert-bundle-windows-$tarch-$v.tar.gz"
+            if curl -fsSL -o "$cand" "$base/$v/$cand"; then
+              for sums in sha256sums-signed-build.txt sha256sums-unsigned-build.txt; do
+                curl -fsSL -o sums.txt "$base/$v/$sums" && grep -q " $cand\$" sums.txt && break
+              done
+              if grep " $cand\$" sums.txt | sha256sum -c -; then f="$cand"; break; fi
+            fi
+          done
+          if [ -z "$f" ]; then echo "::warning::no tor bundle found, building without tor"; exit 0; fi
           mkdir -p src-tauri/tor
           tar xzf "$f" -C src-tauri/tor
           ls src-tauri/tor src-tauri/tor/tor

@@ -197,7 +197,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.8.4", os: "windows" };
+        return { version: "0.8.5", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

@@ -98,7 +98,7 @@ pub struct Browser {
     pub dl_recent: Mutex<HashMap<u32, std::time::Instant>>,
 }
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")
@@ -321,7 +321,7 @@ impl Browser {
     }
 
     pub fn open_full(self: &Arc<Self>, app: &AppHandle, target: Url, activate: bool, private: bool, tor: bool) -> Result<u32, String> {
-        let private = private || tor;
+        let private = private || tor || crate::is_private_window();
         let id = {
             let mut g = self.inner.lock();
             let id = g.next_id;
@@ -618,6 +618,11 @@ impl Browser {
         self.pending.lock().remove(&label(id));
         if let Some(wv) = app.get_webview(&label(id)) {
             let _ = wv.close();
+        }
+        if next.is_none() && crate::is_private_window() {
+            // a private window goes away with its last tab
+            app.exit(0);
+            return;
         }
         if next.is_none() {
             // last tab closed: a fresh new tab instead of an empty window

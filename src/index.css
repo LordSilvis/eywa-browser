@@ -2077,3 +2077,317 @@ input.seek::-webkit-slider-thumb {
     animation: none;
   }
 }
+
+/* ── eywa://whats-new ── */
+.wn-text h1,
+.wn-text > p:first-of-type {
+  animation: wn-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wn-text > p:first-of-type {
+  animation-delay: 60ms;
+}
+.wn-step {
+  animation: wn-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wn-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(6px);
+  }
+}
+.wn-stage {
+  box-shadow: 0 40px 90px -40px rgba(0, 0, 0, 0.8);
+  transition: background 0.8s ease;
+}
+.wn-stars {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(1px 1px at 12% 20%, #fff8, transparent),
+    radial-gradient(1px 1px at 72% 14%, #fff9, transparent),
+    radial-gradient(1.5px 1.5px at 88% 62%, #fff7, transparent),
+    radial-gradient(1px 1px at 30% 80%, #fff6, transparent),
+    radial-gradient(1px 1px at 52% 40%, #fff5, transparent);
+  animation: wn-twinkle 5s ease-in-out infinite alternate;
+}
+@keyframes wn-twinkle {
+  to {
+    opacity: 0.4;
+  }
+}
+.wn-art {
+  animation: wn-art 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes wn-art {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(14px);
+  }
+}
+.wn-pop {
+  animation: wn-pop 0.6s 0.25s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes wn-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(10px);
+  }
+}
+.wn-row {
+  animation: wn-in 0.4s ease both;
+}
+.wn-cursor {
+  animation: wn-cursor 1.2s 0.1s cubic-bezier(0.3, 0.9, 0.3, 1) both;
+}
+@keyframes wn-cursor {
+  from {
+    transform: translate(60px, 50px);
+    opacity: 0;
+  }
+}
+.wn-swap {
+  background: rgba(255, 255, 255, 0.12);
+  animation: wn-swap 0.6s ease both;
+}
+@keyframes wn-swap {
+  0% {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  50% {
+    background: rgba(255, 180, 120, 0.6);
+  }
+  100% {
+    background: rgba(255, 255, 255, 0.3);
+  }
+}
+.wn-focus {
+  animation: wn-focus 1.6s 0.6s ease-in-out infinite alternate;
+}
+@keyframes wn-focus {
+  to {
+    box-shadow: 0 0 0 2px #4c9dff, 0 0 0 5px rgba(76, 157, 255, 0.25);
+  }
+}
+.wn-ring {
+  transform: rotate(-90deg);
+}
+.wn-ring circle {
+  stroke-dashoffset: 129;
+  animation: wn-ring 9s linear forwards;
+}
+@keyframes wn-ring {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.wn-strip {
+  scrollbar-width: none;
+}
+.wn-card {
+  animation: wn-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition:
+    transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
+    box-shadow 0.25s;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.wn-card:hover {
+  transform: translateY(-3px);
+}
+.wn-card.on {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 14px 30px -12px rgba(0, 0, 0, 0.7);
+}
+.wn-mini {
+  transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.wn-card:hover .wn-mini,
+.wn-card.on .wn-mini {
+  transform: translateY(-6px) rotate(-3deg);
+}
+.wn-progress {
+  animation: wn-progress 9s linear forwards;
+}
+@keyframes wn-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.wn-arrow {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+  transition:
+    transform 0.15s,
+    background 0.2s;
+}
+.wn-arrow:hover {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.wn-arrow:active {
+  transform: scale(0.93);
+}
+[data-private-window] {
+  --accent: #b388ff !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-text *,
+  .wn-art,
+  .wn-pop,
+  .wn-card,
+  .wn-row,
+  .wn-cursor {
+    animation: none !important;
+  }
+}
+
+/* ── what's new, comet edition: sky, real pictures, glass ── */
+.wn-sky {
+  background: url("/comet-sky.jpg") 30% 40% / cover no-repeat;
+  opacity: 0.55;
+  animation: wn-drift 40s ease-in-out infinite alternate;
+}
+@keyframes wn-drift {
+  to {
+    transform: scale(1.06) translate(-1.5%, 1%);
+  }
+}
+.wn-tint {
+  transition: background 1s ease;
+}
+.wn-glow {
+  opacity: 0.55;
+  transition: background 1s ease;
+  animation: wn-breathe 6s ease-in-out infinite alternate;
+}
+@keyframes wn-breathe {
+  to {
+    opacity: 0.85;
+    transform: scale(1.04);
+  }
+}
+.wn-frame {
+  box-shadow:
+    0 50px 100px -40px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+  transform: perspective(1600px) rotateY(-7deg) rotateX(3deg);
+  transition: transform 0.6s cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: wn-frame-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.wn-stage:hover .wn-frame {
+  transform: perspective(1600px) rotateY(0) rotateX(0);
+}
+@keyframes wn-frame-in {
+  from {
+    opacity: 0;
+    transform: perspective(1600px) rotateY(-16deg) rotateX(6deg) translateY(24px) scale(0.94);
+    filter: blur(8px);
+  }
+}
+.wn-shot {
+  animation: wn-kenburns 9s ease-in-out both;
+}
+@keyframes wn-kenburns {
+  0%,
+  12% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.32);
+  }
+}
+.wn-spot {
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.7),
+    0 0 40px 8px rgba(165, 200, 255, 0.35);
+  opacity: 0;
+  animation: wn-spot 2.4s 1.2s ease-out 3;
+  pointer-events: none;
+}
+@keyframes wn-spot {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+}
+.wn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff, #e1e9f7);
+  color: #0b0d13;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: 0 16px 44px -12px rgba(165, 200, 255, 0.7);
+  transition:
+    transform 0.15s,
+    box-shadow 0.2s;
+}
+.wn-pill:hover {
+  box-shadow: 0 18px 54px -10px rgba(165, 200, 255, 0.95);
+}
+.wn-pill:active,
+.wn-ghost:active {
+  transform: scale(0.97);
+}
+.wn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  font-size: 14px;
+  font-weight: 500;
+  transition: background 0.2s;
+}
+.wn-ghost:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+.wn .wn-arrow {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+}
+.wn .wn-arrow:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.wn .wn-card.on .wn-mini {
+  transform: translateY(-8px) rotate(-4deg);
+}
+.wn .wn-ring circle {
+  stroke-dasharray: 142;
+  stroke-dashoffset: 142;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-shot,
+  .wn-frame,
+  .wn-spot,
+  .wn-sky,
+  .wn-glow {
+    animation: none !important;
+  }
+}

@@ -54,7 +54,7 @@ pub fn start(app: &AppHandle) -> Result<u16, String> {
     let exe = exe(app).ok_or("Tor isn't part of this Eywa (the portable version doesn't have it). Install Eywa to use Tor tabs.")?;
     // a free port on this pc only
     let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).map_err(|e| e.to_string())?;
-    let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("tor-data");
+    let data = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join(if crate::is_private_window() { "tor-data-pw" } else { "tor-data" });
     let _ = std::fs::create_dir_all(&data);
     let geo = exe.parent().and_then(|p| p.parent()).map(|p| p.join("data"));
     let mut cmd = Command::new(&exe);
@@ -137,5 +137,7 @@ pub fn browser_args(port: u16) -> String {
 
 /// where tor tabs keep their (throwaway) browser profile
 pub fn profile_dir(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_local_data_dir().ok().map(|d| d.join("tor-profile"))
+    // a private window has its own (two eywas can't share one profile with different tor ports)
+    let name = if crate::is_private_window() { "tor-profile-pw" } else { "tor-profile" };
+    app.path().app_local_data_dir().ok().map(|d| d.join(name))
 }

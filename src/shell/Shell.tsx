@@ -16,6 +16,7 @@ import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download,
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
+import { privateWindow } from "@/lib/privateWindow";
 import { CORNER_PX, customOf, showTool } from "@/lib/custom";
 import * as L from "lucide-react";
 import { useTheme } from "@/lib/themes";
@@ -96,7 +97,7 @@ export function Shell() {
       /* fine */
     }
     if (Date.now() - last < 14 * 86_400_000) return;
-    const t = setTimeout(() => invoke<boolean>("is_default").then((d) => setAskDefault(!d)).catch(() => {}), 4000);
+    const t = setTimeout(() => privateWindow.then((pw) => (pw ? undefined : invoke<boolean>("is_default").then((d) => setAskDefault(!d)))).catch(() => {}), 4000);
     return () => clearTimeout(t);
   }, []);
   // tell rust where the page goes whenever the box moves or resizes
@@ -182,7 +183,7 @@ export function Shell() {
     [],
   );
   useEffect(() => {
-    invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => u && setUpdate(u)).catch(() => {});
+    privateWindow.then((pw) => (pw ? undefined : invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => { if (u) setUpdate(u); }))).catch(() => {});
     return on<{ version: string; ready?: boolean }>("update", setUpdate);
   }, []);
   useEffect(() => {
@@ -244,6 +245,8 @@ export function Shell() {
         case "new-tab":
           return invoke("tab_new", {});
         case "new-private":
+          return invoke("window_private", {}).catch(() => invoke("tab_new", { private: true }));
+        case "new-private-tab":
           return invoke("tab_new", { private: true });
         case "new-tor":
           return invoke("tab_new_tor").catch((err) => note(String(err)));
@@ -507,7 +510,7 @@ export function Shell() {
           <IUpdate size={15} /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 296, 836)}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 296, 870)}>
         <IMenu size={19} />
       </button>
       {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
@@ -686,7 +689,7 @@ export function Shell() {
                   <IUpdate size={15} /> Update
                 </button>
               )}
-              <button className="ib" title="Menu" onClick={toggle("menu", 296, 836)}>
+              <button className="ib" title="Menu" onClick={toggle("menu", 296, 870)}>
                 <IMenu size={19} />
               </button>
               {windowButtons}

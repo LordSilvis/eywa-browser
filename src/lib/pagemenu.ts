@@ -10,6 +10,7 @@ export function pageMenu(t: PageTarget): MenuItem[] {
       { id: "link-tab", label: "Open link in new tab" },
       { id: "link-glance", label: "Open link in Glance" },
       { id: "link-private", label: "Open link in private tab" },
+      { id: "link-private-window", label: "Open link in private window" },
       { id: "link-tor", label: "Open link in private tab with Tor" },
       { id: "link-split", label: "Open link in split view" },
       "sep",

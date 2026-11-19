@@ -224,11 +224,18 @@ impl Store {
     }
 
     pub fn save_settings(&self) {
+        // a private window changes settings for itself only
+        if crate::is_private_window() {
+            return;
+        }
         let s = self.settings.lock().clone();
         let _ = fs::write(self.dir.join("settings.json"), serde_json::to_vec_pretty(&s).unwrap_or_default());
     }
 
     pub fn save_stats(&self) {
+        if crate::is_private_window() {
+            return;
+        }
         let s = self.stats.lock().clone();
         let _ = fs::write(self.dir.join("stats.json"), serde_json::to_vec(&s).unwrap_or_default());
     }
@@ -237,6 +244,9 @@ impl Store {
         fs::read(self.dir.join("session.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn save_session(&self, s: &Session) {
+        if crate::is_private_window() {
+            return;
+        }
         let _ = fs::write(self.dir.join("session.json"), serde_json::to_vec(s).unwrap_or_default());
     }
 

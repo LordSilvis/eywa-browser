@@ -360,7 +360,8 @@ function Menu({ tab }: { tab: Tab | null }) {
       </button>
       {sep}
       {row(<L.SquarePlus {...ic} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
-      {row(<L.VenetianMask {...ic} />, "New private tab", "Ctrl+Shift+N", () => invoke("tab_new", { private: true }))}
+      {row(<L.AppWindow {...ic} />, "New private window", "Ctrl+Shift+N", () => invoke("window_private", {}))}
+      {row(<L.VenetianMask {...ic} />, "New private tab", "", () => invoke("tab_new", { private: true }))}
       {row(<TorMark size={16} />, "New private tab with Tor", "Shift+Alt+N", () => invoke("tab_new_tor").catch(() => invoke("tab_new", { url: "eywa://tor", private: true })))}
       {row(<L.RotateCcw {...ic} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
       {sep}
@@ -578,6 +579,7 @@ function PageMenu({ t }: { t: PageTarget }) {
     "link-tab": <L.SquareArrowOutUpRight size={15} />,
     "link-glance": <L.Eye size={15} />,
     "link-private": <L.VenetianMask size={15} />,
+    "link-private-window": <L.AppWindow size={15} />,
     "link-tor": <TorMark size={15} />,
     "link-split": <L.Columns2 size={15} />,
     "link-qr": <L.QrCode size={15} />,
@@ -610,6 +612,8 @@ function PageMenu({ t }: { t: PageTarget }) {
         return invoke("tab_new", { url: t.link, background: true });
       case "link-private":
         return invoke("tab_new", { url: t.link, private: true });
+      case "link-private-window":
+        return invoke("window_private", { url: t.link });
       case "link-split":
         return invoke("tab_new", { url: t.link, background: true }).then((nid) => invoke("tab_split", { other: nid }));
       case "link-glance":

@@ -470,7 +470,7 @@ function ClassicTab({ sites, stats, engine, bgCss }: SkinProps) {
           {box(
             "Did you know?",
             <p>
-              Press <b>Ctrl+Shift+N</b> for a private tab, or <b>Ctrl+Shift+A</b> to find any open tab.
+              Press <b>Ctrl+Shift+N</b> for a private window, or <b>Ctrl+Shift+A</b> to find any open tab.
             </p>,
           )}
         </div>

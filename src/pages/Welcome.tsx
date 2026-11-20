@@ -1,15 +1,15 @@
 // eywa://welcome — first start. four short steps: hello, bring your stuff, pick a look, default browser
 import { useEffect, useState } from "react";
 import { ArrowRight, Check } from "@phosphor-icons/react";
-import { invoke } from "@/lib/api";
+import { invoke, SEARCH_ENGINES } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { background, themeById, THEMES } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
-import { CometMark } from "@/lib/ui";
+import { CometMark, Favicon, Switch } from "@/lib/ui";
 
 const PICKS = ["comet", "nova", "eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
-const STEPS = ["Hello", "Import", "Look", "Default"];
+const STEPS = ["Hello", "Import", "Look", "Search", "Default"];
 
 export function Welcome() {
   const [s, set] = useSettings();
@@ -70,13 +70,13 @@ export function Welcome() {
         // the other steps: one centered column, a glass card in the middle, the buttons under it
         <main key={step} className="relative z-10 mx-auto flex w-full max-w-[780px] flex-1 flex-col items-center justify-center px-8 pb-14 text-center">
           <p className="welcome-rise text-[13px] font-medium uppercase tracking-[0.14em]" style={{ color: "var(--accent)" }}>
-            Step {step} of {STEPS.length - 1}
+            {`Step ${step} of ${STEPS.length - 1}`}
           </p>
           <h1 className="serif welcome-rise mt-3 text-[58px] leading-[0.95]" style={{ animationDelay: "0.05s" }}>
-            {step === 1 ? "Coming from another browser?" : step === 2 ? "Make it yours" : "Open links with Eywa?"}
+            {step === 1 ? "Coming from another browser?" : step === 2 ? "Make it yours" : step === 3 ? "Where should searches go?" : "Open links with Eywa?"}
           </h1>
           <p className="welcome-rise mt-3 max-w-[520px] text-[15px] leading-relaxed text-fg/60" style={{ animationDelay: "0.1s" }}>
-            {step === 1 ? "Bring your bookmarks, history and extensions over. It takes a few seconds." : step === 2 ? "Pick where your tabs go and a theme. You can change both any time." : "Then links from Discord, mails and other apps open here. Windows shows its Default apps page, pick Eywa under Web browser."}
+            {step === 1 ? "Bring your bookmarks, history and extensions over. It takes a few seconds." : step === 2 ? "Pick where your tabs go and a theme. You can change both any time." : step === 3 ? "Whatever you type in the address bar that isn't a web address goes to this search engine." : "Then links from Discord, mails and other apps open here. Windows shows its Default apps page, pick Eywa under Web browser."}
           </p>
 
           <div className="welcome-rise welcome-card mt-8 w-full rounded-[24px] p-5 text-left" style={{ animationDelay: "0.16s" }}>
@@ -96,12 +96,14 @@ export function Welcome() {
                   </div>
                   <p className="mb-2.5 mt-5 text-[12.5px] font-medium text-fg/55">Theme</p>
                   <div className="grid grid-cols-5 gap-2">
-                    {PICKS.slice(0, 10).map((id) => {
+                    {PICKS.map((id) => {
                       const t = THEMES.find((x) => x.id === id)!;
                       const bg = background(t, null);
                       return (
                         <button key={id} title={t.name} onClick={() => set({ theme: id })} className="group flex flex-col items-center gap-1">
-                          <span className={`block h-11 w-full rounded-lg ring-2 transition ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css, ["--tw-ring-color" as string]: s.theme === id ? "var(--accent)" : "rgb(var(--fg) / 0.08)" }} />
+                          <span className={`welcome-swatch block h-11 w-full overflow-hidden rounded-lg ring-2 transition ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css, ["--tw-ring-color" as string]: s.theme === id ? "var(--accent)" : "rgb(var(--fg) / 0.08)" }}>
+                            <img src={`/previews/theme-${id}.jpg`} alt="" draggable={false} className="h-full w-full object-cover object-left-top" onError={(e) => (e.currentTarget.style.display = "none")} />
+                          </span>
                           <span className={`text-[10.5px] ${s.theme === id ? "text-fg" : "text-fg/45 group-hover:text-fg/70"}`}>{t.name}</span>
                         </button>
                       );
@@ -115,6 +117,32 @@ export function Welcome() {
             )}
 
             {step === 3 && (
+              <div>
+                <div className="grid grid-cols-3 gap-2">
+                  {SEARCH_ENGINES.map((e, i) => (
+                    <button key={e.id} onClick={() => set({ search: e.id })} className="welcome-tile welcome-engine stagger flex items-center gap-3 rounded-xl p-2.5 text-left" data-on={s.search === e.id ? "" : undefined} style={{ animationDelay: `${i * 22}ms` }}>
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-fg/[0.07]">
+                        <Favicon url={e.url} size={20} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium">{e.name}</span>
+                        <span className="block truncate text-[11px] text-fg/40">{e.url.replace(/^https:\/\/(www\.)?/, "").split(/[/?]/)[0]}</span>
+                      </span>
+                      {s.search === e.id && <Check size={15} weight="bold" style={{ color: "var(--accent)" }} />}
+                    </button>
+                  ))}
+                </div>
+                <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-fg/[0.04]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-medium">Suggestions while you type</span>
+                    <span className="block text-[11.5px] text-fg/45">What you type is sent to DuckDuckGo for the suggestions.</span>
+                  </span>
+                  <Switch on={s.search_suggestions ?? true} label="Suggestions while you type" onChange={(v) => set({ search_suggestions: v })} />
+                </label>
+              </div>
+            )}
+
+            {step === 4 && (
               <div className="flex items-center gap-6">
                 <div className="w-[48%] shrink-0">
                   <Preview />
@@ -154,8 +182,30 @@ export function Welcome() {
   );
 }
 
-/** a little eywa window with the theme and tab layout you picked, live */
+/** what eywa really looks like with what you picked: a screenshot of the theme (or of the layout,
+ * if you moved the tabs), cross-fading when you change it. themes without a shot get the drawing */
 function Preview() {
+  const [s] = useSettings();
+  const [missing, setMissing] = useState<Record<string, boolean>>({});
+  if (!s) return null;
+  const t = themeById(s.theme);
+  const src = s.tabs === "top" ? `/previews/theme-${s.theme}.jpg` : s.theme === "comet" ? `/previews/layout-${s.tabs}.jpg` : null;
+  if (src && !missing[src])
+    return (
+      <div className="welcome-preview welcome-shot overflow-hidden rounded-[14px] ring-1 ring-white/10" style={{ background: t.strip }}>
+        <div className="relative aspect-[16/10]">
+          <img key={src} src={src} alt="" draggable={false} className="welcome-shot-img absolute inset-0 h-full w-full object-cover" onError={() => setMissing((m) => ({ ...m, [src]: true }))} />
+        </div>
+        <p className="py-1.5 text-center text-[10.5px] text-white/50" style={{ background: t.strip }}>
+          {t.name} · {LAYOUTS.find((l) => l.id === s.tabs)?.name}
+        </p>
+      </div>
+    );
+  return <DrawnPreview />;
+}
+
+/** a little eywa window drawn with boxes, with the theme and tab layout you picked */
+function DrawnPreview() {
   const [s] = useSettings();
   if (!s) return null;
   const t = themeById(s.theme);

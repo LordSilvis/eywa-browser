@@ -2,12 +2,13 @@
 import { useReorder } from "./reorder";
 import { useTabMotion } from "./motion";
 import { Detective } from "@phosphor-icons/react";
-import { invoke, tabTitle, type Tab } from "@/lib/api";
+import { invoke, tabTitle, type Tab, type TabGroup } from "@/lib/api";
+import { groupHex } from "./groups";
 import { openPanel } from "@/lib/panel";
 import { cardEnter, cardHide, cardLeave } from "./tabcard";
 import { usePrivateWindow } from "@/lib/privateWindow";
 import { useSettings } from "@/lib/hooks";
-import { VenetianMask } from "lucide-react";
+import { LayoutGrid, VenetianMask } from "lucide-react";
 import { Favicon } from "@/lib/ui";
 import { IClose, IPlus } from "@/lib/icons";
 
@@ -44,7 +45,33 @@ export function tabMenu(e: React.MouseEvent, t: Tab, workspaces = 1) {
   openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 230, 386 + Math.max(0, workspaces - 1) * 34, "left");
 }
 
-export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number }) {
+/** the coloured label in front of a group's tabs: click folds / unfolds, right-click edits */
+export function GroupChip({ g, count, vertical = false }: { g: TabGroup; count: number; vertical?: boolean }) {
+  return (
+    <button
+      data-nodrag
+      className={`grp-chip ${g.collapsed ? "folded" : ""} ${vertical ? "vertical" : ""} ${g.name ? "" : "dot"}`}
+      style={{ ["--grp" as string]: groupHex(g.color) }}
+      title={`${g.name || "Unnamed group"} · ${count} tab${count === 1 ? "" : "s"} · click to ${g.collapsed ? "open" : "fold"}, right-click to edit`}
+      onClick={(e) => {
+        e.stopPropagation();
+        invoke("group_set", { id: g.id, collapsed: !g.collapsed });
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openPanel({ kind: "groupmenu", group: g }, e.currentTarget, 290, 292, "left");
+      }}
+    >
+      <span className="grp-dot" />
+      {g.name && <span className="grp-name">{g.name}</span>}
+      {g.collapsed && <span className="grp-count">{count}</span>}
+    </button>
+  );
+}
+
+export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [] }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number; groups?: TabGroup[] }) {
+  const gOf = (id?: number | null) => (id ? groups.find((g) => g.id === id) : undefined);
   const pinned = new Set(tabs.filter((t) => t.pinned).map((t) => t.id));
   const pw = usePrivateWindow();
   const [settings] = useSettings();
@@ -68,7 +95,21 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
           <VenetianMask size={14} /> Private
         </span>
       )}
-      {shown.map((t) => (
+      <button
+        className="ib grp-btn mb-0.5 mr-1 shrink-0 !rounded-xl"
+        title="Tab groups"
+        data-nodrag
+        onClick={(e) => openPanel({ kind: "groups" }, e.currentTarget, 300, 120 + groups.length * 44, "left")}
+      >
+        <LayoutGrid size={16} />
+      </button>
+      {shown.map((t, i) => {
+        const g = gOf(t.group);
+        const prevG = i > 0 ? shown[i - 1].group : null;
+        const chip = g && prevG !== g.id ? <GroupChip key={`g${g.id}`} g={g} count={tabs.filter((x) => x.group === g.id).length} /> : null;
+        // a folded group shows only its label (and the open tab, if it's in there)
+        if (g?.collapsed && t.id !== active && !t.ghost) return chip;
+        return [chip, (
         <div
           key={t.id}
           data-tab={t.ghost ? undefined : ""}
@@ -83,9 +124,10 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
           onAuxClick={(e) => e.button === 1 && close(t.id)}
           onContextMenu={(e) => tabMenu(e, t, workspaces)}
           data-nodrag
-          className={`htab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${r.dragging === t.id ? "dragging" : ""} ${t.ghost ? "closing" : ""} ${t.fresh ? "opening" : ""}`}
-          style={{ ...(t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }), ...r.style(t.id) }}
+          className={`htab ${g ? "grouped" : ""} ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${r.dragging === t.id ? "dragging" : ""} ${t.ghost ? "closing" : ""} ${t.fresh ? "opening" : ""}`}
+          style={{ ...(t.pinned ? { flex: "0 0 42px", justifyContent: "center", padding: 0 } : { flex: "1 1 220px", maxWidth: 236, minWidth: t.id === active ? 90 : 44 }), ...(g ? { ["--grp" as string]: groupHex(g.color) } : {}), ...r.style(t.id) }}
         >
+          {g && <span className="grp-line" />}
           <span className="grid h-4 w-4 shrink-0 place-items-center">
             <TabIcon t={t} />
           </span>
@@ -120,7 +162,8 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces }: { tabs: Ta
           )}
           {t.loading && <span className="tab-load" />}
         </div>
-      ))}
+        )];
+      })}
       <button className="ib mb-0.5 ml-1 shrink-0 !rounded-full" title="New tab (Ctrl+T)" data-nodrag onClick={() => invoke("tab_new", {})}>
         <IPlus size={16} />
       </button>

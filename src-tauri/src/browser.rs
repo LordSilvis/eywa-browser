@@ -46,7 +46,21 @@ pub struct Tab {
     /// ambient mode: the colour of the video playing in it right now
     #[serde(default)]
     pub vtint: Option<String>,
+    /// the tab group it's in
+    #[serde(default)]
+    pub group: Option<u32>,
 }
+
+/// a tab group: a coloured label in the tab strip, tabs of it sit together and can fold away
+#[derive(Clone, Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+pub struct Group {
+    pub id: u32,
+    pub name: String,
+    pub color: String,
+    pub collapsed: bool,
+}
+pub const GROUP_COLORS: &[&str] = &["teal", "blue", "violet", "pink", "red", "orange", "yellow", "green", "grey"];
 
 #[derive(Clone, Copy, Default, Serialize)]
 pub struct Bounds {
@@ -78,6 +92,8 @@ pub struct Inner {
     pub tab_rects: HashMap<u32, Bounds>,
     /// rounded corners of the page (the theme decides, 0 = square)
     pub radius: f64,
+    pub groups: Vec<Group>,
+    pub next_group: u32,
 }
 
 pub struct Browser {
@@ -225,8 +241,11 @@ impl Browser {
 
     /// everything the ui needs to draw the tab list
     pub fn snapshot(&self) -> serde_json::Value {
-        let g = self.inner.lock();
-        serde_json::json!({ "tabs": g.tabs, "active": g.active, "fullscreen": g.fullscreen, "split": g.split, "workspace": g.workspace })
+        let mut g = self.inner.lock();
+        // groups without tabs go away
+        let used: std::collections::HashSet<u32> = g.tabs.iter().filter_map(|t| t.group).collect();
+        g.groups.retain(|x| used.contains(&x.id));
+        serde_json::json!({ "tabs": g.tabs, "active": g.active, "fullscreen": g.fullscreen, "split": g.split, "workspace": g.workspace, "groups": g.groups })
     }
 
     /// tell the ui (and the popup layer) something changed. blocked-counters change a lot, those are batched
@@ -267,10 +286,12 @@ impl Browser {
         let kept: Vec<&Tab> = g.tabs.iter().filter(|t| !t.private).collect();
         let tabs: Vec<String> = kept.iter().map(|t| t.url.clone()).collect();
         let workspaces: Vec<u32> = kept.iter().map(|t| t.workspace).collect();
+        let tab_groups: Vec<Option<u32>> = kept.iter().map(|t| t.group).collect();
+        let groups = g.groups.clone();
         let active = g.active.and_then(|a| kept.iter().position(|t| t.id == a)).unwrap_or(0);
         let workspace = g.workspace;
         drop(g);
-        self.store.save_session(&crate::store::Session { tabs, active, workspaces, workspace });
+        self.store.save_session(&crate::store::Session { tabs, active, workspaces, workspace, tab_groups, groups });
     }
 
     pub fn update<F: FnOnce(&mut Tab)>(&self, id: u32, f: F) {
@@ -368,7 +389,7 @@ impl Browser {
         {
             let mut g = self.inner.lock();
             let workspace = g.workspace;
-            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, tor, workspace, tint: None, vtint: None });
+            g.tabs.push(Tab { id, url: target.to_string(), title: String::new(), favicon: None, loading: true, can_back: false, can_forward: false, blocked: 0, zoom: 1.0, pinned: false, audible: false, muted: false, private, asleep: false, tor, workspace, tint: None, vtint: None, group: None });
             if activate || g.active.is_none() {
                 g.active = Some(id);
             }
@@ -946,17 +967,47 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
     let me2 = me.clone();
     let app2 = app.clone();
     let _ = wv.eval_with_callback(
-        r#"JSON.stringify({f:(function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');return l?l.href:(location.protocol.indexOf('http')===0?location.origin+'/favicon.ico':'')})(),b:!!(window.navigation&&navigation.canGoBack),n:!!(window.navigation&&navigation.canGoForward),a:Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.muted}),t:(function(){var m=document.querySelector('meta[name="theme-color"]');if(m&&m.content)return m.content;var e=document.body||document.documentElement;var c=getComputedStyle(e).backgroundColor;if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')c=getComputedStyle(document.documentElement).backgroundColor;return c})(),p:document.contentType})"#,
+        r#"JSON.stringify({f:(function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');return l?l.href:(location.protocol.indexOf('http')===0?location.origin+'/favicon.ico':'')})(),b:!!(window.navigation&&navigation.canGoBack),n:!!(window.navigation&&navigation.canGoForward),a:Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.muted}),t:(function(){var m=document.querySelector('meta[name="theme-color"]');if(m&&m.content)return m.content;var e=document.body||document.documentElement;var c=getComputedStyle(e).backgroundColor;if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')c=getComputedStyle(document.documentElement).backgroundColor;return c})(),p:document.contentType,l:(document.documentElement.lang||'').slice(0,12)})"#,
         move |res| {
             let v: serde_json::Value = serde_json::from_str(&res).ok().and_then(|s: String| serde_json::from_str(&s).ok()).or_else(|| serde_json::from_str(&res).ok()).unwrap_or_default();
             me2.update(id, |t| {
-                t.favicon = v["f"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
+                // keep the real picture windows already handed us (see win.rs), else take the page's link
+                if !t.favicon.as_deref().is_some_and(|f| f.starts_with("data:")) {
+                    t.favicon = v["f"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
+                }
                 t.can_back = v["b"].as_bool().unwrap_or(false);
                 t.can_forward = v["n"].as_bool().unwrap_or(false);
                 t.audible = v["a"].as_bool().unwrap_or(false);
                 t.tint = v["t"].as_str().filter(|c| c.len() < 60 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || " #(),.%".contains(ch))).map(|c| c.to_string());
             });
             me2.changed(&app2);
+            // a page in a language you didn't list: offer to translate it (our own popup, every time,
+            // unless you said "never" for that language or that site)
+            if let Some(lang) = v["l"].as_str().map(|l| l.to_lowercase()).filter(|l| l.len() >= 2) {
+                let base = lang.split(['-', '_']).next().unwrap_or("").to_string();
+                let (here, private) = me2.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| (t.url.clone(), t.private)).unwrap_or_default();
+                let host = Url::parse(&here).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+                let s = me2.store.settings.lock();
+                let mut known: Vec<String> = s.languages.iter().map(|l| l.to_lowercase().split(['-', '_']).next().unwrap_or("").to_string()).collect();
+                known.push(s.translate_to.to_lowercase().split(['-', '_']).next().unwrap_or("").to_string());
+                if known.len() == 1 {
+                    known.push("en".into());
+                }
+                let never = |key: &str, v: &str| s.custom.get(key).and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(v)));
+                let offer = s.translate
+                    && !private
+                    && here.starts_with("http")
+                    && !host.ends_with("translate.goog")
+                    && !host.contains("translate.google")
+                    && base.chars().all(|c| c.is_ascii_alphabetic())
+                    && !known.contains(&base)
+                    && !never("neverTranslateLangs", &base)
+                    && !never("neverTranslateSites", &host);
+                drop(s);
+                if offer {
+                    me2.emit_all(&app2, "translate-offer", serde_json::json!({ "tab": id, "lang": base, "url": here, "host": host }));
+                }
+            }
             // a pdf whose address doesn't end in .pdf (download links, "?file=…"): eywa's viewer too
             if v["p"].as_str() == Some("application/pdf") {
                 let here = me2.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();

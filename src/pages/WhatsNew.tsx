@@ -9,7 +9,8 @@ import { Sky } from "./Welcome";
 type Feature = {
   id: string;
   card: string;
-  title: string;
+  /** the headline, the second part glows */
+  title: [string, string];
   text: string;
   steps: string[];
   tip?: string;
@@ -26,73 +27,85 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
-    id: "private-window",
-    card: "Private windows",
-    title: "A whole window, just for private browsing",
-    text: "Private tabs now get their own Eywa window, like in other browsers. Everything in it is private, and nothing is kept when you close it.",
-    steps: ["Press Ctrl+Shift+N, or pick “New private window” in the menu.", "Browse like always. History, cookies and the session of that window aren't saved.", "Close the window when you're done. That's it."],
-    tip: "Right-click a link and pick “Open link in private window” to send it straight there.",
-    try: { label: "Open a private window", run: () => invoke("window_private", {}) },
-    tint: ["#5b3a8f", "#2a1846"],
-    shot: "/whatsnew/private.jpg",
-    focus: "50% 50%",
+    id: "eq",
+    card: "Equalizer",
+    title: ["Make it sound", "your way"],
+    text: "Eywa has its own equalizer now, like an extension: ten bands, presets like Bass boost and Vocals, and a volume boost up to 400 % for everything you play.",
+    steps: ["Click the equalizer button in the toolbar.", "Pick a preset or drag the bands yourself.", "Turn it off with the switch at the top."],
+    tip: "Works on YouTube, SoundCloud and most players. Copy-protected music (like Spotify) plays as it is.",
+    try: { label: "Got it", run: () => {} },
+    tint: ["#1f6f7a", "#0b2d33"],
+    shot: "/whatsnew/eq.jpg",
+    focus: "38% 20%",
   },
   {
-    id: "tab-card",
-    card: "Tab previews",
-    title: "See what a tab is up to",
-    text: "Rest the mouse on a tab for a moment and a card shows up: the page title, the site, and how much memory the tab uses right now.",
-    steps: ["Hover any tab in the tab bar.", "Read title, site and memory at a glance.", "A sleeping tab says so, its memory is already freed."],
+    id: "menu",
+    card: "A faster menu",
+    title: ["Submenus that", "fly out"],
+    text: "Rest the mouse on History, Bookmarks, Extensions or More tools and its submenu opens right beside the menu, with your bookmarks and recently closed tabs in it.",
+    steps: ["Open the ⋮ menu.", "Rest the mouse on a row with an arrow.", "Pick what you need, no extra clicks."],
+    try: { label: "Got it", run: () => {} },
+    tint: ["#5b3a8f", "#2a1846"],
+    shot: "/whatsnew/menu.jpg",
+    focus: "82% 30%",
+  },
+  {
+    id: "prompts",
+    card: "Eywa asks first",
+    title: ["Pop-ups and translations,", "your call"],
+    text: "Pop-ups a page opens by itself are held back until you say so, and pages in another language ask whether to translate them, every time.",
+    steps: ["A page tries a pop-up: open it or keep it blocked.", "A page in another language: translate it, or say never for that language or site.", "Change your choices in the site's settings."],
+    try: { label: "Got it", run: () => {} },
+    tint: ["#2d5a8f", "#0d1f38"],
+    shot: "/whatsnew/prompts.jpg",
+    focus: "30% 18%",
+  },
+  {
+    id: "omnibox",
+    card: "Smarter address bar",
+    title: ["Every site gets its", "icon"],
+    text: "Suggestions in the address bar now show each site's icon, with the part you typed in bold. The address bar shows the site's icon too, and its buttons stay put while you type.",
+    steps: ["Start typing in the address bar.", "Arrow keys pick a suggestion, Enter opens it.", "Hover the icon left of the address for the site's settings."],
+    tip: "Eywa keeps the icons of sites you visit on this PC, so it never has to ask a site for them.",
     try: { label: "Got it", run: () => {} },
     tint: ["#1f5f7a", "#0d2a38"],
-    shot: "/whatsnew/tabcard.jpg",
-    focus: "64% 7%",
+    shot: "/whatsnew/omnibox.jpg",
+    focus: "30% 20%",
   },
   {
-    id: "search",
-    card: "More search engines",
-    title: "Pick your search engine",
-    text: "There's a new picker with twelve search engines, each with its icon. Choose one and everything you type in the address bar goes there.",
-    steps: ["Open Settings → Search engine.", "Click the engine next to “Search engine used in the address bar”.", "Pick one and press “Set as default”."],
-    tip: "Search suggestions can be switched off right below it.",
-    try: { label: "Choose a search engine", run: go("eywa://settings/search") },
-    tint: ["#2d5a3c", "#112619"],
-    shot: "/whatsnew/search.jpg",
-    focus: "50% 50%",
+    id: "groups",
+    card: "Tab groups",
+    title: ["Keep your tabs in", "groups"],
+    text: "Put tabs that belong together under one coloured label. Name it, pick a colour, fold it away when you don't need it.",
+    steps: ["Right-click a tab and pick “Add tab to new group”, or press Shift+Alt+P.", "Click the label to fold or open the group.", "Right-click the label to rename it, change its colour or close the whole group."],
+    tip: "The grid button left of your tabs lists every group.",
+    try: { label: "Got it", run: () => {} },
+    tint: ["#1f7a7a", "#0b3434"],
+    shot: "/whatsnew/groups.jpg",
+    focus: "9% 3%",
   },
   {
-    id: "translate",
-    card: "Translate pages",
-    title: "Read any page in your language",
-    text: "Set the languages websites should use, in your order. And when a page is in a language you don't read, translate it in one click.",
-    steps: ["Settings → Languages: add and sort your languages.", "Right-click a page and pick “Translate to …”.", "The page opens again, translated by Google Translate."],
-    tip: "Changing the languages takes effect after Eywa restarts.",
-    try: { label: "Open language settings", run: go("eywa://settings/languages") },
-    tint: ["#7a4a1f", "#331d0b"],
-    shot: "/whatsnew/translate.jpg",
-    focus: "77% 30%",
+    id: "passwords",
+    card: "Passwords and passkeys",
+    title: ["Your own", "password manager"],
+    text: "Eywa offers to remember a password when you sign in and fills it in next time. Passkeys saved on your PC show up in Eywa's own list too.",
+    steps: ["Sign in somewhere and press “Save” in the box that comes up.", "Next time, click the field and pick your login.", "See, edit or delete them in Settings → Autofill and passwords."],
+    tip: "Passwords are encrypted and locked to your Windows account. They never leave this PC.",
+    try: { label: "Open passwords", run: go("eywa://settings/autofill") },
+    tint: ["#2d5a8f", "#0d1f38"],
+    shot: "/whatsnew/passwords.jpg",
+    focus: "70% 40%",
   },
   {
-    id: "privacy",
-    card: "More privacy",
-    title: "Tell sites to leave your data alone",
-    text: "Global Privacy Control asks every site not to sell or share your data. Third-party cookies can be held back in private tabs or everywhere.",
-    steps: ["Open Settings → Privacy and security.", "Global Privacy Control is on already.", "Choose what happens with third-party cookies."],
-    try: { label: "Open privacy settings", run: go("eywa://settings/privacy") },
-    tint: ["#1f3f7a", "#0b1a36"],
-    shot: "/whatsnew/privacy.jpg",
-    focus: "78% 57%",
-  },
-  {
-    id: "access",
-    card: "Accessibility",
-    title: "Easier to see, easier to use",
-    text: "A ring can follow the keyboard focus on every page, swiping on the touchpad goes back and forward, and copying a link shows a little note.",
-    steps: ["Open Settings → Accessibility.", "Switch on what helps you.", "New tabs pick it up right away."],
-    try: { label: "Open accessibility", run: go("eywa://settings/accessibility") },
+    id: "german",
+    card: "More languages",
+    title: ["Eywa speaks", "your language"],
+    text: "Eywa's menus, settings and pages now come in German, Spanish, French, Italian, Portuguese, Polish and Turkish too. It picks your language by itself, or you choose one.",
+    steps: ["Open Settings → Languages.", "Pick a language under “Eywa's language”.", "Eywa reloads its pages in that language."],
+    try: { label: "Open languages", run: go("eywa://settings/languages") },
     tint: ["#7a1f4f", "#340b20"],
-    shot: "/whatsnew/access.jpg",
-    focus: "78% 26%",
+    shot: "/whatsnew/german.jpg",
+    focus: "50% 30%",
   },
 ];
 
@@ -143,30 +156,32 @@ export function WhatsNew() {
 
       <header className="relative z-20 flex h-[64px] items-center gap-4 px-7">
         <CometMark size={24} />
-        <span className="font-[Instrument_Serif] text-[26px] leading-none tracking-[-0.01em]">
+        <span className="serif text-[28px] leading-none tracking-[-0.01em]">
           What's <em className="text-[#cfe0ff]">new</em>
         </span>
         <span className="h-6 w-px bg-white/15" />
         <span className="text-[13.5px] text-white/60">{version ? `Eywa was updated to ${version}` : "Eywa was updated"}</span>
-        <span className="ml-auto rounded-full bg-white/[0.07] px-3 py-1.5 text-[12px] text-white/55 ring-1 ring-white/10 backdrop-blur">
+        <button className="ml-auto text-[12.5px] text-white/55 underline-offset-4 hover:text-white hover:underline" onClick={go("https://eywa.lol/browser/changelog")}>
+          All updates
+        </button>
+        <span className="rounded-full bg-white/[0.07] px-3 py-1.5 text-[12px] text-white/55 ring-1 ring-white/10 backdrop-blur">
           {i + 1} / {FEATURES.length}
         </span>
       </header>
 
       <main className="relative z-10 mx-auto grid w-full max-w-[1320px] flex-1 grid-cols-[minmax(300px,420px)_1fr] items-center gap-12 px-10 py-6">
         <div key={f.id} className="wn-text">
-          <div className="wn-chip mb-4">
-            <span className="wn-dot" style={{ background: f.tint[0], boxShadow: `0 0 10px 2px ${f.tint[0]}` }} />
-            New in Eywa
-            <span className="text-white/35">·</span>
-            <span className="text-white/90">{f.card}</span>
-          </div>
-          <h1 className="font-[Instrument_Serif] text-[46px] font-normal leading-[1.02] tracking-[-0.02em]">{f.title}</h1>
+          <p className="wn-eyebrow mb-4">
+            New in Eywa <span className="mx-1.5 text-white/25">/</span> <span className="text-white/80">{f.card}</span>
+          </p>
+          <h1 className="serif text-[60px] font-normal leading-[0.98] tracking-[-0.02em]">
+            {f.title[0]} <em className="wn-em">{f.title[1]}</em>
+          </h1>
           <p className="mt-4 text-[14.5px] leading-relaxed text-white/70">{f.text}</p>
-          <ol className="mt-5 space-y-2.5">
+          <ol className="wn-steps mt-6">
             {f.steps.map((s, n) => (
-              <li key={n} className="wn-step flex gap-3 text-[14px] leading-relaxed text-white/85" style={{ animationDelay: `${120 + n * 70}ms` }}>
-                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/10 text-[12px] font-semibold ring-1 ring-white/15">{n + 1}</span>
+              <li key={n} className="wn-step flex items-start gap-3 px-4 py-3 text-[13.5px] leading-relaxed text-white/85" style={{ animationDelay: `${120 + n * 70}ms` }}>
+                <span className="wn-num">{n + 1}</span>
                 {s}
               </li>
             ))}
@@ -190,6 +205,10 @@ export function WhatsNew() {
 
         <div className="wn-stage relative">
           <div className="wn-glow absolute -inset-[8%] rounded-[50%] blur-[60px]" style={{ background: `radial-gradient(closest-side, ${f.tint[0]}aa, transparent)` }} />
+          <svg className="wn-orbit pointer-events-none absolute -inset-[10%] h-[120%] w-[120%]" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
+            <ellipse cx="50" cy="52" rx="49" ry="30" stroke="rgba(165,200,255,0.18)" strokeWidth="0.15" />
+          </svg>
+          <span className="wn-comet pointer-events-none absolute" />
           <div key={f.id} className="wn-frame relative aspect-[16/10] w-full overflow-hidden rounded-[22px]">
             <img src={f.shot} alt={f.card} draggable={false} className="wn-shot absolute inset-0 h-full w-full select-none object-cover" style={{ transformOrigin: f.focus, animationPlayState: playing ? "running" : "paused" }} />
             {f.focus !== "50% 50%" && <span className="wn-spot absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: f.focus.split(" ")[0], top: f.focus.split(" ")[1] }} />}
@@ -214,9 +233,10 @@ export function WhatsNew() {
               key={x.id}
               data-i={n}
               onClick={() => pick(n)}
-              className={`wn-card relative flex h-[96px] w-[268px] shrink-0 items-start overflow-hidden rounded-[20px] p-4 text-left backdrop-blur ${n === i ? "on" : ""}`}
-              style={{ background: `linear-gradient(135deg, ${x.tint[0]}dd, ${x.tint[1]}dd)`, animationDelay: `${n * 50}ms` }}
+              className={`wn-card relative flex h-[96px] w-[268px] shrink-0 flex-col items-start overflow-hidden rounded-[20px] p-4 text-left ${n === i ? "on" : ""}`}
+              style={{ ["--t" as string]: x.tint[0], animationDelay: `${n * 50}ms` }}
             >
+              <span className="wn-dot mb-2" style={{ background: x.tint[0], boxShadow: `0 0 10px 2px ${x.tint[0]}` }} />
               <span className="relative z-[1] max-w-[120px] text-[14px] font-medium leading-snug text-white">{x.card}</span>
               <img src={x.shot} alt="" draggable={false} className="wn-mini absolute -bottom-4 right-3 h-[78px] w-[124px] rounded-[10px] object-cover object-left-top ring-1 ring-white/20" />
               {n === i && playing && <span key={i} className="wn-progress absolute bottom-0 left-0 h-[3px] bg-white/85" />}

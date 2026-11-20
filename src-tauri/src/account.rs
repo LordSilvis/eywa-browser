@@ -178,15 +178,33 @@ pub async fn link_poll(store: &Store, secret: &str) -> Result<Poll, String> {
     }
 }
 
-/// the newest name / picture. Ok(None) = this login isn't valid anymore (password changed, signed out elsewhere)
-pub async fn refresh(store: &Store) -> Result<Option<(Account, String)>, String> {
+/// what refresh found out
+pub enum Fresh {
+    Ok(Account, String),
+    /// eywa.lol says this login isn't valid anymore, and why (only then eywa signs out)
+    SignedOut(&'static str),
+}
+
+/// the newest name / picture. an Err (offline, eywa.lol busy, a 401 without a reason) changes nothing:
+/// only a clear "this login is gone" from eywa.lol signs the browser out
+pub async fn refresh(store: &Store) -> Result<Option<Fresh>, String> {
     let Some(cur) = load(store) else { return Ok(None) };
     let r = client()?.get(format!("{API}/me")).bearer_auth(&cur.token).send().await.map_err(|e| e.to_string())?;
     match r.status().as_u16() {
-        401 => Ok(None),
+        401 => {
+            let v: Value = r.json().await.unwrap_or(Value::Null);
+            let note = match v["reason"].as_str() {
+                Some("password") => "Your eywa.lol password changed, so Eywa signed out. Sign in again to keep syncing.",
+                Some("suspended") => "This account was suspended, so Eywa signed out.",
+                Some("deleted") => "This account doesn't exist anymore, so Eywa signed out.",
+                Some("unknown") => "You were signed out (from another device or on eywa.lol). Sign in again to keep syncing.",
+                _ => return Err("eywa.lol couldn't check the login".into()),
+            };
+            Ok(Some(Fresh::SignedOut(note)))
+        }
         200 => {
             let v: Value = r.json().await.map_err(|e| e.to_string())?;
-            take(store, cur.token, &v).map(Some)
+            take(store, cur.token, &v).map(|(a, s)| Some(Fresh::Ok(a, s)))
         }
         s => Err(format!("eywa.lol answered {s}")),
     }

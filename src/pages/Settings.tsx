@@ -59,7 +59,7 @@ import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
 import { SiteSettings } from "./SiteSettings";
 import { PasswordManager } from "./Passwords";
-import { UI_LANGS, uiLang } from "@/lib/i18n";
+import { UI_LANGS, uiLang, uiLangName } from "@/lib/i18n";
 import { ACCENTS, customOf, STYLES, type Custom } from "@/lib/custom";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
@@ -729,13 +729,20 @@ function ThemeCard({
   pick: () => void;
 }) {
   const bg = background(t, null);
+  // a real screenshot of eywa in that theme; the little drawing only if there's none
+  const [shot, setShot] = useState(true);
   return (
     <button
       onClick={pick}
-      className={`overflow-hidden rounded-xl border-2 text-left transition-colors ${on ? "" : "border-transparent hover:border-fg/20"}`}
+      className={`theme-card group overflow-hidden rounded-xl border-2 text-left transition-colors ${on ? "" : "border-transparent hover:border-fg/20"}`}
       style={on ? { borderColor: "var(--accent)" } : undefined}
     >
-      {/* a tiny browser: tab strip, toolbar, the new tab picture */}
+      {shot ? (
+        <div className="relative h-[86px] overflow-hidden" style={{ background: t.strip }}>
+          <img src={`/previews/theme-${t.id}.jpg`} alt="" loading="lazy" draggable={false} onError={() => setShot(false)} className="h-full w-full object-cover object-left-top transition-transform duration-500 group-hover:scale-[1.06]" />
+        </div>
+      ) : (
+      /* a tiny browser: tab strip, toolbar, the new tab picture */
       <div className="h-[86px]" style={{ background: t.strip }}>
         <div className="flex h-3 items-end gap-1 px-1.5">
           <span
@@ -765,6 +772,7 @@ function ThemeCard({
           style={{ background: bg.css }}
         />
       </div>
+      )}
       <p className="flex items-center gap-1.5 bg-fg/[0.04] px-2.5 py-2 text-[12.5px]">
         {on && (
           <CheckCircle
@@ -895,8 +903,8 @@ function Languages({ s, set }: P) {
           </div>
           <Select
             width={200}
-            value={(customOf(s).uiLang ?? "auto") as "auto" | "en" | "de"}
-            options={UI_LANGS.map((l) => ({ id: l.id, name: l.id === "auto" ? `${l.name} (${uiLang(null, s.languages) === "de" ? "Deutsch" : "English"})` : l.name }))}
+            value={(customOf(s).uiLang ?? "auto") as (typeof UI_LANGS)[number]["id"]}
+            options={UI_LANGS.map((l) => ({ id: l.id, name: l.id === "auto" ? `${l.name} (${uiLangName(uiLang(null, s.languages))})` : l.name }))}
             onChange={(v) => set({ custom: { ...customOf(s), uiLang: v } } as Partial<Settings>)}
           />
         </div>
@@ -1373,49 +1381,105 @@ function Credits() {
   );
 }
 
-const SHORTCUTS: [string, string][] = [
-  ["New tab", "Ctrl+T"],
-  ["New private window", "Ctrl+Shift+N"],
-  ["New private tab with Tor", "Shift+Alt+N"],
-  ["Screenshot of the whole page", "Ctrl+Shift+S"],
-  ["Reopen closed tab", "Ctrl+Shift+T"],
-  ["Close tab", "Ctrl+W"],
-  ["Next / previous tab", "Ctrl+Tab / Ctrl+Shift+Tab"],
-  ["Go to tab 1 to 8, last tab", "Ctrl+1…8, Ctrl+9"],
-  ["Search tabs", "Ctrl+Shift+A"],
-  ["Address bar", "Ctrl+L"],
-  ["Find on page", "Ctrl+F"],
-  ["Bookmark page", "Ctrl+D"],
-  ["History", "Ctrl+H"],
-  ["Downloads", "Ctrl+J"],
-  ["Zoom in / out / reset", "Ctrl+ + / Ctrl+ - / Ctrl+0"],
-  ["Small sidebar", "Ctrl+B"],
-  ["Back / forward", "Alt+← / Alt+→"],
-  ["Reload", "Ctrl+R or F5"],
-  ["Full screen", "F11"],
-  ["Developer tools", "F12"],
+const SHORTCUTS: [string, [string, string][]][] = [
+  [
+    "Tabs",
+    [
+      ["New tab", "Ctrl+T"],
+      ["Close tab", "Ctrl+W / Ctrl+F4"],
+      ["Reopen closed tab", "Ctrl+Shift+T"],
+      ["Next tab", "Ctrl+Tab / Ctrl+PgDn"],
+      ["Previous tab", "Ctrl+Shift+Tab / Ctrl+PgUp"],
+      ["Go to tab 1 to 8", "Ctrl+1–8"],
+      ["Go to the last tab", "Ctrl+9"],
+      ["Search tabs", "Ctrl+Shift+A"],
+      ["Create new tab group", "Shift+Alt+P"],
+    ],
+  ],
+  [
+    "Windows",
+    [
+      ["New private window", "Ctrl+Shift+N"],
+      ["New private window with Tor", "Shift+Alt+N"],
+      ["Full screen", "F11"],
+      ["Small sidebar", "Ctrl+B"],
+    ],
+  ],
+  [
+    "Page",
+    [
+      ["Back", "Alt+←"],
+      ["Forward", "Alt+→"],
+      ["Reload", "Ctrl+R / F5"],
+      ["Reload without the cache", "Ctrl+Shift+R / Ctrl+F5"],
+      ["Find on page", "Ctrl+F"],
+      ["Print…", "Ctrl+P"],
+      ["Zoom in", "Ctrl++"],
+      ["Zoom out", "Ctrl+−"],
+      ["Back to 100 %", "Ctrl+0"],
+      ["Screenshot of the whole page", "Ctrl+Shift+S"],
+    ],
+  ],
+  [
+    "Address bar and lists",
+    [
+      ["Address bar", "Ctrl+L / Alt+D"],
+      ["Bookmark this page", "Ctrl+D"],
+      ["History", "Ctrl+H"],
+      ["Downloads", "Ctrl+J"],
+    ],
+  ],
+  [
+    "Developer",
+    [["Developer tools", "F12 / Ctrl+Shift+I"]],
+  ],
 ];
 
+/** keys the way your keyboard says them (a german keyboard has strg and umschalt) */
+const KEY_DE: Record<string, string> = { Ctrl: "Strg", Shift: "Umschalt", PgDn: "Bild ↓", PgUp: "Bild ↑", Esc: "Esc" };
+const keyName = (k: string) => (document.documentElement.lang === "de" ? (KEY_DE[k] ?? k) : k);
+
+/** every shortcut, grouped like comet's list, with its own search */
 function Shortcuts() {
-  const q = useContext(Query);
-  const list = SHORTCUTS.filter(([what]) => !q || what.toLowerCase().includes(q) || "keyboard shortcuts keys".includes(q));
-  if (!list.length) return null;
+  const q0 = useContext(Query);
+  const [mine, setMine] = useState("");
+  const q = (mine || q0).toLowerCase().trim();
+  const groups = SHORTCUTS.map(([g, list]) => [g, list.filter(([what, keys]) => !q || what.toLowerCase().includes(q) || keys.toLowerCase().includes(q) || "keyboard shortcuts keys".includes(q))] as const).filter(([, l]) => l.length);
+  if (!groups.length && !mine) return null;
   return (
     <Part id="shortcuts">
       <H>Keyboard shortcuts</H>
-      <div className="card divide-y divide-fg/10">
-        {list.map(([what, keys]) => (
-          <div key={what} className="flex items-center gap-4 px-4 py-2.5">
-            <span className="flex-1 text-[13.5px]">{what}</span>
-            <span className="flex flex-wrap justify-end gap-1">
-              {keys.split(" / ").map((k) => (
-                <kbd key={k} className="rounded-md border px-1.5 py-0.5 font-sans text-[11.5px] text-fg/70" style={{ borderColor: "var(--line)", background: "rgb(var(--fg) / 0.05)" }}>
-                  {k}
-                </kbd>
+      <label className="kbd-search mb-4 flex h-10 max-w-[360px] items-center gap-2.5 rounded-xl px-3.5">
+        <L.Search size={15} className="text-fg/45" />
+        <input value={mine} onChange={(e) => setMine(e.target.value)} placeholder="Search shortcuts" className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-fg/40" />
+      </label>
+      <div className="space-y-4">
+        {groups.map(([g, list]) => (
+          <div key={g} className="card overflow-hidden">
+            <div className="flex items-center px-4 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg/45">
+              <span className="flex-1">{g}</span>
+              <span>Shortcut</span>
+            </div>
+            <div className="divide-y divide-fg/[0.07]">
+              {list.map(([what, keys]) => (
+                <div key={what} className="kbd-row flex items-center gap-4 px-4 py-2.5">
+                  <span className="flex-1 text-[13.5px]">{what}</span>
+                  <span className="flex flex-wrap items-center justify-end gap-1.5">
+                    {keys.split(" / ").map((k, n) => (
+                      <span key={k} className="kbd-combo" data-no-tr>
+                        {n > 0 && <span className="kbd-or">/</span>}
+                        {k.split(/\+(?=.)/).map((part, i) => (
+                          <kbd key={i}>{keyName(part === "" ? "+" : part)}</kbd>
+                        ))}
+                      </span>
+                    ))}
+                  </span>
+                </div>
               ))}
-            </span>
+            </div>
           </div>
         ))}
+        {!groups.length && <p className="px-1 text-[13px] text-fg/45">No shortcut found.</p>}
       </div>
     </Part>
   );
@@ -1555,6 +1619,7 @@ function Customize({ s, set }: P) {
             ["split", "Split view", L.Columns2],
             ["ambient", "Ambient mode on / off", L.SunMedium],
             ["assistant", "Assistant", L.Sparkles],
+            ["eq", "Equalizer", L.AudioLines],
             ["reader", "Reader mode (in the address bar)", L.BookOpenText],
             ["star", "Bookmark star (in the address bar)", L.Star],
             ["downloads", "Downloads (after a download)", L.Download],

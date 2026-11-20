@@ -106,6 +106,9 @@ export function background(t: Theme, wallpaper: string | null): { css: string; p
   if (wallpaper?.startsWith("css:")) return { css: wallpaper.slice(4), pixelated: false };
   if (wallpaper) return { css: `url("${wallpaper}") center / cover no-repeat`, pixelated: false };
   if (t.art === "comet") return { css: `url("/comet-sky.jpg") center 35% / cover no-repeat`, pixelated: false };
+  // the two retro desktops get their real wallpapers (seven's without the logo in the middle)
+  if (t.art === "hills") return { css: `url("/wallpapers/xp.jpg") center / cover no-repeat`, pixelated: false };
+  if (t.art === "aero") return { css: `url("/wallpapers/seven.jpg") center / cover no-repeat`, pixelated: false };
   const sc = scene(t.art);
   if (sc) return { css: `url("${sc}") center / cover no-repeat`, pixelated: false };
   const a = art(t.art);

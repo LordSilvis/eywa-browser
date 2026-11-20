@@ -79,6 +79,10 @@ pub fn page_init_js(s: &store::Settings) -> String {
     // window.open() with no address first and the address set afterwards (trading sites, payment pages do that):
     // a tab can't hand back a window, so a stand-in catches the address and opens the tab with it then
     js.push_str(OPEN_FIX_JS);
+    // the equalizer (works like an extension: every page's sound goes through it while it's on)
+    js.push_str(&EQ_JS.replace("__CFG__", &eq_config(&s.custom).to_string()));
+    // pop-ups a page opens by itself (no click or key press right before): held back, eywa asks first
+    js.push_str(POPUP_JS);
     let langs = store::clean_languages(&s.languages);
     if !langs.is_empty() {
         let list = serde_json::to_string(&langs).unwrap_or_else(|_| "[]".into());
@@ -101,6 +105,20 @@ pub fn page_init_js(s: &store::Settings) -> String {
 }
 
 const OPEN_FIX_JS: &str = r#"(function(){if(window.__eywaOpen)return;window.__eywaOpen=1;var o=window.open;window.open=function(u,n,f){if(u&&String(u)!=='about:blank')return o.apply(window,arguments);var done=false;var go=function(x){if(done||!x)return;done=true;try{x=new URL(String(x),location.href).href}catch(e){}o.call(window,x,n&&n!=='_self'?n:'_blank',f)};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});var doc={write:function(){},writeln:function(){},open:function(){return doc},close:function(){},body:{},head:{},title:''};var w={closed:false,opener:window,document:doc,focus:function(){},blur:function(){},close:function(){done=true;w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){}};Object.defineProperty(w,'location',{get:function(){return loc},set:go});setTimeout(function(){if(!done&&!w.closed){}},0);return w}})();"#;
+
+/// the equalizer's settings ({on, bands[10] in dB, gain}), from settings.custom.eq
+fn eq_config(custom: &Value) -> Value {
+    let e = &custom["eq"];
+    let bands: Vec<f64> = (0..10).map(|i| e["bands"][i].as_f64().unwrap_or(0.0).clamp(-15.0, 15.0)).collect();
+    json!({ "on": e["on"].as_bool().unwrap_or(false), "bands": bands, "gain": e["gain"].as_f64().unwrap_or(1.0).clamp(0.0, 4.0) })
+}
+
+/// ten filters and a volume knob between a page's <video>/<audio> and the speakers. only for sound the page
+/// may hand to web audio (its own or a blob, the way youtube and soundcloud play): anything else would go
+/// silent, and copy-protected players (spotify, netflix) are left alone for the same reason
+const EQ_JS: &str = r#"(function(){if(window.__eywaEq)return;var F=[32,64,125,250,500,1000,2000,4000,8000,16000];var cfg=__CFG__;var ctx=null,nodes=[];var skip=/(^|\.)(spotify|netflix|disneyplus|primevideo|tidal|max)\./.test(location.hostname+'.');function ok(m){if(skip||m.mediaKeys)return false;var s=m.currentSrc||m.src||'';if(!s||s.indexOf('blob:')===0)return true;try{if(new URL(s,location.href).origin===location.origin)return true}catch(e){}return !!m.crossOrigin}function set1(n){if(!n.fs)return;for(var i=0;i<n.fs.length;i++)n.fs[i].gain.value=cfg.on?(+cfg.bands[i]||0):0;n.g.gain.value=cfg.on?(+cfg.gain||1):1}function chain(m){if(m.__eq||!ok(m))return;try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();var src=ctx.createMediaElementSource(m);var last=src;var fs=F.map(function(f,i){var b=ctx.createBiquadFilter();b.type=i===0?'lowshelf':i===F.length-1?'highshelf':'peaking';b.frequency.value=f;b.Q.value=1.1;last.connect(b);last=b;return b});var g=ctx.createGain();last.connect(g);g.connect(ctx.destination);m.__eq={fs:fs,g:g};nodes.push(m.__eq);set1(m.__eq);if(ctx.state==='suspended')ctx.resume()}catch(e){m.__eq={bad:1}}}window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(cfg.on){document.querySelectorAll('video,audio').forEach(function(m){if(!m.paused)chain(m)})}};document.addEventListener('play',function(e){var m=e.target;if(cfg.on&&m instanceof HTMLMediaElement)chain(m)},true)})();"#;
+
+const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPop=1;var o=window.open;window.open=function(u,n,f){try{var ua=navigator.userActivation;if(ua&&!ua.isActive&&u&&String(u)!=='about:blank'&&window.chrome&&chrome.webview){var x=String(u);try{x=new URL(x,location.href).href}catch(e){}chrome.webview.postMessage(JSON.stringify({__eywa:'popup',url:x}));return null}}catch(e){}return o.apply(window,arguments)}})();"#;
 
 /// the browser switches every webview starts with (they all need the same ones). worked out once at the start
 /// from the settings, so "hardware acceleration" and "languages" take effect after a restart
@@ -755,21 +773,20 @@ async fn account_get(wv: Webview, b: B<'_>) -> R<Value> {
 async fn account_refresh(wv: Webview, app: AppHandle, b: B<'_>) -> R<Value> {
     guard(&wv)?;
     match account::refresh(&b.store).await {
-        Ok(Some((a, secret))) => {
+        Ok(Some(account::Fresh::Ok(a, secret))) => {
             signed_in(&app, &b, &a, &secret);
             Ok(a.public())
         }
-        Ok(None) => {
-            if account::load(&b.store).is_some() {
-                account::forget(&b.store);
-                if sync::is_account(&b.store) {
-                    let _ = sync::stop(&b.store, false).await;
-                }
-                b.emit_all(&app, "account", json!({ "account": null, "note": "You were signed out. Sign in again to keep syncing." }));
-                b.emit_all(&app, "sync", sync_info(&b.store));
+        Ok(Some(account::Fresh::SignedOut(note))) => {
+            account::forget(&b.store);
+            if sync::is_account(&b.store) {
+                let _ = sync::stop(&b.store, false).await;
             }
+            b.emit_all(&app, "account", json!({ "account": null, "note": note }));
+            b.emit_all(&app, "sync", sync_info(&b.store));
             Ok(Value::Null)
         }
+        Ok(None) => Ok(Value::Null),
         // offline: what we know
         Err(_) => Ok(account::load(&b.store).map(|a| a.public()).unwrap_or(Value::Null)),
     }
@@ -820,7 +837,7 @@ async fn account_2fa(wv: Webview, app: AppHandle, b: B<'_>, action: String, code
     let v = account::two_factor(&b.store, &action, code.as_deref().unwrap_or("").trim()).await?;
     // the account changed (on / off): fresh info for the pages
     if action != "setup" {
-        if let Ok(Some((a, _))) = account::refresh(&b.store).await {
+        if let Ok(Some(account::Fresh::Ok(a, _))) = account::refresh(&b.store).await {
             b.emit_all(&app, "account", json!({ "account": a.public() }));
         }
     }
@@ -1125,6 +1142,12 @@ fn close_overlay(app: &AppHandle, b: &Browser) {
 #[tauri::command]
 async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f64, y: f64, w: f64, h: f64) -> R<()> {
     guard(&wv)?;
+    // every opening gets its own number: the popup layer redraws (and animates in) even for the same kind
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let mut panel = panel;
+    if let Some(o) = panel.as_object_mut() {
+        o.insert("__seq".into(), json!(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    }
     *PANEL.lock() = panel.clone();
     let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "pwfill" | "pkfill"));
     {
@@ -1140,6 +1163,30 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
             let _ = ov.set_focus();
         }
     }
+    Ok(())
+}
+
+/// the popup measured its content: make the layer exactly that tall (never past the window's bottom)
+#[tauri::command]
+async fn overlay_fit(wv: Webview, app: AppHandle, b: B<'_>, h: f64) -> R<()> {
+    guard(&wv)?;
+    let win_h = app
+        .get_window("main")
+        .and_then(|w| Some(w.inner_size().ok()?.to_logical::<f64>(w.scale_factor().ok()?).height))
+        .unwrap_or(2000.0);
+    {
+        let mut g = b.inner.lock();
+        if !g.overlay {
+            return Ok(());
+        }
+        let r = &mut g.overlay_rect;
+        let fit = h.clamp(60.0, (win_h - r.y - 8.0).max(120.0));
+        if (fit - r.h).abs() < 1.0 {
+            return Ok(());
+        }
+        r.h = fit;
+    }
+    b.apply_layout(&app);
     Ok(())
 }
 
@@ -1205,7 +1252,23 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
             }
         }
     }
+    // each site's icon, if Eywa has seen it before
+    let hosts: Vec<String> = local.iter().filter_map(|x| x["url"].as_str().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(String::from))).collect();
+    let icons = b.store.icons(&hosts);
+    for x in local.iter_mut() {
+        let host = x["url"].as_str().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        if let Some(i) = icons.get(&host) {
+            x["icon"] = json!(i);
+        }
+    }
     Ok(json!({ "local": local, "search": search }))
+}
+
+/// site icons Eywa has kept, for lists (history, bookmarks, the new tab)
+#[tauri::command]
+async fn site_icons(wv: Webview, b: B<'_>, hosts: Vec<String>) -> R<std::collections::HashMap<String, String>> {
+    guard(&wv)?;
+    Ok(b.store.icons(&hosts.into_iter().take(200).collect::<Vec<_>>()))
 }
 
 fn urlencode(s: &str) -> String {
@@ -1380,6 +1443,91 @@ pub fn external_ask(app: &AppHandle, b: &Browser, tab: u32, uri: String, origin:
     let id = EXTERNAL_NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     EXTERNAL.lock().insert(id, (uri, site.clone(), scheme.clone()));
     let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-external", json!({ "id": id, "tab": tab, "site": site, "app": app_name(&scheme) }));
+}
+
+/// pop-ups waiting for an answer: id → (tab, address, site)
+static POPUPS: Lazy<Mutex<std::collections::HashMap<u64, (u32, String, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// a page tried to open a pop-up on its own: allowed sites get it, blocked ones don't, the rest get asked
+pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, source: &str, msg: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
+    if v["__eywa"] != "popup" {
+        return;
+    }
+    let Some(target) = v["url"].as_str().and_then(|u| Url::parse(u).ok()).filter(|u| matches!(u.scheme(), "http" | "https")) else { return };
+    let Some(site) = shields::site_of(source) else { return };
+    let rule = b.store.settings.lock().permissions.get(&format!("{site}|popups")).copied();
+    match rule {
+        Some(false) => {}
+        Some(true) => {
+            // opening a tab waits for the main thread: not from inside the page's own event
+            let (b, app) = (b.clone(), app.clone());
+            std::thread::spawn(move || {
+                let private = b.is_private(tab);
+                let _ = b.open_full(&app, target, true, private, false);
+            });
+        }
+        None => {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            {
+                let mut q = POPUPS.lock();
+                // a page that fires many at once gets one question
+                if q.values().filter(|(t, _, _)| *t == tab).count() >= 1 {
+                    return;
+                }
+                q.insert(id, (tab, target.to_string(), site.clone()));
+            }
+            let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-popup", json!({ "id": id, "tab": tab, "site": site, "target": target.as_str() }));
+        }
+    }
+}
+
+/// the equalizer changed: keep it, and every open tab hears it right away
+#[tauri::command]
+async fn eq_apply(wv: Webview, app: AppHandle, b: B<'_>, cfg: Value) -> R<()> {
+    guard(&wv)?;
+    let clean = {
+        let mut s = b.store.settings.lock();
+        if !s.custom.is_object() {
+            s.custom = json!({});
+        }
+        s.custom["eq"] = cfg;
+        let c = eq_config(&s.custom);
+        s.custom["eq"] = c.clone();
+        c
+    };
+    b.store.save_settings();
+    let s = b.store.settings.lock().clone();
+    b.emit_all(&app, "settings", s);
+    let ids: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| !t.asleep).map(|t| t.id).collect();
+    let js = format!("window.__eywaEq&&window.__eywaEq({clean})");
+    for id in ids {
+        if let Some(t) = app.get_webview(&browser::label(id)) {
+            let _ = t.eval(&js);
+        }
+    }
+    Ok(())
+}
+
+/// the answer to "this site wants to open a pop-up". always = remember it for the site
+#[tauri::command]
+async fn popup_answer(wv: Webview, app: AppHandle, b: B<'_>, id: u64, open: bool, always: bool) -> R<()> {
+    guard(&wv)?;
+    let Some((tab, target, site)) = POPUPS.lock().remove(&id) else { return Ok(()) };
+    if always {
+        b.store.settings.lock().permissions.insert(format!("{site}|popups"), open);
+        b.store.save_settings();
+        let s = b.store.settings.lock().clone();
+        b.emit_all(&app, "settings", s);
+    }
+    if open {
+        if let Ok(u) = Url::parse(&target) {
+            let private = b.is_private(tab);
+            b.inner().open_full(&app, u, true, private, false)?;
+        }
+    }
+    Ok(())
 }
 
 /// the answer to "open this app?". always = remember it for this site
@@ -1561,6 +1709,129 @@ async fn pw_add(wv: Webview, url: String, user: String, password: String) -> R<(
         return Err("The password is empty.".into());
     }
     vault()?.save_login(&site, &full, user.trim(), &password)
+}
+
+// ───────────── tab groups ─────────────
+
+/// a new group with these tabs (they move next to the first one). returns its id
+#[tauri::command]
+async fn group_new(wv: Webview, app: AppHandle, b: B<'_>, tabs: Vec<u32>) -> R<u32> {
+    guard(&wv)?;
+    let id = {
+        let mut g = b.inner.lock();
+        let id = g.next_group.max(1);
+        g.next_group = id + 1;
+        let color = browser::GROUP_COLORS[(id as usize - 1) % browser::GROUP_COLORS.len()].to_string();
+        g.groups.push(browser::Group { id, name: String::new(), color, collapsed: false });
+        // the tabs sit together, where the first one was
+        let first = g.tabs.iter().position(|t| tabs.contains(&t.id)).unwrap_or(g.tabs.len());
+        let mut moved: Vec<browser::Tab> = vec![];
+        let mut i = 0;
+        while i < g.tabs.len() {
+            if tabs.contains(&g.tabs[i].id) && !g.tabs[i].pinned {
+                let mut t = g.tabs.remove(i);
+                t.group = Some(id);
+                moved.push(t);
+            } else {
+                i += 1;
+            }
+        }
+        let at = first.min(g.tabs.len());
+        for (k, t) in moved.into_iter().enumerate() {
+            g.tabs.insert(at + k, t);
+        }
+        id
+    };
+    b.changed(&app);
+    Ok(id)
+}
+
+/// name, colour, folded
+#[tauri::command]
+async fn group_set(wv: Webview, app: AppHandle, b: B<'_>, id: u32, name: Option<String>, color: Option<String>, collapsed: Option<bool>) -> R<()> {
+    guard(&wv)?;
+    {
+        let mut g = b.inner.lock();
+        let Some(x) = g.groups.iter_mut().find(|x| x.id == id) else { return Ok(()) };
+        if let Some(n) = name {
+            x.name = n.trim().chars().take(40).collect();
+        }
+        if let Some(c) = color.filter(|c| browser::GROUP_COLORS.contains(&c.as_str())) {
+            x.color = c;
+        }
+        if let Some(c) = collapsed {
+            x.collapsed = c;
+        }
+    }
+    b.changed(&app);
+    Ok(())
+}
+
+/// a tab into a group (it moves to the group's end) or out of it (None)
+#[tauri::command]
+async fn tab_group(wv: Webview, app: AppHandle, b: B<'_>, id: u32, group: Option<u32>) -> R<()> {
+    guard(&wv)?;
+    {
+        let mut g = b.inner.lock();
+        let Some(i) = g.tabs.iter().position(|t| t.id == id) else { return Ok(()) };
+        let mut t = g.tabs.remove(i);
+        t.group = group.filter(|gid| g.groups.iter().any(|x| x.id == *gid));
+        let at = match t.group {
+            Some(gid) => g.tabs.iter().rposition(|x| x.group == Some(gid)).map(|p| p + 1).unwrap_or(i.min(g.tabs.len())),
+            None => i.min(g.tabs.len()),
+        };
+        g.tabs.insert(at, t);
+    }
+    b.changed(&app);
+    Ok(())
+}
+
+/// the group goes, its tabs stay
+#[tauri::command]
+async fn group_ungroup(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    {
+        let mut g = b.inner.lock();
+        for t in g.tabs.iter_mut().filter(|t| t.group == Some(id)) {
+            t.group = None;
+        }
+        g.groups.retain(|x| x.id != id);
+    }
+    b.changed(&app);
+    Ok(())
+}
+
+/// the group and all its tabs close
+#[tauri::command]
+async fn group_close(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    let ids: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| t.group == Some(id)).map(|t| t.id).collect();
+    for t in ids {
+        b.inner().close(&app, t);
+    }
+    Ok(())
+}
+
+/// a new tab inside a group
+#[tauri::command]
+async fn group_tab_new(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<()> {
+    guard(&wv)?;
+    let url = Url::parse("eywa://newtab").map_err(|e| e.to_string())?;
+    let t = b.inner().open(&app, url, true)?;
+    {
+        let mut g = b.inner.lock();
+        if let Some(x) = g.groups.iter_mut().find(|x| x.id == id) {
+            x.collapsed = false;
+        }
+        if let Some(i) = g.tabs.iter().position(|x| x.id == t) {
+            let mut tab = g.tabs.remove(i);
+            tab.group = Some(id);
+            let at = g.tabs.iter().rposition(|x| x.group == Some(id)).map(|p| p + 1).unwrap_or(g.tabs.len());
+            g.tabs.insert(at, tab);
+        }
+    }
+    b.changed(&app);
+    Ok(())
 }
 
 /// the pdf viewer's file: eywa fetches it (a page of ours can't read other sites' files). only pdfs, at most 300 MB
@@ -2280,26 +2551,54 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
         b.inner().open(&app, url, true)?;
         return Ok(());
     }
-    let (w, h) = (380.0, 560.0);
+    // like chrome: the popup starts small and then takes the size its page wants (at most 800 × 600)
+    let (w, h) = (360.0, 240.0);
     let pos = LogicalPosition::new((x - w).max(8.0), y);
     let size = LogicalSize::new(w, h);
-    match app.get_webview("extpopup") {
+    let p = match app.get_webview("extpopup") {
         Some(p) => {
             let _ = p.navigate(url);
             let _ = p.set_bounds(tauri::Rect { position: pos.into(), size: size.into() });
             let _ = p.show();
             win::bring_to_front(&p);
             let _ = p.set_focus();
+            p
         }
         None => {
             let window = app.get_window("main").ok_or("no window")?;
-            let builder = WebviewBuilder::new("extpopup", WebviewUrl::External(url)).web_dir().browser_extensions_enabled(true).zoom_hotkeys_enabled(false);
+            let builder = WebviewBuilder::new("extpopup", WebviewUrl::External(url))
+                .web_dir()
+                .browser_extensions_enabled(true)
+                .zoom_hotkeys_enabled(false)
+                .background_color(tauri::webview::Color(255, 255, 255, 255));
             let p = window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
             win::bring_to_front(&p);
             let _ = p.set_focus();
+            p
         }
-    }
+    };
+    fit_ext_popup(p, x, y);
     Ok(())
+}
+
+/// the size an extension popup's page wants: its content laid out at its natural width
+const EXT_MEASURE_JS: &str = r#"(function(){var d=document.documentElement,b=document.body;if(!b||document.readyState==='loading')return '';var cs=getComputedStyle(b),ml=parseFloat(cs.marginLeft)||0,mr=parseFloat(cs.marginRight)||0,vw=d.clientWidth;var w0=b.getBoundingClientRect().width;var w;if(Math.abs(w0+ml+mr-vw)<2){var ow=b.style.width;b.style.width='max-content';w=b.getBoundingClientRect().width;b.style.width=ow;}else{w=w0;}w=Math.ceil(Math.max(25,Math.min(800,w+ml+mr)));var ow2=b.style.width,owd=d.style.width;d.style.width=w+'px';var h=Math.ceil(Math.max(d.scrollHeight,b.scrollHeight+(parseFloat(cs.marginTop)||0)+(parseFloat(cs.marginBottom)||0)));d.style.width=owd;b.style.width=ow2;return JSON.stringify([w,Math.max(25,Math.min(600,h))])})()"#;
+
+/// measure the popup a few times while it loads (many draw their ui after a moment) and resize it,
+/// keeping its right edge under the toolbar button
+fn fit_ext_popup(p: tauri::Webview, x: f64, y: f64) {
+    std::thread::spawn(move || {
+        for wait in [180u64, 320, 600, 1200] {
+            std::thread::sleep(Duration::from_millis(wait));
+            let p2 = p.clone();
+            let _ = p.eval_with_callback(EXT_MEASURE_JS, move |res| {
+                let raw: String = serde_json::from_str(&res).unwrap_or(res);
+                let Ok([w, h]) = serde_json::from_str::<[f64; 2]>(&raw) else { return };
+                let pos = LogicalPosition::new((x - w).max(8.0), y);
+                let _ = p2.set_bounds(tauri::Rect { position: pos.into(), size: LogicalSize::new(w, h).into() });
+            });
+        }
+    });
 }
 
 #[tauri::command]
@@ -2494,10 +2793,19 @@ pub fn run() {
                     for (i, u) in session.tabs.iter().take(40).enumerate() {
                         if let Ok(u) = Url::parse(u) {
                             b.inner.lock().workspace = ws_of(i);
-                            if b.open(&h, u, i == session.active).is_ok() {
+                            if let Ok(id) = b.open(&h, u, i == session.active) {
                                 opened += 1;
+                                // its tab group comes back too
+                                if let Some(gid) = session.tab_groups.get(i).copied().flatten() {
+                                    b.update(id, |t| t.group = Some(gid));
+                                }
                             }
                         }
+                    }
+                    {
+                        let mut g = b.inner.lock();
+                        g.groups = session.groups.clone();
+                        g.next_group = g.groups.iter().map(|x| x.id).max().unwrap_or(0) + 1;
                     }
                     {
                         let mut g = b.inner.lock();
@@ -2725,10 +3033,12 @@ pub fn run() {
             zoom,
             find,
             overlay_open,
+            overlay_fit,
             overlay_panel,
             overlay_close,
             overlay_msg,
             suggest,
+            site_icons,
             settings_get,
             settings_set,
             shields_info,
@@ -2771,8 +3081,16 @@ pub fn run() {
             dialog_answer,
             permission_answer,
             external_answer,
+            popup_answer,
+            eq_apply,
             auth_answer,
             pdf_fetch,
+            group_new,
+            group_set,
+            tab_group,
+            group_ungroup,
+            group_close,
+            group_tab_new,
             pw_answer,
             pk_use,
             pw_fill,

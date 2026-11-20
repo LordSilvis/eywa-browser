@@ -7,7 +7,7 @@ import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
 import { useSettings } from "@/lib/hooks";
 
-export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc"; label: string; sub?: string; input: string };
+export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc"; label: string; sub?: string; input: string; icon?: string };
 
 function looksLikeUrl(s: string) {
   return /^[a-z]+:\/\//i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s) && !s.includes(" ")) || /^localhost(:\d+)?/.test(s);
@@ -23,6 +23,9 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const box = useRef<HTMLDivElement>(null);
   const [settings] = useSettings();
   const [focused, setFocused] = useState(false);
+  const typedText = useRef("");
+  const [iconBad, setIconBad] = useState(false);
+  useEffect(() => setIconBad(false), [tab?.favicon]);
   const [text, setText] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [sel, setSel] = useState(0);
@@ -53,7 +56,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const show = (list: Item[], s: number) => {
     if (!box.current || !list.length) return hide();
     open.current = true;
-    openPanel({ kind: "suggest", items: list, sel: s }, box.current, box.current.offsetWidth, Math.min(list.length, 9) * 42 + 14, "left");
+    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current }, box.current, box.current.offsetWidth, Math.min(list.length, 9) * 44 + 16, "left");
   };
 
   const hide = () => {
@@ -64,6 +67,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
 
   const lookup = async (q: string) => {
     const my = ++seq.current;
+    typedText.current = q;
     const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: "search", input: q };
     // quick maths in the address bar ("12*7" → = 84)
     const sum = calc(q);
@@ -78,7 +82,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
       list = [
         ...head,
         first,
-        ...s.local.map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, ""), input: l.url })),
+        ...s.local.map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
         ...s.search.filter((x) => x !== q).map((x): Item => ({ kind: "search", label: x, input: x })),
       ].slice(0, 9);
       setItems(list);
@@ -168,7 +172,11 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         ) : internal ? (
           <CometMark size={15} />
         ) : secure ? (
-          <Settings2 size={15} strokeWidth={2} />
+          // the site's own icon; on hover it turns into the site settings knobs
+          <span className="omni-site">
+            {tab.favicon && !iconBad ? <img src={tab.favicon} alt="" width={16} height={16} onError={() => setIconBad(true)} /> : <Settings2 size={15} strokeWidth={2} />}
+            <Settings2 size={15} strokeWidth={2} className="omni-knobs" />
+          </span>
         ) : (
           <Warning size={15} className="text-amber-300/80" />
         )}
@@ -222,7 +230,19 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
           </div>
         )}
       </div>
-      {!focused && right && <div className="flex shrink-0 items-center gap-0.5">{right}</div>}
+      {/* the buttons stay put while you type, and clicking them (or the space around them) never
+          puts the cursor in the address bar */}
+      {right && (
+        <div
+          className="omni-right flex shrink-0 items-center gap-0.5 self-stretch pl-1"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+        >
+          {right}
+        </div>
+      )}
     </div>
   );
 });

@@ -27,7 +27,7 @@ import { WsIcon } from "@/lib/workspace";
 import { Omnibox } from "./Omnibox";
 import { TabList } from "./TabList";
 import { TabStrip } from "./TabStrip";
-import { Overlay } from "@/overlay/Overlay";
+import { MENU_FLY, MENU_W, Overlay } from "@/overlay/Overlay";
 
 const PIN_KEY = "eywa.pinned-extensions";
 function loadPins(): string[] {
@@ -356,7 +356,25 @@ export function Shell() {
       setPanel("external");
       openPanel({ kind: "external", external: x }, new DOMRect(r.left + r.width / 2 - 190, r.top + 10, 0, 0), 380, 304, "left");
     });
+    // a page tried to open a pop-up on its own: ask (under the address bar, like other browsers)
+    const pp = on<{ id: number; tab: number; site: string; target: string }>("page-popup", (x) => {
+      const r = omniBox.current?.getBoundingClientRect() ?? new DOMRect(200, 80, 0, 0);
+      setPanel("popupask");
+      openPanel({ kind: "popupask", popupask: withIcon(x) }, new DOMRect(r.left, r.bottom, 0, 0), 370, 300, "left");
+    });
+    // a page in another language: offer to translate it, once per tab and site
+    const offered = new Set<string>();
+    const tr = on<{ tab: number; lang: string; url: string; host: string }>("translate-offer", (x) => {
+      const key = `${x.tab}|${x.host}`;
+      if (offered.has(key) || x.tab !== activeRef.current) return;
+      offered.add(key);
+      const r = omniBox.current?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 400, 80, 0, 0);
+      setPanel("translate");
+      openPanel({ kind: "translate", translate: withIcon(x) }, new DOMRect(r.right - 360, r.bottom, 0, 0), 360, 290, "left");
+    });
     return () => {
+      pp();
+      tr();
       window.removeEventListener("eywa-edit-menu", edit);
       a();
       b();
@@ -381,6 +399,9 @@ export function Shell() {
           return invoke("window_private", {}).catch(() => invoke("tab_new", { private: true }));
         case "new-private-tab":
           return invoke("tab_new", { private: true });
+        // a new tab group with the open tab in it
+        case "new-group":
+          return id !== undefined && invoke("group_new", { tabs: [id] });
         case "new-tor":
           return invoke("tab_new_tor").catch((err) => note(String(err)));
         case "reopen-tab":
@@ -406,6 +427,9 @@ export function Shell() {
         }
         case "screenshot":
           return invoke("screenshot", { id });
+        case "share":
+          if (!tab || !tab.url.startsWith("http")) return;
+          return openPanel({ kind: "share", url: tab.url, title: tab.title }, document.querySelector('[title="Share this page"]') ?? new DOMRect(window.innerWidth - 120, 48, 0, 0), 300, 444);
         case "history":
           return invoke("tab_new", { url: "eywa://history" });
         case "downloads":
@@ -455,6 +479,7 @@ export function Shell() {
       let n: string | null = null;
       if (c && e.shiftKey && k === "n") n = "new-private";
       else if (!c && e.shiftKey && e.altKey && k === "n") n = "new-tor";
+      else if (!c && e.shiftKey && e.altKey && k === "p") n = "new-group";
       else if (c && e.shiftKey && k === "a") n = "tab-search";
       else if (c && !e.shiftKey && k === "t") n = "new-tab";
       else if (c && e.shiftKey && k === "t") n = "reopen-tab";
@@ -557,6 +582,7 @@ export function Shell() {
     </div>
   );
 
+  const eqOn = !!(custom as { eq?: { on?: boolean } }).eq?.on;
   const omniRight = (
     <>
       {tab?.tor && (
@@ -641,6 +667,12 @@ export function Shell() {
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
       ))}
+      {showTool(custom, "eq") && (
+        <button id="eq-btn" className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 424)}>
+          <L.AudioLines size={17} strokeWidth={1.8} />
+          {eqOn && <span className="eq-dot" />}
+        </button>
+      )}
       <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
         <IPuzzle />
       </button>
@@ -655,7 +687,7 @@ export function Shell() {
           <IUpdate size={15} /> Update
         </button>
       )}
-      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", 320, Math.min(892, window.innerHeight - 56))}>
+      <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", MENU_W + MENU_FLY, Math.min(892, window.innerHeight - 56))}>
         <IMenu size={19} />
       </button>
       {side && !(right && !collapsed && (!compact || revealed)) && windowButtons}
@@ -849,7 +881,7 @@ export function Shell() {
                 </button>
               </div>
             )}
-            <TabList tabs={tabs} active={active} collapsed={collapsed} split={split} workspaces={workspaces.length} />
+            <TabList tabs={tabs} active={active} collapsed={collapsed} split={split} workspaces={workspaces.length} groups={st.groups ?? []} />
             {/* zen style: the workspaces at the bottom of the sidebar */}
             <div className={`mt-1 flex items-center gap-1 px-3 ${collapsed ? "flex-col" : ""}`}>
               {workspaces.map((w) => (
@@ -905,8 +937,14 @@ export function Shell() {
               <div ref={omniBox} className="mx-1.5 w-[30%] min-w-[220px] max-w-[440px] shrink-0" data-nodrag>
                 <Omnibox ref={omniRef} tab={tab} right={omniRight} />
               </div>
-              <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
+              <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} />
               <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />
+              {showTool(custom, "eq") && (
+                <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 424)}>
+                  <L.AudioLines size={17} strokeWidth={1.8} />
+                  {eqOn && <span className="eq-dot" />}
+                </button>
+              )}
               <button className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
                 <IPuzzle />
               </button>
@@ -915,7 +953,7 @@ export function Shell() {
                   <IUpdate size={15} /> Update
                 </button>
               )}
-              <button className="ib" title="Menu" onClick={toggle("menu", 320, Math.min(892, window.innerHeight - 56))}>
+              <button className="ib" title="Menu" onClick={toggle("menu", MENU_W + MENU_FLY, Math.min(892, window.innerHeight - 56))}>
                 <IMenu size={19} />
               </button>
               {windowButtons}
@@ -937,7 +975,7 @@ export function Shell() {
         <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
           <div className="flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
             {workspaces.length > 1 && wsButton}
-            <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} />
+            <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} />
             <button id="tab-search-btn" className="ib mx-1 mt-2.5 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
               <CaretDown size={14} weight="bold" />
             </button>

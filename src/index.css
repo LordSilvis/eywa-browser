@@ -266,12 +266,25 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
   border-radius: 10px;
-  animation: pop-in 0.12s ease-out;
+  transform-origin: top center;
+  animation: pop-open 0.16s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 @keyframes pop-in {
   from {
     opacity: 0;
     transform: translateY(-3px);
+  }
+}
+/* every popup: a quick, soft grow out of where it came from (once, no row-by-row stagger) */
+@keyframes pop-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.975);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop {
+    animation: none;
   }
 }
 .row {
@@ -416,10 +429,36 @@ textarea:focus-visible {
   background: var(--accent);
   color: var(--page);
 }
-.update-btn,
-.add-ext {
+.update-btn {
   background: var(--accent);
   color: var(--page);
+}
+/* "add to eywa" in the address bar on store pages: dark glass, a comet-coloured edge that slowly turns */
+@property --add-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.add-ext {
+  border: 1.5px solid transparent;
+  color: #eafcff;
+  background:
+    linear-gradient(180deg, #132429, #0a1215) padding-box,
+    conic-gradient(from var(--add-a), var(--accent), #8c5aff, #5fe3ef, var(--accent)) border-box;
+  box-shadow: 0 6px 18px -8px var(--accent);
+  animation: add-turn 6s linear infinite;
+  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.add-ext:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.add-ext svg {
+  color: #5fe3ef;
+}
+@keyframes add-turn {
+  to {
+    --add-a: 360deg;
+  }
 }
 .add-ext:disabled {
   opacity: 0.6;
@@ -2512,21 +2551,6 @@ input.seek::-webkit-slider-thumb {
 }
 
 /* ── the main menu, comet style ── */
-.menu-root > * {
-  animation: menu-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-}
-.menu-root > *:nth-child(1) { animation-delay: 0ms; }
-.menu-root > *:nth-child(2) { animation-delay: 25ms; }
-.menu-root > *:nth-child(n + 3) { animation-delay: 50ms; }
-.menu-root > *:nth-child(n + 8) { animation-delay: 75ms; }
-.menu-root > *:nth-child(n + 16) { animation-delay: 100ms; }
-.menu-root > *:nth-child(n + 24) { animation-delay: 125ms; }
-@keyframes menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
 .menu-me {
   position: relative;
   overflow: hidden;
@@ -3622,7 +3646,6 @@ body.overlay-body .pop {
     radial-gradient(80% 55% at 50% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
     radial-gradient(60% 50% at 100% 100%, rgba(140, 90, 255, 0.18), transparent 70%),
     linear-gradient(180deg, #0f171a, #0a0e10);
-  animation: cdlg-in 0.4s cubic-bezier(0.2, 1.2, 0.3, 1) both;
 }
 .ext-launch-tile {
   display: grid;
@@ -4024,7 +4047,6 @@ body.overlay-body .pop {
 
 /* ───── eywa's password list under a login field ───── */
 .pw-fill {
-  animation: cdlg-in 0.25s cubic-bezier(0.2, 1.2, 0.3, 1) both;
 }
 .pw-item {
   display: flex;
@@ -4080,4 +4102,910 @@ body.overlay-body .pop {
   color: var(--accent);
   background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 8%, transparent));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ───── the ⋮ menu, more comet: its own little sky ───── */
+.menu-root {
+  position: relative;
+  background:
+    radial-gradient(90% 26% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    radial-gradient(70% 22% at 100% 100%, rgba(140, 90, 255, 0.12), transparent 70%);
+}
+.menu-me {
+  background:
+    radial-gradient(120% 160% at 0% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%),
+    radial-gradient(80% 120% at 100% 100%, rgba(140, 90, 255, 0.18), transparent 70%),
+    rgb(var(--fg) / 0.04);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, rgb(var(--fg) / 0.06)),
+    0 10px 30px -18px var(--accent);
+}
+.menu-me::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  right: -30%;
+  width: 90px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 70%, transparent), #fff);
+  transform: rotate(-14deg);
+  opacity: 0;
+  animation: menu-streak 6s 0.8s ease-in infinite;
+}
+@keyframes menu-streak {
+  0%,
+  70% {
+    opacity: 0;
+    transform: rotate(-14deg) translateX(0);
+  }
+  76% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-14deg) translateX(-420px);
+  }
+}
+.menu-tile span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.menu-tile-ic {
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    rgb(var(--fg) / 0.06);
+}
+.menu-tile:hover .menu-tile-ic {
+  color: var(--accent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 6px 18px -8px var(--accent);
+}
+
+/* the login / passkey list under a field, more comet: its own small sky, glass rows, glowing icons */
+.pw-fill {
+  position: relative;
+  border-radius: inherit;
+  color: #fff;
+  background:
+    radial-gradient(90% 60% at 0% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
+    radial-gradient(70% 60% at 100% 100%, rgba(140, 90, 255, 0.16), transparent 70%),
+    linear-gradient(180deg, #10181b, #0a0e10);
+}
+.pw-fill > p {
+  color: rgba(255, 255, 255, 0.5);
+}
+.pw-item {
+  margin-bottom: 4px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.pw-item:hover {
+  background: color-mix(in srgb, var(--accent) 14%, rgba(255, 255, 255, 0.04));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 8px 22px -14px var(--accent);
+}
+.pw-item .text-fg\/45,
+.pw-item .text-fg\/40 {
+  color: rgba(255, 255, 255, 0.45);
+}
+.pw-item-ic.pk {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 16px -4px var(--accent);
+}
+.pw-item:hover .pw-item-ic.pk {
+  animation: wn-breathe 1.2s ease-in-out infinite alternate;
+}
+
+/* ───── tab groups ─────
+   the label is a soft tinted tag (not a loud pill): a glowing dot, the name in the group's colour, a thin
+   ring. the group's tabs share one unbroken line in that colour, starting under the label */
+.grp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--grp);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--grp) 25%, transparent), 0 0 8px var(--grp);
+  flex-shrink: 0;
+}
+.grp-chip {
+  position: relative;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  margin: 0 2px 6px 6px;
+  margin-bottom: 7px;
+  padding: 0 10px 0 9px;
+  border-radius: 8px 8px 8px 3px;
+  flex-shrink: 0;
+  max-width: 150px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--grp) 70%, white);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--grp) 22%, transparent), color-mix(in srgb, var(--grp) 10%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--grp) 40%, transparent);
+  transition:
+    transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1),
+    background 0.2s,
+    box-shadow 0.2s;
+  animation: grp-in 0.32s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+@keyframes grp-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+}
+.grp-chip:hover {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--grp) 32%, transparent), color-mix(in srgb, var(--grp) 16%, transparent));
+}
+.grp-chip:active {
+  transform: scale(0.95);
+}
+/* the line starts under the label */
+.grp-chip::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: -3px;
+  bottom: -7px;
+  height: 2px;
+  border-radius: 2px 0 0 2px;
+  background: var(--grp);
+  box-shadow: 0 0 6px var(--grp);
+}
+.grp-chip.folded::after {
+  display: none;
+}
+.grp-chip.dot {
+  padding: 0 9px;
+}
+.grp-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.grp-count {
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #071114;
+  background: var(--grp);
+}
+/* folded: a closed tag, a little stack behind it */
+.grp-chip.folded {
+  border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--grp) 55%, transparent),
+    3px -3px 0 -1px color-mix(in srgb, var(--grp) 18%, transparent);
+}
+.grp-chip.vertical {
+  align-self: stretch;
+  border-radius: 8px !important;
+  justify-content: flex-start;
+  max-width: none;
+  margin: 8px 8px 3px;
+  height: 28px;
+  border-radius: 8px;
+}
+.grp-chip.vertical::after {
+  display: none;
+}
+.grp-chip.vertical.dot {
+  align-self: flex-start;
+}
+/* a grouped tab: the group's line runs under it without gaps */
+.htab .grp-line {
+  pointer-events: none;
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: 0;
+  height: 2px;
+  background: var(--grp);
+  box-shadow: 0 0 6px var(--grp);
+  opacity: 0.9;
+}
+.htab.on .grp-line {
+  left: 6px;
+  right: 6px;
+  border-radius: 2px;
+  opacity: 1;
+}
+.tab.grouped {
+  margin-left: 12px;
+}
+.tab .grp-line {
+  pointer-events: none;
+  position: absolute;
+  left: -9px;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--grp);
+  box-shadow: 0 0 6px var(--grp);
+}
+.grp-btn {
+  align-self: flex-end;
+}
+.grp-menu .cfield {
+  color: var(--grp);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--grp) 45%, transparent);
+  background: color-mix(in srgb, var(--grp) 9%, rgb(0 0 0 / 0.2));
+}
+.grp-menu .cfield input::placeholder {
+  color: color-mix(in srgb, var(--grp) 55%, rgb(255 255 255 / 0.35));
+}
+.grp-swatch {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #071114;
+  background: var(--grp);
+  transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.grp-swatch:hover {
+  transform: scale(1.14);
+}
+.grp-swatch.on {
+  box-shadow:
+    0 0 0 2px #10181a,
+    0 0 0 3.5px var(--grp);
+}
+.grp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--grp) 60%, rgb(255 255 255 / 0.5));
+}
+/* one-row layout: no room for the groups button, the chips sit in the middle */
+.strip-bg.single .grp-btn {
+  display: none;
+}
+.strip-bg.single .grp-chip {
+  margin-bottom: 0;
+}
+.layout-shot {
+  background: #0b1214;
+}
+.layout-shot img,
+.welcome-swatch img {
+  transition: transform 0.4s cubic-bezier(0.2, 1, 0.3, 1);
+}
+button:hover > .layout-shot img,
+button:hover > .welcome-swatch img {
+  transform: scale(1.06);
+}
+.welcome-shot-img {
+  animation: shot-in 0.45s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+@keyframes shot-in {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+    filter: blur(6px);
+  }
+}
+
+/* what's new, comet pass: glowing headline word, glass steps, glass cards, an orbit and a comet round the shot */
+.wn-em {
+  font-style: italic;
+  background: linear-gradient(100deg, #cfe0ff 10%, #8fd8ff 50%, #f3c6ff 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 22px rgba(150, 200, 255, 0.35));
+}
+.wn-steps {
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 20px 50px -30px rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(16px);
+}
+.wn-steps li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.wn-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0b0d13;
+  background: linear-gradient(180deg, #fff, #cfdcf2);
+  box-shadow: 0 0 14px -2px rgba(165, 200, 255, 0.8);
+}
+.wn .wn-card {
+  background:
+    radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--t) 45%, transparent), transparent 60%),
+    rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(18px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.wn .wn-card.on {
+  background:
+    radial-gradient(120% 120% at 0% 0%, color-mix(in srgb, var(--t) 70%, transparent), transparent 70%),
+    rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.7),
+    0 0 40px -10px var(--t),
+    0 14px 30px -12px rgba(0, 0, 0, 0.7);
+}
+.wn-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.wn-orbit {
+  animation: wn-orbit-in 1.2s ease both;
+}
+@keyframes wn-orbit-in {
+  from {
+    opacity: 0;
+  }
+}
+.wn-comet {
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 12px 4px rgba(190, 215, 255, 0.9),
+    0 0 40px 12px rgba(120, 160, 255, 0.4);
+  offset-path: ellipse(59% 36% at 50% 52%);
+  animation: wn-comet-run 14s linear infinite;
+  z-index: 2;
+}
+@keyframes wn-comet-run {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-comet {
+    display: none;
+  }
+}
+
+/* ───── address bar suggestions: site icons in little tiles, the typed part bold, comet glow on the picked row ───── */
+.sg-row {
+  position: relative;
+  gap: 12px !important;
+  padding-left: 10px !important;
+  border-radius: 12px !important;
+  animation: sg-in 0.22s cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+@keyframes sg-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.sg-row.sel {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), rgb(var(--fg) / 0.05) 70%) !important;
+}
+.sg-row.sel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+.sg-ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  color: rgb(var(--fg) / 0.55);
+  background: rgb(var(--fg) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.06);
+}
+.sg-ic.site {
+  background: rgb(var(--fg) / 0.09);
+}
+.sg-ic.site:has(.sg-letter) {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.sg-ic img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.sg-letter {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.sg-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: rgb(var(--fg) / 0.85);
+  background: var(--panel, #1a1f21);
+  box-shadow: 0 0 0 1.5px var(--panel, #1a1f21);
+}
+.sg-host {
+  color: color-mix(in srgb, var(--accent) 70%, rgb(var(--fg)));
+  opacity: 0.85;
+}
+.sg-enter {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: rgb(var(--fg) / 0.35);
+  padding: 1px 6px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.12);
+}
+.omni-site {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.omni-site > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 0.18s,
+    transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.omni-site img {
+  border-radius: 4px;
+  object-fit: contain;
+}
+.omni-site .omni-knobs {
+  opacity: 0;
+  transform: scale(0.6) rotate(-40deg);
+}
+*:hover > .omni-site > :first-child:not(.omni-knobs) {
+  opacity: 0;
+  transform: scale(0.6);
+}
+*:hover > .omni-site .omni-knobs {
+  opacity: 1;
+  transform: none;
+}
+/* a site without an icon: its first letter on a small comet tile */
+.fav-letter {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 28%;
+  font-weight: 700;
+  line-height: 1;
+  color: #eafcff;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 75%, #8c5aff), color-mix(in srgb, var(--accent) 35%, #0b1416));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+/* ───── the ⋮ menu on its see-through layer: the main card on the right, a submenu flies out on its left ───── */
+.menu-layer {
+  position: relative;
+  height: 100%;
+}
+.menu-main,
+.menu-fly {
+  background-color: var(--panel) !important;
+}
+.menu-main {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 16px !important;
+  transform-origin: top right;
+}
+.menu-fly {
+  position: absolute;
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 14px !important;
+  transform-origin: top right;
+  animation: fly-open 0.17s cubic-bezier(0.2, 0.9, 0.25, 1) both !important;
+}
+@keyframes fly-open {
+  from {
+    opacity: 0;
+    transform: translateX(8px) scale(0.98);
+  }
+}
+.menu-row.sub-open,
+.menu-me.sub-open {
+  background: rgb(var(--fg) / 0.08);
+}
+.menu-row.sub-open .menu-chev {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+.menu-chev {
+  transition: transform 0.2s;
+}
+body.overlay-body .menu-fly {
+  box-shadow: 0 18px 44px -18px rgb(0 0 0 / 0.85);
+}
+/* popups with pages (site info): forward slides in from the right, back from the left */
+.page-in {
+  animation: page-in 0.22s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.page-back {
+  animation: page-back 0.22s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+@keyframes page-back {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-in,
+  .page-back {
+    animation: none;
+  }
+}
+
+/* ───── translate offer ───── */
+.tr-orb,
+.eq-orb {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 15px;
+  color: #dff9ff;
+  background:
+    radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%),
+    linear-gradient(160deg, #18323a, #0b1417);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.12),
+    0 10px 30px -12px var(--accent);
+}
+.tr-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: rgb(255 255 255 / 0.72);
+  text-align: left;
+  transition: background 0.15s;
+}
+.tr-row + .tr-row {
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+.tr-row:hover {
+  background: rgb(255 255 255 / 0.05);
+  color: #fff;
+}
+
+/* ───── equalizer ───── */
+.eqp {
+  background:
+    radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%),
+    radial-gradient(80% 50% at 100% 100%, rgba(140, 90, 255, 0.14), transparent 70%),
+    #0d1214;
+}
+.eq-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgb(255 255 255 / 0.65);
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.eq-chip:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.09);
+}
+.eq-chip.on {
+  color: #071114;
+  background: #fff;
+  box-shadow: 0 6px 18px -8px rgb(255 255 255 / 0.6);
+}
+.eq-board {
+  background: rgb(0 0 0 / 0.28);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+.eq-band {
+  position: relative;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.eq-track {
+  position: absolute;
+  left: 50%;
+  top: 10%;
+  bottom: 10%;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.09);
+}
+.eq-knob {
+  position: absolute;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 0 12px var(--accent);
+  transition:
+    top 0.12s ease-out,
+    transform 0.15s;
+}
+.eqp:not(.on) .eq-knob {
+  background: rgb(255 255 255 / 0.55);
+  box-shadow: none;
+}
+.eq-band:hover .eq-knob {
+  transform: scale(1.18);
+}
+.eq-vol {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) var(--p), rgb(255 255 255 / 0.12) var(--p));
+  outline: none;
+}
+.eq-vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+  cursor: pointer;
+}
+.ib.eq-on {
+  color: var(--accent);
+}
+.eq-dot {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+/* the small line over a headline: plain tracked capitals, like a magazine, no pill */
+.wn-eyebrow {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #8fdcea;
+  animation: wn-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* keyboard shortcuts: each key its own little keycap */
+.kbd-search {
+  background: rgb(var(--fg) / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.08);
+}
+.kbd-search:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.kbd-row:hover {
+  background: rgb(var(--fg) / 0.03);
+}
+.kbd-combo {
+  display: inline-flex;
+  gap: 3px;
+}
+.kbd-combo kbd {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 7px;
+  font: 600 11.5px/1 Inter, system-ui, sans-serif;
+  color: rgb(var(--fg) / 0.8);
+  background: linear-gradient(180deg, rgb(var(--fg) / 0.09), rgb(var(--fg) / 0.04));
+  box-shadow:
+    inset 0 -1.5px 0 rgb(0 0 0 / 0.35),
+    inset 0 0 0 1px rgb(var(--fg) / 0.08);
+}
+.kbd-or {
+  margin: 0 4px 0 2px;
+  color: rgb(var(--fg) / 0.3);
+  font-size: 12px;
+}
+
+/* equalizer, comet look: the comet sky behind a dark veil, a serif title, a comet passing, glass, white knobs */
+.eqp {
+  background:
+    linear-gradient(180deg, rgba(8, 12, 16, 0.55), rgba(8, 11, 14, 0.94) 42%, #0a0d10),
+    radial-gradient(90% 50% at 100% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    url("/comet-sky.jpg") 30% 30% / cover no-repeat,
+    #0a0d10 !important;
+}
+.eq-ic {
+  color: #dff9ff;
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 80%, transparent));
+}
+.eq-comet {
+  position: absolute;
+  top: 26px;
+  right: -40px;
+  width: 120px;
+  height: 1.5px;
+  border-radius: 2px;
+  transform: rotate(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(207, 240, 255, 0.6), #fff);
+  opacity: 0;
+  animation: eq-comet 6s 0.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes eq-comet {
+  0%,
+  70% {
+    opacity: 0;
+    transform: rotate(-18deg) translateX(60px);
+  }
+  76% {
+    opacity: 1;
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: rotate(-18deg) translateX(-260px);
+  }
+}
+.eq-sep {
+  height: 1px;
+  margin: 0 16px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
+}
+.eq-preset {
+  padding: 6px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  backdrop-filter: blur(12px);
+}
+.eq-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: rgb(255 255 255 / 0.7);
+  transition:
+    background 0.15s,
+    color 0.15s,
+    transform 0.15s;
+}
+.eq-arrow:hover {
+  color: #0b0d13;
+  background: #fff;
+  box-shadow: 0 6px 18px -6px rgb(255 255 255 / 0.6);
+}
+.eq-arrow:active {
+  transform: scale(0.92);
+}
+.eq-preset-name {
+  animation: page-in 0.22s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.eq-pip {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.2);
+  transition:
+    width 0.2s,
+    background 0.2s;
+}
+.eq-pip.on {
+  width: 14px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 8px rgb(190 235 255 / 0.8);
+}
+.eqp .eq-board {
+  background: rgb(255 255 255 / 0.035);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  backdrop-filter: blur(12px);
+}
+.eqp .eq-track {
+  background: linear-gradient(180deg, transparent, rgb(255 255 255 / 0.12) 20%, rgb(255 255 255 / 0.12) 80%, transparent);
+}
+.eqp .eq-knob {
+  width: 13px;
+  height: 13px;
+  margin: -6.5px 0 0 -6.5px;
+  background: #fff;
+  box-shadow:
+    0 0 0 3px rgb(255 255 255 / 0.12),
+    0 0 14px rgb(170 225 255 / 0.9);
+}
+.eqp .eq-vol {
+  height: 5px;
+  background: linear-gradient(90deg, var(--accent), #bfefff var(--p), rgb(255 255 255 / 0.12) var(--p));
+}
+.eqp .eq-vol::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.14), 0 0 14px rgb(170 225 255 / 0.9);
+}
+.eq-reset {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0b0d13;
+  background: linear-gradient(180deg, #fff, #e1e9f7);
+  box-shadow: 0 8px 22px -10px rgb(255 255 255 / 0.6);
+  transition: transform 0.15s;
+}
+.eq-reset:hover {
+  transform: translateY(-1px);
+}
+.eq-reset:active {
+  transform: scale(0.96);
 }

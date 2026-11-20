@@ -1,0 +1,45 @@
+// texts with something filled in ("Search with Google", "3 tabs"), per language. the english sentence is
+// matched, the part in brackets carried over
+type P = [RegExp, string][];
+const base = (t: Record<string, string>): P =>
+  (
+    [
+      [/^(\d+) tabs?$/, "tabs"],
+      [/^Add to (.+)$/, "addTo"],
+      [/^(.+) says$/, "says"],
+      [/^Same as Windows \((.+)\)$/, "sameWin"],
+      [/^Open (.+)\?$/, "openQ"],
+      [/^Always allow for (.+)$/, "always"],
+      [/^Search with (.+) or type a web address$/, "searchOr"],
+      [/^Search with (.+)…$/, "searchDots"],
+      [/^Search with (.+)$/, "searchWith"],
+      [/^Search for “(.+)”$/, "searchFor"],
+      [/^Translate to (.+)$/, "translate"],
+      [/^Continue with (.+)$/, "continueWith"],
+      [/^Clear data of (.+)$/, "clearOf"],
+      [/^Shields up · (\d+) blocked on this page$/, "shields"],
+      [/^Move to (.+)$/, "moveTo"],
+      [/^Opening (.+)$/, "opening"],
+      [/^Eywa (.+) is ready$/, "ready"],
+      [/^Downloading (\d+)%$/, "downloading"],
+      [/^Step (\d+) of (\d+)$/, "step"],
+      [/^(\d+) min ago$/, "min"],
+      [/^(\d+) h ago$/, "h"],
+      [/^just now$/, "now"],
+      [/^Add “(.+)” to Eywa\?$/, "addExt"],
+      [/^(\d+) saved$/, "saved"],
+      [/^Remember for (.+)$/, "remember"],
+      [/^Never translate (.+)$/, "never"],
+    ] as [RegExp, string][]
+  )
+    .filter(([, k]) => t[k])
+    .map(([re, k]) => [re, t[k]]);
+
+export const PATTERNS: Record<string, P> = {
+  es: base({ remember: "Recordar para $1", never: "No traducir nunca $1", tabs: "$1 pestañas", addTo: "Añadir a $1", says: "$1 dice", sameWin: "Igual que Windows ($1)", openQ: "¿Abrir $1?", always: "Permitir siempre en $1", searchOr: "Busca con $1 o escribe una dirección web", searchDots: "Buscar con $1…", searchWith: "Buscar con $1", searchFor: "Buscar «$1»", translate: "Traducir a $1", continueWith: "Continuar con $1", clearOf: "Borrar datos de $1", shields: "Shields activado · $1 bloqueados en esta página", moveTo: "Mover a $1", opening: "Abriendo $1", ready: "Eywa $1 está listo", downloading: "Descargando $1 %", step: "Paso $1 de $2", min: "hace $1 min", h: "hace $1 h", now: "ahora mismo", addExt: "¿Añadir «$1» a Eywa?", saved: "$1 guardadas" }),
+  fr: base({ remember: "Mémoriser pour $1", never: "Ne jamais traduire $1", tabs: "$1 onglets", addTo: "Ajouter à $1", says: "$1 dit", sameWin: "Comme Windows ($1)", openQ: "Ouvrir $1 ?", always: "Toujours autoriser pour $1", searchOr: "Rechercher avec $1 ou saisir une adresse web", searchDots: "Rechercher avec $1…", searchWith: "Rechercher avec $1", searchFor: "Rechercher « $1 »", translate: "Traduire en $1", continueWith: "Continuer avec $1", clearOf: "Effacer les données de $1", shields: "Shields activé · $1 bloqués sur cette page", moveTo: "Déplacer vers $1", opening: "Ouverture de $1", ready: "Eywa $1 est prêt", downloading: "Téléchargement $1 %", step: "Étape $1 sur $2", min: "il y a $1 min", h: "il y a $1 h", now: "à l'instant", addExt: "Ajouter « $1 » à Eywa ?", saved: "$1 enregistrés" }),
+  it: base({ remember: "Ricorda per $1", never: "Non tradurre mai $1", tabs: "$1 schede", addTo: "Aggiungi a $1", says: "$1 dice", sameWin: "Come Windows ($1)", openQ: "Aprire $1?", always: "Consenti sempre per $1", searchOr: "Cerca con $1 o digita un indirizzo web", searchDots: "Cerca con $1…", searchWith: "Cerca con $1", searchFor: "Cerca «$1»", translate: "Traduci in $1", continueWith: "Continua con $1", clearOf: "Cancella i dati di $1", shields: "Shields attivo · $1 bloccati in questa pagina", moveTo: "Sposta in $1", opening: "Apertura di $1", ready: "Eywa $1 è pronto", downloading: "Download $1 %", step: "Passo $1 di $2", min: "$1 min fa", h: "$1 h fa", now: "proprio ora", addExt: "Aggiungere «$1» a Eywa?", saved: "$1 salvate" }),
+  pt: base({ remember: "Lembrar para $1", never: "Nunca traduzir $1", tabs: "$1 abas", addTo: "Adicionar a $1", says: "$1 diz", sameWin: "Igual ao Windows ($1)", openQ: "Abrir $1?", always: "Sempre permitir para $1", searchOr: "Pesquise com $1 ou digite um endereço da web", searchDots: "Pesquisar com $1…", searchWith: "Pesquisar com $1", searchFor: "Pesquisar “$1”", translate: "Traduzir para $1", continueWith: "Continuar com $1", clearOf: "Limpar dados de $1", shields: "Shields ligado · $1 bloqueados nesta página", moveTo: "Mover para $1", opening: "Abrindo $1", ready: "Eywa $1 está pronto", downloading: "Baixando $1 %", step: "Passo $1 de $2", min: "há $1 min", h: "há $1 h", now: "agora mesmo", addExt: "Adicionar “$1” ao Eywa?", saved: "$1 salvas" }),
+  pl: base({ remember: "Zapamiętaj dla $1", never: "Nigdy nie tłumacz: $1", tabs: "Karty: $1", addTo: "Dodaj do: $1", says: "$1 mówi", sameWin: "Jak w Windows ($1)", openQ: "Otworzyć $1?", always: "Zawsze zezwalaj dla $1", searchOr: "Szukaj w $1 lub wpisz adres strony", searchDots: "Szukaj w $1…", searchWith: "Szukaj w $1", searchFor: "Szukaj „$1”", translate: "Przetłumacz na: $1", continueWith: "Kontynuuj z $1", clearOf: "Wyczyść dane $1", shields: "Shields włączone · zablokowano $1 na tej stronie", moveTo: "Przenieś do: $1", opening: "Otwieranie $1", ready: "Eywa $1 jest gotowa", downloading: "Pobieranie $1 %", step: "Krok $1 z $2", min: "$1 min temu", h: "$1 godz. temu", now: "przed chwilą", addExt: "Dodać „$1” do Eywa?", saved: "Zapisane: $1" }),
+  tr: base({ remember: "$1 için hatırla", never: "$1 asla çevrilmesin", tabs: "$1 sekme", addTo: "$1 grubuna ekle", says: "$1 diyor ki", sameWin: "Windows ile aynı ($1)", openQ: "$1 açılsın mı?", always: "$1 için her zaman izin ver", searchOr: "$1 ile ara ya da bir web adresi yaz", searchDots: "$1 ile ara…", searchWith: "$1 ile ara", searchFor: "“$1” için ara", translate: "Şu dile çevir: $1", continueWith: "$1 ile devam et", clearOf: "$1 verilerini temizle", shields: "Shields açık · bu sayfada $1 engellendi", moveTo: "Şuraya taşı: $1", opening: "$1 açılıyor", ready: "Eywa $1 hazır", downloading: "İndiriliyor %$1", step: "Adım $1 / $2", min: "$1 dk önce", h: "$1 sa önce", now: "az önce", addExt: "“$1” Eywa'ya eklensin mi?", saved: "$1 kayıtlı" }),
+};

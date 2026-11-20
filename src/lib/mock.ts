@@ -2,18 +2,21 @@
 // the real thing is src-tauri/src/lib.rs
 import type { Bookmark, Extension, HistoryItem, Settings, Tab } from "./api";
 import { fakeEmit } from "./api";
+import ICONS from "./mock-icons.json";
+/** dev preview only: the sites' icons, so screenshots show them like the real browser does */
+const mockIcon = (host: string): string | undefined => (ICONS as Record<string, string>)[host.replace(/^www\./, "")] ?? (host.startsWith("eywa") ? "/eywa.png" : undefined);
 
 const now = Date.now();
 // dev preview: ?theme=overworld&tabs=side
 function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
-const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "comet", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: true, show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", strip_tracking: true, search_suggestions: true, gpc: true, third_party_cookies: "private", focus_ring: false, swipe_nav: true, copy_toast: true, hw_accel: true, languages: ["de-DE", "de", "en"], translate: true, translate_to: "de", custom: {} };
-const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: null, loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
+const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "comet", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: qs("stats") !== "0", show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", strip_tracking: true, search_suggestions: true, gpc: true, third_party_cookies: "private", focus_ring: false, swipe_nav: true, copy_toast: true, hw_accel: true, languages: ["de-DE", "de", "en"], translate: true, translate_to: "de", custom: {} };
+const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: (() => { try { return mockIcon(new URL(url).hostname) ?? null; } catch { return null; } })(), loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
   mk(2, "https://www.youtube.com/watch?v=x", "lofi beats to code to - YouTube", { blocked: 37, audible: true }),
-  mk(3, "https://github.com/lordsilvis", "GitHub", { blocked: 4 }),
+  mk(3, "https://github.com/", "GitHub", { blocked: 4 }),
   mk(5, "https://www.reddit.com/", "reddit", { asleep: true }),
   mk(6, "https://classroom.google.com/", "Classroom", { workspace: 2 }),
   mk(4, `eywa://${qs("page") ?? "newtab"}`, "", { private: qs("private") === "1" }),
@@ -44,7 +47,17 @@ const extensions: Extension[] = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name:
 
 let split: [number, number] | null = qs("split") ? [2, 3] : null;
 let workspace = 1;
-const snap = () => ({ tabs: [...tabs], active, fullscreen: false, split, workspace });
+let groups: { id: number; name: string; color: string; collapsed: boolean }[] = qs("grp") === "1" ? [{ id: 1, name: "Chill", color: "teal", collapsed: false }, { id: 2, name: "", color: "violet", collapsed: false }] : [];
+if (qs("grp") === "1") {
+  tabs[1].group = 1;
+  tabs[2].group = 1;
+  tabs[3].group = 2;
+}
+let nextGroup = 3;
+const snap = () => {
+  groups = groups.filter((g) => tabs.some((t) => t.group === g.id));
+  return { tabs: tabs.map((t) => ({ ...t })), active, fullscreen: false, split, workspace, groups: groups.map((g) => ({ ...g })) };
+};
 const push = () => fakeEmit("tabs", snap());
 
 export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<T> {
@@ -52,6 +65,49 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
     switch (cmd) {
       case "state":
         return snap();
+      case "group_new": {
+        const g = { id: nextGroup++, name: "", color: ["teal", "blue", "violet", "pink", "orange"][groups.length % 5], collapsed: false };
+        groups.push(g);
+        for (const id of a.tabs as number[]) {
+          const t = tabs.find((x) => x.id === id);
+          if (t) t.group = g.id;
+        }
+        push();
+        return g.id;
+      }
+      case "group_set": {
+        const g = groups.find((x) => x.id === a.id);
+        if (g) {
+          if (a.name != null) g.name = a.name as string;
+          if (a.color != null) g.color = a.color as string;
+          if (a.collapsed != null) g.collapsed = a.collapsed as boolean;
+        }
+        push();
+        return null;
+      }
+      case "tab_group": {
+        const t = tabs.find((x) => x.id === a.id);
+        if (t) t.group = (a.group as number) ?? null;
+        push();
+        return null;
+      }
+      case "group_ungroup":
+        tabs.forEach((t) => t.group === a.id && (t.group = null));
+        push();
+        return null;
+      case "group_close":
+        for (let i = tabs.length - 1; i >= 0; i--) if (tabs[i].group === a.id) tabs.splice(i, 1);
+        if (!tabs.some((t) => t.id === active)) active = tabs[tabs.length - 1]?.id ?? 0;
+        push();
+        return null;
+      case "group_tab_new": {
+        const t = mk(next++, "eywa://newtab", "", {});
+        t.group = a.id as number;
+        tabs.push(t);
+        active = t.id;
+        push();
+        return t.id;
+      }
       case "tab_new": {
         const t = mk(next++, (a.url as string) || "eywa://newtab", "", { private: !!a.private });
         tabs.push(t);
@@ -91,7 +147,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "account_refresh":
         return qs("acct") === "1" ? { kind: "eywa", name: "Nova", email: "nova@example.com", username: "nova", avatar: null } : null;
       case "pw_list":
-        return { logins: [{ id: 1, site: "discord.com", url: "https://discord.com/login", user: "jonas@example.com", created: now, used: now }, { id: 2, site: "github.com", url: "https://github.com/login", user: "lordsilvis", created: now, used: now }, { id: 3, site: "roblox.com", url: "https://www.roblox.com/login", user: "2damaging", created: now, used: now }], never: ["bank.example"] };
+        return { logins: [{ id: 1, site: "discord.com", url: "https://discord.com/login", user: "you@example.com", created: now, used: now }, { id: 2, site: "github.com", url: "https://github.com/login", user: "eywa-fan", created: now, used: now }, { id: 3, site: "roblox.com", url: "https://www.roblox.com/login", user: "builder_42", created: now, used: now }], never: ["bank.example"] };
       case "pw_reveal":
         return "hunter2-comet";
       case "account_link":
@@ -164,10 +220,12 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         Object.assign(settings, a.settings);
         fakeEmit("settings", { ...settings });
         return null;
+      case "site_icons":
+        return Object.fromEntries((a.hosts as string[]).map((h) => [h, mockIcon(h)]).filter(([, v]) => v));
       case "suggest": {
         const q = String(a.q).toLowerCase();
         return {
-          local: history.filter((h) => h.url.includes(q) || h.title.toLowerCase().includes(q)).slice(0, 4).map((h) => ({ url: h.url, title: h.title, kind: bookmarks.some((b) => b.url === h.url) ? "bookmark" : "history" })),
+          local: history.filter((h) => h.url.includes(q) || h.title.toLowerCase().includes(q)).slice(0, 4).map((h) => ({ url: h.url, title: h.title, kind: bookmarks.some((b) => b.url === h.url) ? "bookmark" : "history", icon: mockIcon(new URL(h.url).hostname) })),
           search: q ? [`${q}`, `${q} meaning`, `${q} download`, `${q} reddit`].slice(1) : [],
         };
       }
@@ -210,7 +268,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "ext_list":
         return extensions;
       case "stats":
-        return { blocked: 18342, since: now - 20 * 86_400_000, bytes: 18342 * 48000, seconds: 917 };
+        return qs("stats") === "0" ? { blocked: 0, since: now, bytes: 0, seconds: 0 } : { blocked: 18342, since: now - 20 * 86_400_000, bytes: 18342 * 48000, seconds: 917 };
       case "whoami":
         return tabs.find((t) => t.id === active) ?? null;
       case "import_sources":
@@ -224,7 +282,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.10.2", os: "windows" };
+        return { version: "0.10.7", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

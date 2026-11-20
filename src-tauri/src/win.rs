@@ -131,6 +131,7 @@ mod imp {
             (true, false, false, 0x54) => "new-tab",
             (true, true, false, 0x4E) => "new-private",
             (false, true, true, 0x4E) => "new-tor",
+            (false, true, true, 0x50) => "new-group",
             (true, true, false, 0x41) => "tab-search",
             (true, true, false, 0x54) => "reopen-tab",
             (true, false, false, 0x57) | (true, false, false, 0x73) => "close-tab",
@@ -350,10 +351,43 @@ mod imp {
                         {
                             let mut g = b.inner.lock();
                             if let Some(t) = g.tabs.iter_mut().find(|t| t.id == id) {
-                                t.favicon = if uri.is_empty() { None } else { Some(uri) };
+                                t.favicon = if uri.is_empty() { None } else { Some(uri.clone()) };
                             }
                         }
                         b.changed(&app);
+                        // the icon the page really loaded, as a picture: shows up even where the site
+                        // doesn't let other pages load its icon (hotlink rules, logins, cloudflare)
+                        if !uri.is_empty() {
+                            let b = b.clone();
+                            let app = app.clone();
+                            let _ = s15.GetFavicon(
+                                COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+                                &GetFaviconCompletedHandler::create(Box::new(move |hr, stream| {
+                                    if hr.is_err() {
+                                        return Ok(());
+                                    }
+                                    let Some(stream) = stream else { return Ok(()) };
+                                    let bytes = read_stream(&stream);
+                                    if bytes.len() < 60 || bytes.len() > 400_000 {
+                                        return Ok(());
+                                    }
+                                    use base64::Engine as _;
+                                    let data = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
+                                    let keep = {
+                                        let mut g = b.inner.lock();
+                                        g.tabs.iter_mut().find(|t| t.id == id).map(|t| {
+                                            t.favicon = Some(data.clone());
+                                            (t.private, url::Url::parse(&t.url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default())
+                                        })
+                                    };
+                                    if let Some((false, host)) = keep {
+                                        b.store.set_icon(&host, &data);
+                                    }
+                                    b.changed(&app);
+                                    Ok(())
+                                })),
+                            );
+                        }
                         Ok(())
                     })),
                     &mut token,
@@ -452,6 +486,8 @@ mod imp {
                             crate::pw_message(&app, &b, id, &src, &m);
                         } else if m.len() < 4000 && m.contains("\"__eywa\":\"pk\"") {
                             crate::pk_message(&app, &b, id, &src, &m);
+                        } else if m.len() < 4000 && m.contains("\"__eywa\":\"popup\"") {
+                            crate::popup_message(&app, &b, id, &src, &m);
                         }
                         Ok(())
                     })),
@@ -1413,3 +1449,22 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
 
 #[cfg(windows)]
 pub use imp::*;
+
+#[cfg(windows)]
+/// everything in a COM stream
+fn read_stream(stream: &windows::Win32::System::Com::IStream) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 16384];
+    loop {
+        let mut read = 0u32;
+        let hr = unsafe { stream.Read(buf.as_mut_ptr() as *mut _, buf.len() as u32, Some(&mut read)) };
+        if hr.is_err() || read == 0 {
+            break;
+        }
+        out.extend_from_slice(&buf[..read as usize]);
+        if out.len() > 500_000 {
+            break;
+        }
+    }
+    out
+}

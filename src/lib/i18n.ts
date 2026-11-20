@@ -2,19 +2,46 @@
 // "auto" goes by windows' language. the english text in the code is the key: a watcher swaps every text and
 // tooltip that has a translation, also ones that show up later. user content (page titles, names) is left alone
 import { DE, DE_PATTERNS } from "./i18n-de";
+import { PATTERNS } from "./i18n/patterns";
+
+// the other languages load only when they're picked
+const DICTS: Record<string, () => Promise<{ default: Record<string, string> }>> = {
+  es: () => import("./i18n/es.json"),
+  fr: () => import("./i18n/fr.json"),
+  it: () => import("./i18n/it.json"),
+  pt: () => import("./i18n/pt.json"),
+  pl: () => import("./i18n/pl.json"),
+  tr: () => import("./i18n/tr.json"),
+};
 
 export const UI_LANGS = [
   { id: "auto", name: "Same as Windows" },
   { id: "en", name: "English" },
   { id: "de", name: "Deutsch" },
+  { id: "es", name: "Español" },
+  { id: "fr", name: "Français" },
+  { id: "it", name: "Italiano" },
+  { id: "pt", name: "Português" },
+  { id: "pl", name: "Polski" },
+  { id: "tr", name: "Türkçe" },
 ] as const;
-export type UiLang = "en" | "de";
+export type UiLang = "en" | "de" | "es" | "fr" | "it" | "pt" | "pl" | "tr";
+const KNOWN: UiLang[] = ["en", "de", "es", "fr", "it", "pt", "pl", "tr"];
 
-/** the language eywa shows: the setting, else your first preferred language, else windows' */
+/** the language eywa shows: the setting, else the first of your preferred languages eywa speaks, else windows' */
 export function uiLang(pref?: string | null, langs?: string[] | null): UiLang {
-  if (pref === "en" || pref === "de") return pref;
-  const l = (langs?.[0] ?? navigator.languages?.[0] ?? navigator.language ?? "en").toLowerCase();
-  return l.startsWith("de") ? "de" : "en";
+  if (pref && (KNOWN as string[]).includes(pref)) return pref as UiLang;
+  const list = [...(langs ?? []), ...(navigator.languages ?? []), navigator.language ?? "en"];
+  for (const l of list) {
+    const two = (l ?? "").toLowerCase().slice(0, 2) as UiLang;
+    if (KNOWN.includes(two)) return two;
+  }
+  return "en";
+}
+
+/** the name of a ui language in its own language */
+export function uiLangName(id: string) {
+  return UI_LANGS.find((l) => l.id === id)?.name ?? "English";
 }
 
 let dict: Record<string, string> | null = null;
@@ -67,9 +94,25 @@ let started = false;
 export function startTranslating(lang: UiLang) {
   if (started || lang === "en") return;
   started = true;
-  dict = DE;
-  pats = DE_PATTERNS;
   document.documentElement.lang = lang;
+  if (lang === "de") {
+    dict = DE;
+    pats = DE_PATTERNS;
+    watch();
+    return;
+  }
+  const load = DICTS[lang];
+  if (!load) return;
+  load()
+    .then((m) => {
+      dict = m.default;
+      pats = PATTERNS[lang] ?? [];
+      watch();
+    })
+    .catch(() => {});
+}
+
+function watch() {
   walk(document.body);
   new MutationObserver((list) => {
     for (const m of list) {

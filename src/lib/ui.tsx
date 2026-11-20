@@ -3,7 +3,8 @@ import { Bookmark, Download, History, Music, Puzzle, Settings, ShieldCheck, Spar
 
 /** eywa's own pages get their own icon on the tab (a gear for settings, like brave), the comet for the rest */
 const PAGE_ICON: Record<string, typeof Settings> = { settings: Settings, history: History, bookmarks: Bookmark, downloads: Download, extensions: Puzzle, shields: ShieldCheck, player: Music, "whats-new": Sparkles };
-import { faviconFor } from "./api";
+import { faviconFor, invoke } from "./api";
+import { useEffect, useState } from "react";
 import { useImgOk } from "./hooks";
 
 /** eywa's logo: the four-pointed star with its tail (the same as eywa.lol's), no background */
@@ -34,15 +35,70 @@ export function CometMark({ size = 18, className = "" }: { size?: number; classN
   );
 }
 
-/** a site's icon: the one the page gave us, else a looked-up one, else a globe */
+// site icons Eywa kept from earlier visits (asked for in one batch per frame)
+const kept = new Map<string, string | null>();
+const waiting = new Map<string, ((v: string | null) => void)[]>();
+let batch: number | null = null;
+function keptIcon(host: string): Promise<string | null> {
+  if (kept.has(host)) return Promise.resolve(kept.get(host)!);
+  return new Promise((res) => {
+    const list = waiting.get(host) ?? [];
+    list.push(res);
+    waiting.set(host, list);
+    if (batch == null)
+      batch = requestAnimationFrame(() => {
+        batch = null;
+        const hosts = [...waiting.keys()];
+        const cbs = new Map(waiting);
+        waiting.clear();
+        invoke<Record<string, string>>("site_icons", { hosts })
+          .catch(() => ({}) as Record<string, string>)
+          .then((r) => {
+            for (const h of hosts) {
+              kept.set(h, r[h] ?? null);
+              cbs.get(h)?.forEach((f) => f(r[h] ?? null));
+            }
+          });
+      });
+  });
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/** a site's icon: the one the page gave us, else the one Eywa kept from a visit, else the site's
+ * favicon.ico, else its first letter on a small comet tile */
 export function Favicon({ url, src, size = 16 }: { url: string; src?: string | null; size?: number }) {
-  const first = src && !src.startsWith("http://") ? src : faviconFor(url);
+  const host = hostOf(url);
+  const [stored, setStored] = useState<string | null | undefined>(() => (src ? null : kept.get(host)));
+  useEffect(() => {
+    if (src || !host) return;
+    let live = true;
+    keptIcon(host).then((v) => live && setStored(v));
+    return () => {
+      live = false;
+    };
+  }, [host, src]);
+  const first = src && !src.startsWith("http://") ? src : stored ? stored : stored === null ? faviconFor(url) : null;
   const [ok, fail] = useImgOk(first);
   if (url.startsWith("eywa://")) {
     const Icon = PAGE_ICON[url.slice(7).split(/[/?#]/)[0]];
     return Icon ? <Icon size={size} strokeWidth={1.9} className="text-fg/80" /> : <CometMark size={size} />;
   }
-  if (!ok) return <Globe size={size} className="text-fg/45" />;
+  if (!ok) {
+    const letter = host.replace(/^(www|m|open|app|web|mobile|search)\./, "").charAt(0).toUpperCase();
+    if (!letter) return <Globe size={size} className="text-fg/45" />;
+    return (
+      <span className="fav-letter" style={{ width: size, height: size, fontSize: Math.round(size * 0.62) }} aria-hidden>
+        {letter}
+      </span>
+    );
+  }
   return <img src={first!} width={size} height={size} onError={fail} className="rounded-[4px]" style={{ width: size, height: size }} alt="" draggable={false} />;
 }
 

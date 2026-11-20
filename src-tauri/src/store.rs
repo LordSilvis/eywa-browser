@@ -188,6 +188,9 @@ pub struct Session {
     /// the workspace of each tab (same order as tabs)
     pub workspaces: Vec<u32>,
     pub workspace: u32,
+    /// the group of each tab (same order), and the groups
+    pub tab_groups: Vec<Option<u32>>,
+    pub groups: Vec<crate::browser::Group>,
 }
 
 #[derive(Serialize, Clone)]
@@ -233,7 +236,8 @@ impl Store {
              CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
              CREATE INDEX IF NOT EXISTS history_at ON history(at);
              CREATE INDEX IF NOT EXISTS history_url ON history(url);
-             CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);",
+             CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE IF NOT EXISTS favicons (host TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);",
         )
         .expect("db schema");
         let mut settings: Settings = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -294,6 +298,33 @@ impl Store {
         let _ = db.execute("UPDATE history SET title = ?1 WHERE id = (SELECT id FROM history WHERE url = ?2 ORDER BY at DESC LIMIT 1)", params![title, url]);
         let _ = db.execute("UPDATE bookmarks SET title = ?1 WHERE url = ?2 AND title = ''", params![title, url]);
     }
+    /// the icon of a site, as a picture (kept so suggestions and lists can show it without asking the site)
+    pub fn set_icon(&self, host: &str, data: &str) {
+        if host.is_empty() || crate::is_private_window() {
+            return;
+        }
+        let db = self.db.lock();
+        let _ = db.execute("INSERT OR REPLACE INTO favicons (host, data, at) VALUES (?1, ?2, ?3)", rusqlite::params![host, data, now()]);
+        // the 800 most recent sites are plenty
+        let _ = db.execute("DELETE FROM favicons WHERE host NOT IN (SELECT host FROM favicons ORDER BY at DESC LIMIT 800)", []);
+    }
+
+    pub fn icons(&self, hosts: &[String]) -> std::collections::HashMap<String, String> {
+        let db = self.db.lock();
+        let mut out = std::collections::HashMap::new();
+        if let Ok(mut st) = db.prepare("SELECT data FROM favicons WHERE host = ?1") {
+            for h in hosts {
+                if out.contains_key(h) {
+                    continue;
+                }
+                if let Ok(d) = st.query_row([h], |r| r.get::<_, String>(0)) {
+                    out.insert(h.clone(), d);
+                }
+            }
+        }
+        out
+    }
+
     pub fn history(&self, q: &str, limit: i64) -> Vec<HistoryItem> {
         let db = self.db.lock();
         let like = format!("%{}%", q.replace('%', "").replace('_', ""));

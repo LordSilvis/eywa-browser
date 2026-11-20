@@ -6,6 +6,8 @@ import { mock } from "./mock";
 
 export type Tab = {
   id: number;
+  /** its tab group */
+  group?: number | null;
   tint?: string | null;
   vtint?: string | null;
   url: string;
@@ -25,7 +27,8 @@ export type Tab = {
   asleep: boolean;
   workspace: number;
 };
-export type TabState = { tabs: Tab[]; active: number | null; fullscreen: boolean; split: [number, number] | null; workspace: number };
+export type TabGroup = { id: number; name: string; color: string; collapsed: boolean };
+export type TabState = { tabs: Tab[]; active: number | null; fullscreen: boolean; split: [number, number] | null; workspace: number; groups?: TabGroup[] };
 export type Workspace = { id: number; name: string; icon: string };
 export type Settings = {
   search: string;
@@ -78,7 +81,7 @@ export type Bookmark = { id: number; url: string; title: string; pos: number };
 export type Download = { id: number; url: string; name: string; path: string; state: "running" | "done" | "failed"; at: number };
 export type Extension = { id: string; name: string; version: string; description: string; icon: string | null; enabled: boolean; popup: string | null; options: string | null };
 export type ShieldsInfo = { enabled: boolean; site: string | null; siteOn: boolean; filters: number; updated: number; ready: boolean; blocked: number; offSites: string[] };
-export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history" }[]; search: string[] };
+export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[] };
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

@@ -575,6 +575,366 @@
         margin: 10px auto 0;
         text-align: center;
       }
+
+      /* ── comet layout: words and choices on the left, a sky with a planet and an orbiting comet on the right ── */
+      .planet.p1,
+      .planet.p2 {
+        display: none;
+      }
+      main {
+        flex-direction: row;
+        align-items: stretch;
+        justify-content: flex-start;
+        text-align: left;
+        padding: 58px 0 34px 44px;
+        gap: 0;
+      }
+      .left {
+        position: relative;
+        z-index: 2;
+        width: 372px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .kicker {
+        font: 600 11px/1 Inter, sans-serif !important;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #7fdbe8 !important;
+        background: none !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        padding: 0 !important;
+        display: inline-flex;
+        align-self: flex-start;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 11px 5px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        color: rgba(236, 241, 242, 0.75);
+        background: rgba(255, 255, 255, 0.06);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(10px);
+      }
+      .kicker i {
+        display: none;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #22b8cf;
+        box-shadow: 0 0 10px 2px rgba(34, 184, 207, 0.8);
+      }
+      h1 {
+        margin-top: 14px;
+        font-size: 50px;
+        line-height: 0.98;
+      }
+      h1 em {
+        background: linear-gradient(100deg, #cfe0ff 10%, #8fe6f2 50%, #e7c6ff 90%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 0 18px rgba(120, 220, 240, 0.35));
+        padding-right: 4px;
+      }
+      .sub {
+        margin-top: 10px;
+      }
+      .stage {
+        margin-top: 20px;
+        align-items: stretch;
+      }
+      .glass {
+        width: 100%;
+      }
+      .err {
+        text-align: left;
+        margin-left: 4px;
+      }
+      .foot {
+        left: 44px;
+        right: auto;
+        text-align: left;
+      }
+      .scene {
+        position: relative;
+        flex: 1;
+        margin: -58px 0 -34px;
+      }
+      .big {
+        position: absolute;
+        width: 340px;
+        height: 340px;
+        left: 150px;
+        top: 50%;
+        margin-top: -200px;
+        border-radius: 50%;
+        overflow: hidden;
+        background: radial-gradient(circle at 32% 30%, #164a73, #081a2e 50%, #03070f 80%);
+        box-shadow:
+          0 0 120px -30px rgba(80, 170, 255, 0.45),
+          inset 8px 10px 26px -10px rgba(140, 200, 255, 0.5);
+        animation: float 14s ease-in-out infinite alternate;
+      }
+      .big::before,
+      .big::after {
+        content: "";
+        position: absolute;
+        filter: blur(26px);
+      }
+      .big::before {
+        left: -15%;
+        top: 22%;
+        width: 130%;
+        height: 36%;
+        transform: rotate(-26deg);
+        background: linear-gradient(90deg, transparent, rgba(45, 134, 196, 0.7) 40%, transparent);
+        animation: turn 26s linear infinite;
+      }
+      .big::after {
+        left: 34%;
+        top: 2%;
+        width: 34%;
+        height: 58%;
+        transform: rotate(35deg);
+        background: rgba(95, 179, 224, 0.3);
+      }
+      .big i {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle at 30% 26%, rgba(255, 255, 255, 0.16), transparent 42%, rgba(0, 0, 0, 0.65) 86%);
+        z-index: 1;
+      }
+      @keyframes turn {
+        to {
+          transform: rotate(-26deg) translateX(18%);
+        }
+      }
+      .moon {
+        position: absolute;
+        width: 64px;
+        height: 64px;
+        left: 34px;
+        bottom: 58px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 34% 30%, #f3b28d, #8a3fa8 55%, #1d0d33 88%);
+        box-shadow: 0 0 60px -10px rgba(230, 140, 200, 0.55);
+        animation: float 11s ease-in-out infinite alternate-reverse;
+      }
+      .ring-big {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 344px;
+        height: 230px;
+        margin-top: -115px;
+        overflow: visible;
+      }
+      .ring-big ellipse {
+        stroke-dasharray: 1500;
+        stroke-dashoffset: 1500;
+        animation: draw 2.6s 0.3s ease forwards;
+      }
+      .scene .icon-wrap {
+        position: absolute;
+        left: 172px;
+        top: 50%;
+        width: 84px;
+        height: 84px;
+        margin: -42px 0 0 -42px;
+        z-index: 2;
+      }
+      .scene .icon {
+        width: 84px;
+        height: 84px;
+        filter: drop-shadow(0 0 28px rgba(150, 220, 255, 0.75));
+      }
+      .comet {
+        position: absolute;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow:
+          0 0 12px 4px rgba(190, 230, 255, 0.95),
+          0 0 34px 10px rgba(34, 184, 207, 0.45);
+        offset-path: ellipse(150px 58px at 172px 50%);
+        offset-rotate: 0deg;
+        offset-anchor: center;
+        top: 0;
+        left: 0;
+        animation: run 9s linear infinite;
+        z-index: 3;
+      }
+      .busy .comet {
+        animation-duration: 2.4s;
+      }
+      @keyframes run {
+        from {
+          offset-distance: 0%;
+        }
+        to {
+          offset-distance: 100%;
+        }
+      }
+      .chip {
+        position: absolute;
+        z-index: 3;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 12px 7px 9px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #ecf1f2;
+        background: rgba(20, 26, 30, 0.55);
+        box-shadow:
+          inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+          0 14px 30px -14px rgba(0, 0, 0, 0.8);
+        backdrop-filter: blur(14px);
+        white-space: nowrap;
+        animation:
+          in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both,
+          float 7s ease-in-out infinite alternate;
+      }
+      .chip svg {
+        color: #9eeaf4;
+      }
+      .done .chip {
+        opacity: 0.5;
+      }
+      .scene .ring {
+        inset: -14px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .comet,
+        .big,
+        .moon,
+        .chip,
+        .big::before {
+          animation: none;
+        }
+      }
+
+      /* ── comet pass 2: a turning comet-coloured edge on the card, a tilted ring round the planet,
+         grain on the planets, a shine that sweeps over the button ── */
+      @property --edge {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0deg;
+      }
+      .glass {
+        position: relative;
+        border: 1px solid transparent;
+        background:
+          linear-gradient(180deg, rgba(24, 29, 32, 0.78), rgba(14, 17, 19, 0.86)) padding-box,
+          conic-gradient(from var(--edge), rgba(34, 184, 207, 0.55), rgba(140, 90, 255, 0.35), rgba(255, 255, 255, 0.08) 40%, rgba(255, 255, 255, 0.08) 70%, rgba(34, 184, 207, 0.55)) border-box;
+        animation: edge 9s linear infinite;
+      }
+      @keyframes edge {
+        to {
+          --edge: 360deg;
+        }
+      }
+      .glass .pill {
+        overflow: hidden;
+      }
+      .glass .pill > * {
+        position: relative;
+        z-index: 1;
+      }
+      .glass .pill:hover {
+        box-shadow:
+          0 18px 50px -12px rgba(160, 230, 245, 0.55),
+          0 0 0 4px rgba(255, 255, 255, 0.07);
+      }
+      .glass .pill::before {
+        display: block !important;
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 -40%;
+        width: 40%;
+        border: 0;
+        border-radius: 0;
+        background: linear-gradient(100deg, transparent, rgba(34, 184, 207, 0.25), transparent);
+        transform: skewX(-20deg);
+        animation: shine 4.5s 1.2s ease-in-out infinite;
+      }
+      @keyframes shine {
+        0%,
+        70% {
+          left: -40%;
+        }
+        100% {
+          left: 120%;
+        }
+      }
+      .big i::after,
+      .moon::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        opacity: 0.35;
+        mix-blend-mode: overlay;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.9'/></svg>");
+      }
+      .moon {
+        overflow: hidden;
+      }
+      .saturn {
+        position: absolute;
+        left: 92px;
+        top: 50%;
+        width: 456px;
+        height: 110px;
+        margin-top: -90px;
+        border-radius: 50%;
+        transform: rotate(-16deg);
+        border: 2px solid rgba(190, 225, 255, 0.5);
+        box-shadow:
+          0 0 0 7px rgba(140, 200, 255, 0.12),
+          0 0 24px rgba(120, 200, 255, 0.25);
+        z-index: 1;
+        pointer-events: none;
+        animation: float 14s ease-in-out infinite alternate;
+      }
+      .marks {
+        display: flex;
+        gap: 14px;
+        margin-top: 12px;
+        font-size: 12px;
+        color: rgba(236, 241, 242, 0.55);
+      }
+      .marks span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .marks span::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #9eeaf4;
+        box-shadow: 0 0 8px #22b8cf;
+      }
+      .done .marks,
+      .busy .marks {
+        display: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .glass,
+        .glass .pill::before,
+        .saturn {
+          animation: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -599,9 +959,11 @@
     <div class="steps" data-tauri-drag-region><b class="on" id="st1"></b><b id="st2"></b><b id="st3"></b><span id="st-label">Eywa Setup</span></div>
 
     <main id="main" data-tauri-drag-region>
-      <div class="icon-wrap fade"><span class="ring"></span><img class="icon" src="icon.png" alt="" /></div>
+      <section class="left" data-tauri-drag-region>
+      <span class="kicker fade">From eywa.lol</span>
       <h1 class="fade" id="title">Welcome to <em>Eywa</em></h1>
       <p class="sub fade" id="sub">The browser that blocks the junk.</p>
+      <div class="marks fade" style="animation-delay: 0.05s"><span>No ads</span><span>No trackers</span><span>Your look</span></div>
 
       <div class="stage">
         <div id="s-start" class="glass fade" style="animation-delay: 0.08s">
@@ -642,6 +1004,20 @@
 
         <div id="err" class="err" hidden></div>
       </div>
+      </section>
+      <section class="scene" data-tauri-drag-region aria-hidden="true">
+        <div class="big"><i></i></div>
+        <div class="saturn"></div>
+        <div class="moon"></div>
+        <svg class="ring-big" viewBox="0 0 344 230" preserveAspectRatio="none" fill="none">
+          <ellipse cx="172" cy="115" rx="150" ry="58" stroke="rgba(165,215,255,.28)" stroke-width="1" />
+        </svg>
+        <span class="comet"></span>
+        <div class="icon-wrap"><span class="ring"></span><img class="icon" src="icon.png" alt="" /></div>
+        <span class="chip" style="left: 150px; top: 92px; animation-delay: 0.3s, 0s"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg>Shields up</span>
+        <span class="chip" style="left: 8px; top: 150px; animation-delay: 0.45s, -2s"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 9h18M8 5v4" /></svg>Tabs your way</span>
+        <span class="chip" style="left: 128px; top: 340px; animation-delay: 0.6s, -4s"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z" /></svg>Comet powered</span>
+      </section>
     </main>
     <p class="foot" id="foot">Free for Windows 10 and 11.</p>
 
@@ -700,6 +1076,7 @@
           swap($("title"), "You're all <em>set.</em>");
           $("sub").textContent = "Eywa is in your Start menu.";
           $("foot").textContent = "";
+          document.body.classList.add("done");
           if (isOn("opt-default")) invoke("default_browser");
         } catch (e) {
           document.body.classList.remove("busy");

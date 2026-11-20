@@ -1,4 +1,5 @@
 // the four ways eywa can lay out its frame, with a small drawing of each
+import { useState } from "react";
 import type { Settings } from "./api";
 
 export const LAYOUTS: { id: Settings["tabs"]; name: string; hint: string }[] = [
@@ -11,8 +12,19 @@ export const LAYOUTS: { id: Settings["tabs"]; name: string; hint: string }[] = [
 const bar = "rgb(var(--fg) / 0.14)";
 const on = "var(--accent)";
 
-/** a tiny browser window drawn with boxes */
+/** a real screenshot of eywa in that layout (falls back to the little drawing if it can't load) */
 export function LayoutPreview({ id, h = 92 }: { id: Settings["tabs"]; h?: number }) {
+  const [bad, setBad] = useState(false);
+  if (bad) return <LayoutDrawing id={id} h={h} />;
+  return (
+    <div className="layout-shot overflow-hidden rounded-md" style={{ height: h }}>
+      <img src={`/previews/layout-${id}.jpg`} alt="" draggable={false} onError={() => setBad(true)} className="h-full w-full object-cover object-left-top" />
+    </div>
+  );
+}
+
+/** a tiny browser window drawn with boxes */
+function LayoutDrawing({ id, h = 92 }: { id: Settings["tabs"]; h?: number }) {
   const list = (
     <div className="flex w-[30%] flex-col gap-[3px] p-[5px]" style={{ background: "rgb(var(--fg) / 0.05)" }}>
       {[0, 1, 2, 3].map((i) => (

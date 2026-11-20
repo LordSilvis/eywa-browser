@@ -1,6 +1,6 @@
 [package]
 name = "eywa-browser"
-version = "0.10.2"
+version = "0.10.7"
 description = "eywa browser"
 authors = ["eywa"]
 edition = "2021"
@@ -11,6 +11,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["unstable", "devtools", "image-png"] }

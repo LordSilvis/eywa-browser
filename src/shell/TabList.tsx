@@ -1,11 +1,13 @@
 import { useRef } from "react";
 import { useReorder } from "./reorder";
 import { SpeakerHigh, SpeakerSlash, X, Plus } from "@phosphor-icons/react";
-import { invoke, tabTitle, type Tab } from "@/lib/api";
-import { TabIcon, tabMenu } from "./TabStrip";
+import { invoke, tabTitle, type Tab, type TabGroup } from "@/lib/api";
+import { GroupChip, TabIcon, tabMenu } from "./TabStrip";
+import { groupHex } from "./groups";
 import { useTabMotion } from "./motion";
 
-export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: Tab[]; active: number | null; collapsed: boolean; split: [number, number] | null; workspaces: number }) {
+export function TabList({ tabs, active, collapsed, split, workspaces, groups = [] }: { tabs: Tab[]; active: number | null; collapsed: boolean; split: [number, number] | null; workspaces: number; groups?: TabGroup[] }) {
+  const gOf = (id?: number | null) => (id ? groups.find((g) => g.id === id) : undefined);
   const pinned = tabs.filter((t) => t.pinned);
   const rest = tabs.filter((t) => !t.pinned);
   const move = (id: number, target: number) => invoke("tab_move", { id, target });
@@ -56,12 +58,15 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
         {pinned.length > 0 && rest.length > 0 && !collapsed && <div className="mx-2 mb-2 h-px bg-fg/[0.06]" />}
 
         <div className="flex flex-col gap-0.5">
-          {shownRest.map((t) => {
-            return (
+          {shownRest.map((t, i) => {
+            const g = gOf(t.group);
+            const chip = g && (i === 0 || shownRest[i - 1].group !== g.id) ? <GroupChip key={`g${g.id}`} g={g} count={tabs.filter((x) => x.group === g.id).length} vertical /> : null;
+            if (g?.collapsed && t.id !== active && !t.ghost) return chip;
+            return [chip, (
               <div
                 key={t.id}
                 {...(t.ghost ? {} : r.bind(t.id))}
-                style={t.ghost ? undefined : r.style(t.id)}
+                style={{ ...(t.ghost ? {} : r.style(t.id)), ...(g ? { ["--grp" as string]: groupHex(g.color) } : {}) }}
                 onMouseDown={(e) => {
                   if (e.button === 1) e.preventDefault();
                 }}
@@ -69,8 +74,9 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
                 onClick={() => !t.ghost && !r.justDragged() && invoke("tab_activate", { id: t.id })}
                 onContextMenu={(e) => !t.ghost && ctx(e, t)}
                 title={collapsed ? tabTitle(t) : t.url.startsWith("eywa://") ? undefined : t.url}
-                className={`tab ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${r.dragging === t.id ? "dragging" : ""} ${t.ghost ? "side-tab closing" : ""}`}
+                className={`tab ${g ? "grouped" : ""} ${t.id === active || (split?.includes(t.id) && split.includes(active ?? -1)) ? "on" : ""} ${split?.includes(t.id) ? "split" : ""} ${t.private ? "private" : ""} ${fresh(t.id) ? "tab-enter" : ""} ${collapsed ? "justify-center !px-0" : ""} ${r.dragging === t.id ? "dragging" : ""} ${t.ghost ? "side-tab closing" : ""}`}
               >
+                {g && <span className="grp-line" />}
                 <span className="relative grid h-4 w-4 shrink-0 place-items-center">
                   <TabIcon t={t} />
                 </span>
@@ -103,7 +109,7 @@ export function TabList({ tabs, active, collapsed, split, workspaces }: { tabs: 
                 )}
                 {t.loading && <span className="tab-load" />}
               </div>
-            );
+            )];
           })}
         </div>
       </div>

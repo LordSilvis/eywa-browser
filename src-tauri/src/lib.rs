@@ -1357,10 +1357,11 @@ fn shell_icon(path: &str) -> Option<String> {
             flags |= SHGFI_USEFILEATTRIBUTES;
         }
         let r = SHGetFileInfoW(PCWSTR(wide.as_ptr()), FILE_ATTRIBUTE_NORMAL, Some(&mut info), std::mem::size_of::<SHFILEINFOW>() as u32, flags);
-        if r == 0 || info.hIcon.is_invalid() {
+        // SHFILEINFOW is packed on 32-bit windows: read the handle out by copy, never by reference
+        let hicon = std::ptr::addr_of!(info.hIcon).read_unaligned();
+        if r == 0 || hicon.is_invalid() {
             return None;
         }
-        let hicon = info.hIcon;
         let mut ii = ICONINFO::default();
         if GetIconInfo(hicon, &mut ii).is_err() {
             let _ = DestroyIcon(hicon);

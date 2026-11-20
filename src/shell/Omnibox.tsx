@@ -8,7 +8,7 @@ import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
 import { useSettings } from "@/lib/hooks";
 
-export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc" | "ai"; label: string; sub?: string; input: string; icon?: string };
+export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc" | "ai"; label: string; sub?: string; input: string; icon?: string; bot?: string };
 
 /** the chatbots you can ask straight from the address bar (the one picked for the sidebar, else perplexity),
  * and how each takes a question in its address. the ones without that just open */
@@ -83,9 +83,10 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     // like brave: "what you typed – Google" first, "what you typed – Ask Perplexity" last
     const engine = SEARCH_ENGINES.find((e) => e.id === settings?.search)?.name ?? "Google";
     const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: engine, input: q };
-    const bot = ASK[customOf(settings).ai ?? ""] ?? ASK.perplexity;
+    const botId = ASK[customOf(settings).ai ?? ""] ? (customOf(settings).ai as string) : "perplexity";
+    const bot = ASK[botId];
     const src = customOf(settings).suggest ?? {};
-    const ask: Item[] = looksLikeUrl(q) || q.length > 400 || src.ai === false ? [] : [{ kind: "ai", label: q, sub: `Ask ${bot.name}`, input: bot.url(q) }];
+    const ask: Item[] = looksLikeUrl(q) || q.length > 400 || src.ai === false ? [] : [{ kind: "ai", label: q, sub: `Ask ${bot.name}`, input: bot.url(q), bot: botId }];
     // quick maths in the address bar ("12*7" → = 84)
     const sum = calc(q);
     const head: Item[] = sum != null ? [{ kind: "calc", label: `= ${sum.toLocaleString()}`, sub: q, input: q }] : [];
@@ -133,13 +134,26 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     input.current?.blur();
   };
 
+  // a suggestion picked. "ask your assistant" opens the question in the assistant beside the page (the one
+  // you picked for the sidebar); with none picked yet it opens in a tab
+  const choose = (it: Item) => {
+    if (it.kind === "ai" && customOf(settings).ai) {
+      typed.current = false;
+      seq.current++;
+      hide();
+      input.current?.blur();
+      window.dispatchEvent(new CustomEvent("eywa-ask", { detail: it.input }));
+      return;
+    }
+    go(it.input);
+  };
   // a click on a suggestion in the popup layer
   useEffect(
     () =>
       on<{ type: string; index: number }>("overlay-msg", (m) => {
-        if (m.type === "pick" && items[m.index]) go(items[m.index].input);
+        if (m.type === "pick" && items[m.index]) choose(items[m.index]);
       }),
-    [items],
+    [items, settings],
   );
 
   const move = (d: number) => {
@@ -232,7 +246,8 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
             } else if (e.key === "Enter") {
               e.preventDefault();
               const it = items[sel];
-              go(typed.current && it ? it.input : text);
+              if (typed.current && it) choose(it);
+              else go(text);
             } else if (e.key === "Escape") {
               setText(tab?.url ?? "");
               typed.current = false;

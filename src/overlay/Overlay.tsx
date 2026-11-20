@@ -1,8 +1,9 @@
 // the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
 import { IPuzzle, IShield } from "@/lib/icons";
+import { ASSISTANTS, AiIcon } from "@/lib/assistants";
 import { FileIcon } from "@/lib/fileicon";
-import { PanelSpace, useSpacePanels } from "@/lib/space";
+import { PanelSpace, lookClass, useLooks } from "@/lib/space";
 import { Avatar } from "@/pages/Account";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
@@ -85,6 +86,11 @@ export const toast = (text: string, x: number, y: number) => invoke("overlay_ope
 
 export function Overlay() {
   const [p, setP] = useState<Panel>(null);
+  // the prompts' look (css: html[data-look] .ext-launch)
+  const promptLook = useLooks().prompt;
+  useEffect(() => {
+    document.documentElement.dataset.look = promptLook;
+  }, [promptLook]);
   useEffect(() => {
     if (inTauri) invoke<Panel>("overlay_panel").then(setP).catch(() => {});
     const a = on<Panel>("panel", setP);
@@ -97,7 +103,9 @@ export function Overlay() {
   // clicking anywhere else (the page, the frame) closes popups that took the focus
   useEffect(() => {
     // a page's question (alert / permission) has to be answered, it doesn't close on its own
-    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar") return;
+    // "add this extension?" and "this site wants a pop-up" wait too: the store page or a download taking the focus
+    // back closed them, and that counted as "no"
+    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar" || p.kind === "extconfirm" || p.kind === "popupask") return;
     const f = () => close();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("blur", f);
@@ -218,12 +226,15 @@ function SuggestIcon({ it }: { it: Item }) {
   const [bad, setBad] = useState(false);
   if (it.kind === "calc") return <span className="sg-ic text-[15px] font-semibold">=</span>;
   if (it.kind === "search" || it.kind === "go") return <span className="sg-ic">{it.kind === "go" ? <Globe size={16} /> : <MagnifyingGlass size={16} />}</span>;
-  if (it.kind === "ai")
+  // the assistant you ask, with its own mark (perplexity's, chatgpt's …), not eywa's
+  if (it.kind === "ai") {
+    const a = ASSISTANTS.find((x) => x.id === it.bot) ?? ASSISTANTS.find((x) => x.id === "perplexity")!;
     return (
-      <span className="sg-ai">
-        <CometMark size={14} />
+      <span className="sg-ic">
+        <AiIcon a={a} size={17} />
       </span>
     );
+  }
   return <span className="sg-ic">{it.icon && !bad ? <img src={it.icon} alt="" width={16} height={16} onError={() => setBad(true)} /> : <Favicon url={it.input} size={16} />}</span>;
 }
 
@@ -801,10 +812,10 @@ function Extensions() {
       )}
     </div>
   );
-  const space = useSpacePanels();
+  const look = useLooks().panel;
   return (
-    <div className={`${space ? "cpanel" : ""} relative flex h-full flex-col overflow-hidden`}>
-      {space && <PanelSpace />}
+    <div className={`${lookClass(look)} relative flex h-full flex-col overflow-hidden`}>
+      {look === "space" && <PanelSpace />}
       <div className="relative flex items-end gap-2 px-4 pb-2 pt-4">
         <div className="min-w-0 flex-1">
           <p className="serif text-[24px] leading-none">Extensions</p>
@@ -1183,7 +1194,7 @@ type PageDialog = { id: number; kind: string; message: string; value: string; si
 /** a few stars behind comet popups */
 function PopStars() {
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
+    <div aria-hidden className="pop-stars pointer-events-none absolute inset-0">
       {[
         [9, 18, 0],
         [22, 64, 1.1],
@@ -1223,6 +1234,11 @@ function PopupAsk({ x }: { x: { id: number; tab: number; site: string; target: s
     close();
   };
   useEffect(() => () => void (answered.current || invoke("popup_answer", { id: x.id, open: false, always: false }).catch(() => {})), []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
   let where = x.target;
   try {
     const u = new URL(x.target);
@@ -1470,7 +1486,7 @@ function Equalizer() {
           <span className="w-11 text-right text-[12.5px] font-semibold tabular-nums text-white">{Math.round(cfg.gain * 100)}%</span>
         </div>
       </div>
-      <div className="mt-auto flex items-end gap-3 px-4 pb-3.5 pt-3">
+      <div className="mt-auto flex items-end gap-3 px-4 pb-4 pt-3">
         <p className="flex-1 text-[11px] leading-snug text-white/35">Works on YouTube, SoundCloud and most players. Copy-protected music (like Spotify) plays as it is.</p>
         <button className="eq-reset" onClick={() => put({ on: cfg.on, bands: Array(10).fill(0), gain: 1 })}>
           Reset
@@ -2076,10 +2092,10 @@ function DownloadsPanel() {
     const s = Math.max(1, Math.round((d.total - d.got) / r));
     return s < 60 ? `${s} s left` : s < 3600 ? `${Math.round(s / 60)} min left` : `${Math.round(s / 3600)} h left`;
   };
-  const space = useSpacePanels();
+  const look = useLooks().panel;
   return (
-    <div className={`${space ? "cpanel" : ""} relative flex h-full flex-col overflow-hidden`}>
-      {space && <PanelSpace />}
+    <div className={`${lookClass(look)} relative flex h-full flex-col overflow-hidden`}>
+      {look === "space" && <PanelSpace />}
       <div className="relative flex items-center px-4 pb-1.5 pt-4">
         <span className="serif flex-1 text-[22px] leading-none">Downloads</span>
         <button className="ib !h-7 !w-7" title="Close" onClick={close}>
@@ -2510,26 +2526,20 @@ function ExtConfirm({ info }: { info: ExtAsk }) {
   return (
     <div ref={fitRef} className="ext-launch relative flex flex-col overflow-hidden px-6 pb-5 pt-6">
       <PopStars />
-      {/* the extension flying into eywa */}
-      <div className="relative flex items-center justify-center gap-3">
-        <span className="ext-launch-orb" style={{ width: 58, height: 58, borderRadius: 19 }}>
-          <span className="ext-launch-tile" style={{ borderRadius: 17.5 }}>
-            {info.icon ? <img src={info.icon} className="h-8 w-8 object-contain" alt="" /> : <PuzzlePiece size={24} className="text-white/60" />}
-          </span>
-        </span>
+      {/* the extension's own icon, a comet's trail, eywa's comet: no tiles round them */}
+      <div className="relative flex items-center justify-center gap-4">
+        {info.icon ? <img src={info.icon} className="h-11 w-11 object-contain" alt="" /> : <PuzzlePiece size={34} className="text-white/60" />}
         <span className="ext-launch-path">
           <span className="ext-launch-comet" />
         </span>
-        <span className="ext-launch-win grid place-items-center !h-[52px] !w-[52px] !rounded-2xl">
-          <CometMark size={26} />
-        </span>
+        <CometMark size={36} />
       </div>
       <p className="relative mt-4 line-clamp-2 text-center font-serif text-[20px] leading-tight text-white" title={info.name}>
-        Add “{info.name || "this extension"}” to Eywa?
+        {`Add “${info.name || "this extension"}” to Eywa?`}
       </p>
       <p className="relative mt-1 text-center text-[12px] text-white/45">
-        {info.dev ? "Loaded from your computer" : "From the extension store"}
-        {info.version ? ` · version ${info.version}` : ""}
+        <span>{info.dev ? `Loaded from your computer` : `From the extension store`}</span>
+        {info.version ? <span data-no-tr>{` · v${info.version}`}</span> : null}
       </p>
       <div className="ext-launch-always relative mt-4 max-h-[200px] overflow-y-auto rounded-2xl px-4 py-3">
         {perms.length > 0 ? (

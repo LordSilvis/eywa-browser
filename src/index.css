@@ -5179,6 +5179,7 @@ body.overlay-body .menu-fly {
 /* comet panels (extensions, downloads): the same sky as the equalizer, a dark veil, a comet passing, white text.
    --fg is set here so every text and line colour inside follows, whatever the theme */
 .cpanel {
+  isolation: isolate;
   --fg: 236 242 246;
   color: rgb(var(--fg));
   background:
@@ -5298,4 +5299,51 @@ html[data-spacebar]:not([data-skin]) .strip-bg {
 }
 html[data-spacebar]:not([data-skin]) .toolbar-bg {
   background: color-mix(in srgb, #0b0d10 55%, transparent);
+}
+
+/* prompts ("add to eywa?", pop-ups, translate, open an app …) in the look picked under make it yours → panels and
+   pop-ups. comet glow is .ext-launch itself */
+html[data-look="space"] .ext-launch {
+  background:
+    radial-gradient(1px 1px at 14% 18%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1px 1px at 72% 12%, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(1.4px 1.4px at 88% 40%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 34% 62%, rgb(255 255 255 / 0.45), transparent),
+    radial-gradient(1px 1px at 58% 84%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(160px 160px at -40px 45%, rgba(45, 134, 196, 0.45), rgba(10, 31, 54, 0.5) 55%, transparent 70%),
+    radial-gradient(200px 200px at calc(100% + 60px) calc(100% + 50px), rgba(217, 128, 92, 0.55), rgba(138, 63, 168, 0.4) 45%, transparent 70%),
+    radial-gradient(70% 40% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 75%),
+    #0b0d10;
+}
+/* plain: the theme's own panel, its own text colour (the .pop around it carries xp's, seven's … frame) */
+html[data-look="plain"] .ext-launch {
+  color: rgb(var(--fg));
+  background: transparent;
+}
+html[data-look="plain"] .ext-launch .text-white {
+  color: rgb(var(--fg));
+}
+html[data-look="plain"] .ext-launch [class*="text-white/"] {
+  color: rgb(var(--fg) / 0.62);
+}
+html[data-look="plain"] .ext-launch [class*="bg-white/"],
+html[data-look="plain"] .ext-launch .ext-launch-always {
+  background: rgb(var(--fg) / 0.06);
+}
+html[data-look="plain"] .ext-launch [class*="ring-white/"] {
+  --tw-ring-color: rgb(var(--fg) / 0.1);
+}
+html[data-look="plain"] .ext-launch .ext-launch-no {
+  color: rgb(var(--fg));
+  background: rgb(var(--fg) / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.12);
+}
+html[data-look="plain"] .ext-launch .ext-launch-go {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: none;
+}
+html[data-look="plain"] .ext-launch .pop-stars,
+html[data-look="plain"] .ext-launch .ext-launch-glow {
+  display: none;
 }

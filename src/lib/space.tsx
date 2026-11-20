@@ -5,14 +5,25 @@ import { useSettings } from "./hooks";
 import { customOf } from "./custom";
 import { THEMES } from "./themes";
 
-/** whether panels get the space look (settings → make it yours → panels; the sky themes have it by default) */
-export function useSpacePanels() {
+export type Look = "space" | "glow" | "plain";
+
+/** how panels and prompts look (settings → make it yours → panels and pop-ups). with the theme: the sky themes get
+ * space panels, the windows / minecraft skins their own look everywhere, every other theme gray panels and the
+ * comet glow on prompts */
+export function useLooks(): { panel: Look; prompt: Look } {
   const [s] = useSettings();
   const c = customOf(s);
-  if (c.panels) return c.panels === "space";
+  if (c.panels === "space") return { panel: "space", prompt: "space" };
+  if (c.panels === "glow") return { panel: "glow", prompt: "glow" };
+  if (c.panels === "theme") return { panel: "plain", prompt: "plain" };
   const t = THEMES.find((x) => x.id === s?.theme);
-  return !!t && (!!t.sky || t.art === "comet");
+  if (t?.skin) return { panel: "plain", prompt: "plain" };
+  if (t && (t.sky || t.art === "comet")) return { panel: "space", prompt: "glow" };
+  return { panel: "plain", prompt: "glow" };
 }
+
+/** the class a panel's root gets for its look (space adds <PanelSpace /> too) */
+export const lookClass = (l: Look) => (l === "space" ? "cpanel" : l === "glow" ? "ext-launch" : "");
 
 function Planet({ cls, base, a, b, rim }: { cls: string; base: string; a: string; b: string; rim: string }) {
   return (
@@ -30,7 +41,8 @@ function Planet({ cls, base, a, b, rim }: { cls: string; base: string; a: string
 export function PanelSpace() {
   const [stars] = useState(() => Array.from({ length: 34 }, () => ({ x: Math.random() * 100, y: Math.random() * 100, s: Math.random() * 1.3 + 0.5, d: Math.random() * 5 })));
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+    // behind everything in the panel (it's its own layer: .cpanel isolates), so planets never cover a button
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: -1 }}>
       {stars.map((st, i) => (
         <span key={i} className="welcome-twinkle absolute rounded-full bg-white" style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s, animationDelay: `${st.d}s` }} />
       ))}

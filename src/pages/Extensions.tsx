@@ -28,7 +28,7 @@ export function ExtensionsPage() {
       setLink("");
       setMsg(r.live && r.live.ok === false ? { ok: true, text: `${r.name ?? "It"} is installed. It loads in new tabs (restart Eywa if it doesn't show up).` } : { ok: true, text: `${r.name ?? "Extension"} added.` });
     } catch (e) {
-      setMsg({ ok: false, text: String(e) });
+      if (String(e) !== "cancelled") setMsg({ ok: false, text: String(e) });
     }
     setBusy(false);
   };

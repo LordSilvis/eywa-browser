@@ -1177,7 +1177,23 @@ async fn find(wv: Webview, app: AppHandle, b: B<'_>, text: String, backwards: bo
 
 // ───────────── popup layer ─────────────
 
+/// questions that wait for an answer ("add this extension?", "this site wants a pop-up", "open this app?", a
+/// page's alert …). they stay until they're answered: a tab card, a toast, the address bar's list, a new tab or a
+/// click elsewhere neither replaces nor closes them (that used to count as "no" and broke installing extensions)
+const ASKS: [&str; 6] = ["extconfirm", "popupask", "external", "permission", "dialog", "auth"];
+fn asking() -> bool {
+    PANEL.lock()["kind"].as_str().map(|k| ASKS.contains(&k)).unwrap_or(false)
+}
+
+/// closes the popup layer, unless a question in it still waits for its answer
 fn close_overlay(app: &AppHandle, b: &Browser) {
+    if b.inner.lock().overlay && asking() {
+        return;
+    }
+    close_overlay_now(app, b);
+}
+
+fn close_overlay_now(app: &AppHandle, b: &Browser) {
     let was = std::mem::replace(&mut b.inner.lock().overlay, false);
     if was {
         let kind = std::mem::replace(&mut *PANEL.lock(), Value::Null)["kind"].as_str().unwrap_or("").to_string();
@@ -1192,6 +1208,11 @@ fn close_overlay(app: &AppHandle, b: &Browser) {
 #[tauri::command]
 async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f64, y: f64, w: f64, h: f64) -> R<()> {
     guard(&wv)?;
+    // a question waits for its answer: only another question may take its place
+    let new_ask = panel["kind"].as_str().map(|k| ASKS.contains(&k)).unwrap_or(false);
+    if !new_ask && b.inner.lock().overlay && asking() {
+        return Ok(());
+    }
     // every opening gets its own number: the popup layer redraws (and animates in) even for the same kind
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let mut panel = panel;
@@ -1249,7 +1270,12 @@ async fn overlay_panel(wv: Webview) -> R<Value> {
 #[tauri::command]
 async fn overlay_close(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
     guard(&wv)?;
-    close_overlay(&app, &b);
+    // the popup layer itself closing (a question answered, esc): always. the frame asking: not over a question
+    if wv.label() == "overlay" {
+        close_overlay_now(&app, &b);
+    } else {
+        close_overlay(&app, &b);
+    }
     Ok(())
 }
 
@@ -2705,9 +2731,18 @@ async fn webpanel_show(wv: Webview, app: AppHandle, url: String, x: f64, y: f64,
     if !matches!(u.scheme(), "http" | "https") {
         return Err("only websites".into());
     }
+    static LAST: Lazy<Mutex<String>> = Lazy::new(|| Mutex::new(String::new()));
+    let asked_new = {
+        let mut l = LAST.lock();
+        let n = *l != url;
+        *l = url.clone();
+        n
+    };
     match app.get_webview("webpanel") {
         Some(p) => {
-            if p.url().map(|cur| cur.host_str() != u.host_str()).unwrap_or(true) {
+            // another site, or a new address asked for (a question from the address bar): go there.
+            // the same address again (the panel re-shown): it stays where you clicked to inside it
+            if asked_new || p.url().map(|cur| cur.host_str() != u.host_str()).unwrap_or(true) {
                 let _ = p.navigate(u);
             }
             let _ = p.set_bounds(rect(x, y, w, h));

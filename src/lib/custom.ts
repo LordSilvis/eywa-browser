@@ -51,8 +51,9 @@ export type Custom = {
   ambientBreathe?: boolean;
   /** the tab bar and toolbar in the comet look: stars and planets' light behind them */
   spaceBar?: boolean;
-  /** the look of downloads / extensions: the new tab's space, or the theme's own panel. unset: space for the sky themes */
-  panels?: "space" | "theme";
+  /** the look of panels (downloads, extensions) and prompts (pop-ups, "add to eywa?", translate …): the new tab's
+   * space, the comet glow, or the theme's own (gray, xp …). unset: whatever suits the theme */
+  panels?: "space" | "glow" | "theme";
 };
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;

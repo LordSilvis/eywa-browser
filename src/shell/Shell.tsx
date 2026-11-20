@@ -1,8 +1,7 @@
 // the browser frame. tabs in a row on top (default) or on the left (zen style); the page sits in a
 // rounded card. the page itself is a native view rust lays over the box we measure here (#content)
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SiGooglegemini, SiOpenai, SiPerplexity } from "react-icons/si";
-import type { IconType } from "react-icons";
+import { ASSISTANTS, AiIcon } from "@/lib/assistants";
 import {
   CaretDown,
   CaretUp,
@@ -97,14 +96,28 @@ export function Shell() {
   const runRef = useRef<((name: string) => unknown) | null>(null);
   const aiId = customOf(settings).ai;
   const ai = ASSISTANTS.find((a) => a.id === aiId) ?? null;
+  // a question from the address bar ("ask your assistant"): the assistant opens beside the page with it
+  const [aiAsk, setAiAsk] = useState<string | null>(null);
+  useEffect(() => {
+    const f = (e: Event) => {
+      setAiAsk((e as CustomEvent<string>).detail);
+      setAiOpen(true);
+    };
+    window.addEventListener("eywa-ask", f);
+    return () => window.removeEventListener("eywa-ask", f);
+  }, []);
+  useEffect(() => {
+    if (!aiOpen) setAiAsk(null);
+  }, [aiOpen]);
+  const aiUrl = ai ? (aiAsk ?? ai.url) : null;
   // a panel that was taken off the sidebar closes too
   useEffect(() => {
-    if (openWeb && settings && !(settings.panels ?? []).includes(openWeb) && !(aiOpen && ai && openWeb === ai.url)) setOpenWeb(null);
-  }, [settings, openWeb, aiOpen, ai]);
+    if (openWeb && settings && !(settings.panels ?? []).includes(openWeb) && !(aiOpen && aiUrl && openWeb === aiUrl)) setOpenWeb(null);
+  }, [settings, openWeb, aiOpen, aiUrl]);
   useEffect(() => {
-    if (aiOpen && ai) setOpenWeb(ai.url);
+    if (aiOpen && aiUrl) setOpenWeb(aiUrl);
     else if (aiOpen && !ai) setOpenWeb(null);
-  }, [aiOpen, ai?.url]);
+  }, [aiOpen, aiUrl]);
   const aiLeft = customOf(settings).aiPlace === "left";
   const aiCenter = false;
   const setAiPlace = (p: "left" | "right") => {
@@ -224,8 +237,9 @@ export function Shell() {
   useEffect(
     () =>
       on<{ token: number; perms?: string[] }>("ext-confirm", (info) => {
-        const el = document.getElementById("ext-btn") ?? document.body;
-        openPanel({ kind: "extconfirm", info }, el, 400, 292 + Math.min(6, info.perms?.length ?? 0) * 26);
+        // under the button, but not tied to it (a button's popup toggles: a second question used to close the first)
+        const r = (document.getElementById("ext-btn") ?? document.body).getBoundingClientRect();
+        openPanel({ kind: "extconfirm", info }, new DOMRect(r.left, r.top, r.width, r.height), 400, 292 + Math.min(6, info.perms?.length ?? 0) * 26);
       }),
     [],
   );
@@ -675,7 +689,7 @@ export function Shell() {
         </button>
       ))}
       {showTool(custom, "eq") && (
-        <button id="eq-btn" className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 424)}>
+        <button id="eq-btn" className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
           <L.AudioLines size={17} strokeWidth={1.8} />
         </button>
       )}
@@ -960,7 +974,7 @@ export function Shell() {
               <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
               <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 436)} />
               {showTool(custom, "eq") && (
-                <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 424)}>
+                <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
                   <L.AudioLines size={17} strokeWidth={1.8} />
                 </button>
               )}
@@ -1184,25 +1198,6 @@ function BookmarksBar({ bookmarks, groups }: { bookmarks: { id: number; url: str
       )}
     </div>
   );
-}
-
-/** chatbots the sidebar assistant can be (each opens its own site in the panel; you sign in there) */
-export const ASSISTANTS = [
-  { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/", by: "OpenAI" },
-  { id: "gemini", name: "Gemini", url: "https://gemini.google.com/app", by: "Google" },
-  { id: "copilot", name: "Copilot", url: "https://copilot.microsoft.com/", by: "Microsoft" },
-  { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/", by: "Perplexity" },
-  { id: "mistral", name: "Le Chat", url: "https://chat.mistral.ai/chat", by: "Mistral AI" },
-  { id: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/", by: "DeepSeek" },
-];
-
-/** an assistant's own mark (bundled, so it shows even before its site was ever opened), else its site's icon */
-const AI_MARK: Record<string, [IconType, string | undefined]> = { chatgpt: [SiOpenai, undefined], gemini: [SiGooglegemini, "#8E75B2"], perplexity: [SiPerplexity, "#20B8CD"] };
-export function AiIcon({ a, size }: { a: (typeof ASSISTANTS)[number]; size: number }) {
-  const m = AI_MARK[a.id];
-  if (!m) return <Favicon url={a.url} size={size} />;
-  const [I, color] = m;
-  return <I size={size} color={color} className="shrink-0" />;
 }
 
 /** first time: pick which chatbot lives in the sidebar (like firefox's, comet style: a comet in orbit, stars) */

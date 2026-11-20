@@ -1716,8 +1716,8 @@ function Customize({ s, set }: P) {
         <Row icon={<L.Sparkles size={18} strokeWidth={1.75} />} title="Comet look for the bars" sub="Stars and the planets' light behind your tabs and the toolbar.">
           <Switch on={!!c.spaceBar} onChange={(v) => put({ spaceBar: v })} />
         </Row>
-        <Row icon={<L.PanelsTopLeft size={18} strokeWidth={1.75} />} title="Panels" sub="Downloads and extensions: the new tab's space with planets, or your theme's own colours.">
-          <Seg value={c.panels ?? "auto"} options={[["auto", "With the theme"], ["space", "Space"], ["theme", "Plain"]]} onChange={(v) => put({ panels: v === "auto" ? undefined : (v as Custom["panels"]) })} />
+        <Row icon={<L.PanelsTopLeft size={18} strokeWidth={1.75} />} title="Panels and pop-ups" sub="Downloads, extensions and questions like “Add to Eywa?”: the new tab's space, the comet glow, or plain in your theme's own look (gray, Windows XP …).">
+          <Seg value={c.panels ?? "auto"} options={[["auto", "With the theme"], ["space", "Space"], ["glow", "Comet glow"], ["theme", "Plain"]]} onChange={(v) => put({ panels: v === "auto" ? undefined : (v as Custom["panels"]) })} />
         </Row>
         <Row icon={<L.PanelTop size={18} strokeWidth={1.75} />} title="Tab style" sub="For tabs on top and the one-row layout.">
           <Seg value={c.tabStyle ?? "chrome"} options={[["chrome", "Classic"], ["pills", "Pills"], ["floating", "Floating"], ["line", "Line"]]} onChange={(v) => put({ tabStyle: v })} />

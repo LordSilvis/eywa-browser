@@ -83,7 +83,12 @@ fn take(store: &Store, token: String, acc: &Value) -> Result<(Account, String), 
 async fn error_of(r: reqwest::Response) -> (String, bool) {
     let status = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(Value::Null);
-    let msg = v["error"].as_str().map(String::from).unwrap_or_else(|| if status == 429 { "Too many tries. Wait a few minutes.".into() } else { format!("eywa.lol answered {status}") });
+    let msg = v["error"].as_str().map(String::from).unwrap_or_else(|| match status {
+        429 => "Too many tries. Wait a few minutes.".into(),
+        // the site doesn't know these addresses yet: the update with eywa accounts isn't live
+        404 | 405 => "Eywa accounts aren't live on eywa.lol yet.".into(),
+        _ => format!("eywa.lol answered {status}"),
+    });
     (msg, v["link"].as_bool().unwrap_or(false))
 }
 

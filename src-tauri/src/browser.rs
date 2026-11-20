@@ -867,9 +867,9 @@ if(window.__eywaStore)return;window.__eywaStore=1;
 var ADD=/^(add to chrome|zu chrome hinzufügen|add to microsoft edge|zu microsoft edge hinzufügen|hinzufügen|add|get|abrufen|herunterladen|install|installieren)$/i;
 var REMOVE=/^(remove from chrome|aus chrome entfernen|switch to chrome|remove|entfernen|zu chrome wechseln)$/i;
 function id(){var m=location.pathname.match(/\/detail\/(?:[^/]+\/)?([a-p]{32})/);return m?m[1]:null}
-var css=document.createElement('style');
+var CSS='';
 // eywa's comet look: dark glass, a comet-coloured edge that slowly turns, a shine running over it on hover
-css.textContent='@property --eywa-a{syntax:"<angle>";inherits:false;initial-value:0deg}'+
+CSS='@property --eywa-a{syntax:"<angle>";inherits:false;initial-value:0deg}'+
 '.eywa-add{position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;gap:9px;height:42px;padding:0 22px 0 15px;border:1.5px solid transparent;border-radius:999px;'+
 'background:radial-gradient(120% 160% at 0% 0%,rgba(34,184,207,.28),transparent 60%) padding-box,linear-gradient(180deg,#132429,#0a1215) padding-box,conic-gradient(from var(--eywa-a),#22b8cf,#8c5aff,#5fe3ef,#22b8cf) border-box;'+
 'color:#eafcff;font:600 14px/40px "Segoe UI Variable","Segoe UI",system-ui,sans-serif;letter-spacing:.01em;box-shadow:0 12px 32px -12px rgba(34,184,207,.8),0 0 0 4px rgba(34,184,207,.07);cursor:pointer;'+
@@ -878,12 +878,15 @@ css.textContent='@property --eywa-a{syntax:"<angle>";inherits:false;initial-valu
 '.eywa-add:hover{transform:translateY(-1px);box-shadow:0 16px 40px -12px rgba(34,184,207,.95),0 0 0 5px rgba(34,184,207,.1)}.eywa-add:hover::after{transform:translateX(120%)}'+
 '.eywa-add:active{transform:scale(.96)}.eywa-add[disabled]{opacity:.8;cursor:default}'+
 '.eywa-add svg{width:18px;height:18px;color:#5fe3ef;filter:drop-shadow(0 0 6px rgba(95,227,239,.8))}.eywa-add.busy svg{animation:eywa-spin 1s linear infinite}'+
-'.eywa-add.float{position:fixed;right:24px;top:84px;z-index:2147483647}'+
+'.eywa-add.float{position:fixed;right:24px;top:84px;z-index:2147483647}.eywa-add.in-row{margin-left:auto;align-self:center;flex-shrink:0}.eywa-add.below{margin-top:14px}'+
 '@keyframes eywa-in{from{opacity:0;transform:scale(.85)}}@keyframes eywa-spin{to{transform:rotate(360deg)}}@keyframes eywa-turn{to{--eywa-a:360deg}}';
-(document.head||document.documentElement).appendChild(css);
-var STAR='<svg viewBox="0 0 24 24" fill="none"><path d="M3 21 13 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/><path d="M16 3l1.6 3.9L21.5 8.5l-3.9 1.6L16 14l-1.6-3.9L10.5 8.5l3.9-1.6z" fill="currentColor"/></svg>';
+try{var sh=new CSSStyleSheet();sh.replaceSync(CSS);document.adoptedStyleSheets=document.adoptedStyleSheets.concat([sh])}catch(e){var st=document.createElement('style');st.textContent=CSS;(document.head||document.documentElement).appendChild(st)}
+// built with dom calls, not innerHTML: the store only allows "trusted" html, innerHTML would throw there
+function star(){var ns='http://www.w3.org/2000/svg';var v=document.createElementNS(ns,'svg');v.setAttribute('viewBox','0 0 24 24');v.setAttribute('fill','none');
+ var a=document.createElementNS(ns,'path');a.setAttribute('d','M3 21 13 11');a.setAttribute('stroke','currentColor');a.setAttribute('stroke-width','2.4');a.setAttribute('stroke-linecap','round');a.setAttribute('opacity','.55');
+ var b=document.createElementNS(ns,'path');b.setAttribute('d','M16 3l1.6 3.9L21.5 8.5l-3.9 1.6L16 14l-1.6-3.9L10.5 8.5l3.9-1.6z');b.setAttribute('fill','currentColor');v.appendChild(a);v.appendChild(b);return v}
 function mk(x,float){
- var b=document.createElement('button');b.className='eywa-add'+(float?' float':'');b.dataset.id=x;b.innerHTML=STAR+'<span>Add to Eywa</span>';
+ var b=document.createElement('button');b.className='eywa-add'+(float?' float':'');b.dataset.id=x;b.appendChild(star());var t=document.createElement('span');t.textContent='Add to Eywa';b.appendChild(t);
  b.onclick=function(ev){ev.preventDefault();ev.stopPropagation();b.disabled=true;b.classList.add('busy');b.lastChild.textContent='Adding…';
   location.href='https://eywa.lol/__eywa_install/'+x+(location.host.indexOf('microsoftedge')>=0?'?edge=1':'');
   setTimeout(function(){b.disabled=false;b.classList.remove('busy');b.lastChild.textContent='Add to Eywa'},8000)};
@@ -906,6 +909,8 @@ function tick(){
  });
  var inline=document.querySelector('.eywa-add:not(.float)');
  if(inline&&inline.dataset.id!==x){inline.remove();inline=null}
+ // ours is there but hidden (squeezed, clipped, covered): the floating one instead
+ if(inline&&Date.now()-since>2500){var rr=inline.getBoundingClientRect();if(rr.width<20||rr.height<10){inline.remove();inline=null;if(!document.querySelector('.eywa-add.float'))document.documentElement.appendChild(mk(x,true));return}}
  var fl=document.querySelector('.eywa-add.float');
  if(inline||placed){if(fl)fl.remove();return}
  // the store shows no button (other browsers get none): ours goes next to the extension's name, where chrome's would be
@@ -913,7 +918,7 @@ function tick(){
   var h=document.querySelector('main h1,h1');
   if(h){var b=mk(x,false);b.classList.add('inl');var row=null,p=h.parentElement;
    for(var k=0;k<4&&p&&p!==document.body;k++){var cs=getComputedStyle(p);if(cs.display.indexOf('flex')>=0&&cs.flexDirection.indexOf('column')<0){row=p;break}p=p.parentElement}
-   if(row){b.style.marginLeft='auto';b.style.alignSelf='center';b.style.flexShrink='0';row.appendChild(b)}else{b.style.marginTop='14px';h.insertAdjacentElement('afterend',b)}
+   if(row){b.classList.add('in-row');row.appendChild(b)}else{b.classList.add('below');h.insertAdjacentElement('afterend',b)}
    if(fl)fl.remove();return}
   // no title found either: ours floats at the top right
   if(Date.now()-since>2500&&!fl)document.documentElement.appendChild(mk(x,true));

@@ -1,7 +1,7 @@
 //! ambient mode: a playing video lights up the page around it with its own colours (like youtube's
 //! "ambient mode", but on every site), and eywa's frame glows along with it.
-//! a small script in every page (and every frame, for embedded players) reads the video's colour; outside
-//! youtube (which has its own glow) it also draws the video, tiny and very blurred, in a ring around the player.
+//! a small script in every page (and every frame, for embedded players) reads the video's colour and draws the
+//! video, tiny and very blurred, in a soft ring around the player (also on youtube).
 //! the frame asks the active tab for the video's colour now and then (window.__eywaTint)
 
 /// runs in every page before its own scripts. `__eywaAmbient(true/false)` switches it
@@ -9,8 +9,6 @@ pub const JS: &str = r#"(function(){
 if (window.__eywaAmbient) return;
 var top = window.top === window;
 var host = location.hostname;
-// youtube draws its own glow around the player: there eywa only colours its frame, no second glow on top
-var ownGlow = /(^|\.)youtube\.com$/.test(host) || /(^|\.)youtube-nocookie\.com$/.test(host);
 var on = false, box = null, ring = null, cv = null, ctx = null, raf = 0, last = 0, lastTint = 0;
 var mine = '', fromFrame = '', fromFrameAt = 0;
 var probe = document.createElement('canvas'); probe.width = 16; probe.height = 9;
@@ -81,7 +79,7 @@ function frame(t) {
     if (top) publish();
     else if (mine) try { window.top.postMessage({ __eywaTint: mine }, '*'); } catch (e) {}
   }
-  if (!top || ownGlow || !v) return hideGlow();
+  if (!top || !v) return hideGlow();
   if (!box || !box.isConnected) make();
   var r = v.getBoundingClientRect();
   var pad = Math.round(Math.min(r.width, r.height) * 0.22);

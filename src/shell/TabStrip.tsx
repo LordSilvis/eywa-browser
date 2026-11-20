@@ -63,14 +63,13 @@ export function GroupChip({ g, count, vertical = false }: { g: TabGroup; count: 
         openPanel({ kind: "groupmenu", group: g }, e.currentTarget, 290, 292, "left");
       }}
     >
-      <span className="grp-dot" />
-      {g.name && <span className="grp-name">{g.name}</span>}
+      {g.name ? <span className="grp-name">{g.name}</span> : !g.collapsed && <span className="grp-name">{count}</span>}
       {g.collapsed && <span className="grp-count">{count}</span>}
     </button>
   );
 }
 
-export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [] }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number; groups?: TabGroup[] }) {
+export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [], groupsBtn = true }: { tabs: Tab[]; active: number | null; onDrag: (e: React.MouseEvent) => void; split: [number, number] | null; workspaces: number; groups?: TabGroup[]; groupsBtn?: boolean }) {
   const gOf = (id?: number | null) => (id ? groups.find((g) => g.id === id) : undefined);
   const pinned = new Set(tabs.filter((t) => t.pinned).map((t) => t.id));
   const pw = usePrivateWindow();
@@ -95,14 +94,17 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [] 
           <VenetianMask size={14} /> Private
         </span>
       )}
-      <button
-        className="ib grp-btn mb-0.5 mr-1 shrink-0 !rounded-xl"
-        title="Tab groups"
-        data-nodrag
-        onClick={(e) => openPanel({ kind: "groups" }, e.currentTarget, 300, 120 + groups.length * 44, "left")}
-      >
-        <LayoutGrid size={16} />
-      </button>
+      {/* the groups list sits at the start of the bookmarks bar (like brave); here only when that bar is off */}
+      {groupsBtn && groups.length > 0 && (
+        <button
+          className="ib grp-btn mb-0.5 mr-1 shrink-0 !rounded-xl"
+          title="Tab groups"
+          data-nodrag
+          onClick={(e) => openPanel({ kind: "groups" }, e.currentTarget, 300, 120 + groups.length * 44, "left")}
+        >
+          <LayoutGrid size={16} />
+        </button>
+      )}
       {shown.map((t, i) => {
         const g = gOf(t.group);
         const prevG = i > 0 ? shown[i - 1].group : null;

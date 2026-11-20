@@ -1,9 +1,8 @@
-import { Globe } from "@phosphor-icons/react";
-import { Bookmark, Download, History, Music, Puzzle, Settings, ShieldCheck, Sparkles } from "lucide-react";
+import { Bookmark, Download, Globe, History, Music, Puzzle, Settings, ShieldCheck, Sparkles } from "lucide-react";
 
 /** eywa's own pages get their own icon on the tab (a gear for settings, like brave), the comet for the rest */
 const PAGE_ICON: Record<string, typeof Settings> = { settings: Settings, history: History, bookmarks: Bookmark, downloads: Download, extensions: Puzzle, shields: ShieldCheck, player: Music, "whats-new": Sparkles };
-import { faviconFor, invoke } from "./api";
+import { faviconFor, invoke, on } from "./api";
 import { useEffect, useState } from "react";
 import { useImgOk } from "./hooks";
 
@@ -35,8 +34,24 @@ export function CometMark({ size = 18, className = "" }: { size?: number; classN
   );
 }
 
-// site icons Eywa kept from earlier visits (asked for in one batch per frame)
+// site icons Eywa kept from earlier visits (asked for in one batch per frame). sites it has none for
+// are asked for theirs in the background, and "site-icon" says when one arrived
 const kept = new Map<string, string | null>();
+const fresh = new Map<string, Set<(v: string) => void>>();
+let listening = false;
+function onFresh(host: string, f: (v: string) => void) {
+  if (!listening) {
+    listening = true;
+    on<{ host: string; data: string }>("site-icon", ({ host, data }) => {
+      kept.set(host, data);
+      fresh.get(host)?.forEach((g) => g(data));
+    });
+  }
+  const set = fresh.get(host) ?? new Set();
+  set.add(f);
+  fresh.set(host, set);
+  return () => set.delete(f);
+}
 const waiting = new Map<string, ((v: string | null) => void)[]>();
 let batch: number | null = null;
 function keptIcon(host: string): Promise<string | null> {
@@ -72,7 +87,7 @@ function hostOf(url: string) {
 }
 
 /** a site's icon: the one the page gave us, else the one Eywa kept from a visit, else the site's
- * favicon.ico, else its first letter on a small comet tile */
+ * favicon.ico, else a globe */
 export function Favicon({ url, src, size = 16 }: { url: string; src?: string | null; size?: number }) {
   const host = hostOf(url);
   const [stored, setStored] = useState<string | null | undefined>(() => (src ? null : kept.get(host)));
@@ -80,8 +95,10 @@ export function Favicon({ url, src, size = 16 }: { url: string; src?: string | n
     if (src || !host) return;
     let live = true;
     keptIcon(host).then((v) => live && setStored(v));
+    const off = onFresh(host, (v) => live && setStored(v));
     return () => {
       live = false;
+      off();
     };
   }, [host, src]);
   const first = src && !src.startsWith("http://") ? src : stored ? stored : stored === null ? faviconFor(url) : null;
@@ -90,15 +107,8 @@ export function Favicon({ url, src, size = 16 }: { url: string; src?: string | n
     const Icon = PAGE_ICON[url.slice(7).split(/[/?#]/)[0]];
     return Icon ? <Icon size={size} strokeWidth={1.9} className="text-fg/80" /> : <CometMark size={size} />;
   }
-  if (!ok) {
-    const letter = host.replace(/^(www|m|open|app|web|mobile|search)\./, "").charAt(0).toUpperCase();
-    if (!letter) return <Globe size={size} className="text-fg/45" />;
-    return (
-      <span className="fav-letter" style={{ width: size, height: size, fontSize: Math.round(size * 0.62) }} aria-hidden>
-        {letter}
-      </span>
-    );
-  }
+  // no icon anywhere: the plain globe, like every browser
+  if (!ok) return <Globe size={size} strokeWidth={1.8} className="shrink-0 text-fg/55" />;
   return <img src={first!} width={size} height={size} onError={fail} className="rounded-[4px]" style={{ width: size, height: size }} alt="" draggable={false} />;
 }
 

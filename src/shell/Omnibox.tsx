@@ -2,20 +2,32 @@
 import { Settings2 } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Detective, MagnifyingGlass, Warning } from "@phosphor-icons/react";
-import { calc, invoke, on, type Suggestions, type Tab } from "@/lib/api";
+import { calc, invoke, on, SEARCH_ENGINES, type Suggestions, type Tab } from "@/lib/api";
+import { customOf } from "@/lib/custom";
 import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
 import { useSettings } from "@/lib/hooks";
 
-export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc"; label: string; sub?: string; input: string; icon?: string };
+export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc" | "ai"; label: string; sub?: string; input: string; icon?: string };
+
+/** the chatbots you can ask straight from the address bar (the one picked for the sidebar, else perplexity),
+ * and how each takes a question in its address. the ones without that just open */
+const ASK: Record<string, { name: string; url: (q: string) => string }> = {
+  chatgpt: { name: "ChatGPT", url: (q) => `https://chatgpt.com/?q=${encodeURIComponent(q)}` },
+  perplexity: { name: "Perplexity", url: (q) => `https://www.perplexity.ai/search?q=${encodeURIComponent(q)}` },
+  copilot: { name: "Copilot", url: (q) => `https://copilot.microsoft.com/?q=${encodeURIComponent(q)}` },
+  mistral: { name: "Le Chat", url: (q) => `https://chat.mistral.ai/chat?q=${encodeURIComponent(q)}` },
+  gemini: { name: "Gemini", url: () => "https://gemini.google.com/app" },
+  deepseek: { name: "DeepSeek", url: () => "https://chat.deepseek.com/" },
+};
 
 function looksLikeUrl(s: string) {
   return /^[a-z]+:\/\//i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s) && !s.includes(" ")) || /^localhost(:\d+)?/.test(s);
 }
 
-function shown(url: string) {
+function shown(url: string, full = false) {
   if (url === "eywa://newtab") return "";
-  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return full ? url : url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
 export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; right?: React.ReactNode }>(function Omnibox({ tab, right }, ref) {
@@ -56,7 +68,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const show = (list: Item[], s: number) => {
     if (!box.current || !list.length) return hide();
     open.current = true;
-    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current }, box.current, box.current.offsetWidth, Math.min(list.length, 9) * 44 + 16, "left");
+    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current }, box.current, box.current.offsetWidth, Math.min(list.length, 10) * 46 + 18, "left");
   };
 
   const hide = () => {
@@ -68,11 +80,16 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const lookup = async (q: string) => {
     const my = ++seq.current;
     typedText.current = q;
-    const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: "search", input: q };
+    // like brave: "what you typed – Google" first, "what you typed – Ask Perplexity" last
+    const engine = SEARCH_ENGINES.find((e) => e.id === settings?.search)?.name ?? "Google";
+    const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: engine, input: q };
+    const bot = ASK[customOf(settings).ai ?? ""] ?? ASK.perplexity;
+    const src = customOf(settings).suggest ?? {};
+    const ask: Item[] = looksLikeUrl(q) || q.length > 400 || src.ai === false ? [] : [{ kind: "ai", label: q, sub: `Ask ${bot.name}`, input: bot.url(q) }];
     // quick maths in the address bar ("12*7" → = 84)
     const sum = calc(q);
     const head: Item[] = sum != null ? [{ kind: "calc", label: `= ${sum.toLocaleString()}`, sub: q, input: q }] : [];
-    let list: Item[] = [...head, first];
+    let list: Item[] = [...head, first, ...ask];
     show(list, 0);
     setItems(list);
     setSel(0);
@@ -82,9 +99,11 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
       list = [
         ...head,
         first,
-        ...s.local.map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
+        ...s.local.filter((l) => (l.kind === "history" ? src.history !== false : src.bookmarks !== false)).map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
         ...s.search.filter((x) => x !== q).map((x): Item => ({ kind: "search", label: x, input: x })),
-      ].slice(0, 9);
+      ]
+        .slice(0, 9 - ask.length)
+        .concat(ask);
       setItems(list);
       show(list, 0);
     } catch {
@@ -226,7 +245,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         {/* not focused: host bright, the rest dim */}
         {!focused && tab && tab.url !== "eywa://newtab" && (
           <div className="pointer-events-none absolute inset-0 flex items-center truncate text-[13.5px]">
-            <Pretty url={tab.url} />
+            <Pretty url={tab.url} full={!!customOf(settings).fullUrl} />
           </div>
         )}
       </div>
@@ -247,8 +266,8 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   );
 });
 
-function Pretty({ url }: { url: string }) {
-  const s = shown(url);
+function Pretty({ url, full }: { url: string; full?: boolean }) {
+  const s = shown(url, full);
   try {
     const u = new URL(url);
     if (!u.protocol.startsWith("http")) return <span className="text-fg/80">{s}</span>;

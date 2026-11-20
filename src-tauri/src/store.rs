@@ -299,6 +299,12 @@ impl Store {
         let _ = db.execute("UPDATE bookmarks SET title = ?1 WHERE url = ?2 AND title = ''", params![title, url]);
     }
     /// the icon of a site, as a picture (kept so suggestions and lists can show it without asking the site)
+    /// forget visits older than `days`
+    pub fn prune_history(&self, days: u64) {
+        let cut = now() - (days.min(36_500) as i64) * 86_400_000;
+        let _ = self.db.lock().execute("DELETE FROM history WHERE at < ?1", [cut]);
+    }
+
     pub fn set_icon(&self, host: &str, data: &str) {
         if host.is_empty() || crate::is_private_window() {
             return;

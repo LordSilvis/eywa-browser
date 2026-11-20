@@ -23,6 +23,36 @@ export type Custom = {
   sidebarAuto?: boolean;
   /** eywa's own language: "auto" (windows'), "en", "de" */
   uiLang?: string;
+  /** bookmarks bar: always, or only on the new tab (off is settings.show_bookmarks_bar) */
+  bmBar?: "always" | "newtab";
+  /** the address bar shows the whole address, not just the site */
+  fullUrl?: boolean;
+  /** what the address bar suggests while you type */
+  suggest?: { history?: boolean; bookmarks?: boolean; ai?: boolean };
+  /** the number of blocked things on the shields button */
+  shieldCount?: boolean;
+  /** javascript off on every site that isn't set to allow (rust reads it) */
+  noJs?: boolean;
+  /** facebook / x / linkedin on other sites (false = blocked; rust reads it) */
+  social?: { facebook?: boolean; x?: boolean; linkedin?: boolean };
+  /** "do not track" with every request (rust reads it) */
+  dnt?: boolean;
+  /** offer the wayback machine when a page is gone (rust reads it, on by default) */
+  wayback?: boolean;
+  /** what webrtc may tell sites about your network (rust reads it at start) */
+  webrtc?: "default" | "public" | "proxy";
+  /** visits older than this many days go (0 / unset: keep all; rust reads it at start) */
+  historyDays?: number;
+  /** ambient mode: how strong the glow is */
+  ambientLevel?: "soft" | "normal" | "strong";
+  /** ambient mode: glow in the site's colour too (off: only while a video plays) */
+  ambientSites?: boolean;
+  /** ambient mode: the glow breathes with the video */
+  ambientBreathe?: boolean;
+  /** the tab bar and toolbar in the comet look: stars and planets' light behind them */
+  spaceBar?: boolean;
+  /** the look of downloads / extensions: the new tab's space, or the theme's own panel. unset: space for the sky themes */
+  panels?: "space" | "theme";
 };
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;
@@ -54,6 +84,8 @@ export function applyCustom(c: Custom) {
   r.dataset.corners = c.corners ?? "soft";
   if (c.ambient) r.dataset.ambient = "";
   else delete r.dataset.ambient;
+  if (c.spaceBar) r.dataset.spacebar = "";
+  else delete r.dataset.spacebar;
   if (c.accent) r.style.setProperty("--accent", c.accent);
   let tag = document.getElementById("eywa-mods") as HTMLStyleElement | null;
   if (c.css?.trim()) {

@@ -67,7 +67,7 @@ export function SiteSettings({ s, set }: { s: Settings; set: (p: Partial<Setting
         <button className="site-back" title="Back" onClick={back}>
           <L.ArrowLeft size={17} />
         </button>
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-fg/[0.06]">
+        <span className="grid h-10 w-8 place-items-center">
           <Favicon url={`https://${host}/`} size={22} />
         </span>
         <div className="min-w-0">

@@ -251,7 +251,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "downloads":
         return [
           { id: 1, url: "https://example.com/setup.exe", name: "setup.exe", path: "C:\\Users\\you\\Downloads\\setup.exe", state: "done", at: now - 300_000 },
-          { id: 2, url: "https://example.com/video.mp4", name: "video.mp4", path: "C:\\Users\\you\\Downloads\\video.mp4", state: "running", at: now - 10_000 },
+          { id: 2, url: "https://example.com/video.mp4", name: "video.mp4", path: "C:\\Users\\you\\Downloads\\video.mp4", state: "running", at: now - 10_000, got: 31_400_000, total: 84_200_000 },
         ];
       case "tab_split":
         split = [active, (a.other as number) ?? tabs[0].id];
@@ -282,7 +282,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.10.7", os: "windows" };
+        return { version: "0.10.12", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

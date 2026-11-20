@@ -121,7 +121,7 @@ export function Welcome() {
                 <div className="grid grid-cols-3 gap-2">
                   {SEARCH_ENGINES.map((e, i) => (
                     <button key={e.id} onClick={() => set({ search: e.id })} className="welcome-tile welcome-engine stagger flex items-center gap-3 rounded-xl p-2.5 text-left" data-on={s.search === e.id ? "" : undefined} style={{ animationDelay: `${i * 22}ms` }}>
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] bg-fg/[0.07]">
+                      <span className="grid h-9 w-7 shrink-0 place-items-center">
                         <Favicon url={e.url} size={20} />
                       </span>
                       <span className="min-w-0 flex-1">

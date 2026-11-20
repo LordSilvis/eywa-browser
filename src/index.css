@@ -1417,15 +1417,14 @@ html:not([data-skin]) .strip-bg {
 @keyframes a-pop {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.96);
-    filter: blur(6px);
+    transform: translateY(-4px) scale(0.98);
   }
 }
+/* no blur while things come in: a filter on a panel switches its glass (backdrop-filter) off until it's done */
 @keyframes a-rise {
   from {
     opacity: 0;
-    transform: translateY(14px);
-    filter: blur(8px);
+    transform: translateY(8px);
   }
 }
 @keyframes a-fade {
@@ -1442,23 +1441,21 @@ html:not([data-skin]) .strip-bg {
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
   }
 }
+/* tabs only animate when they really open or close (.opening / .closing, brave style: they grow in and
+   shrink away). an animation on every .htab replayed whenever the strip redrew and swallowed the close one */
 html[data-anim="lively"] .htab {
-  animation: a-tab-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
   transition:
     background 0.18s,
     color 0.18s,
     min-width 0.25s;
 }
-html[data-anim="lively"] .tab {
-  animation: a-side-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
-}
 html[data-anim="lively"] .pop {
-  animation: a-pop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pop-open 0.16s cubic-bezier(0.2, 0.9, 0.25, 1) both;
   transform-origin: top center;
 }
 html[data-anim="lively"] .card,
 html[data-anim="lively"] main h2 {
-  animation: a-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: a-rise 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 html[data-anim="lively"] .card:nth-of-type(2) {
   animation-delay: 0.05s;
@@ -1489,7 +1486,7 @@ html[data-anim="lively"] .btn {
 }
 html[data-anim="lively"] .ib:active,
 html[data-anim="lively"] .btn:active {
-  transform: scale(0.9);
+  transform: scale(0.94);
 }
 html[data-anim="lively"] .sw::after {
   transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.4);
@@ -1883,7 +1880,8 @@ textarea.field.code {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .sel-list {
-  background: var(--panel);
+  /* solid, even in glass themes: nothing from the page shows through */
+  background: linear-gradient(var(--panel), var(--panel)), var(--page);
   border: 1px solid rgb(var(--fg) / 0.1);
   box-shadow: 0 20px 50px -14px rgb(0 0 0 / 0.65);
 }
@@ -2848,7 +2846,6 @@ input.seek::-webkit-slider-thumb {
   width: 3px;
   border-radius: 3px;
   background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
   animation: nav-bar 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 @keyframes nav-bar {
@@ -2997,7 +2994,6 @@ input.seek::-webkit-slider-thumb {
     0 10px 28px -14px color-mix(in srgb, var(--accent) 80%, transparent);
 }
 .ai-row-ic {
-  background: rgb(var(--fg) / 0.07);
   transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 .ai-row:hover .ai-row-ic {
@@ -4066,11 +4062,8 @@ body.overlay-body .pop {
 .pw-item-ic {
   display: grid;
   place-items: center;
-  width: 30px;
+  width: 24px;
   height: 30px;
-  border-radius: 10px;
-  background: rgb(var(--fg) / 0.06);
-  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.08);
 }
 .pw-item-go {
   opacity: 0;
@@ -4206,11 +4199,10 @@ body.overlay-body .pop {
    the label is a soft tinted tag (not a loud pill): a glowing dot, the name in the group's colour, a thin
    ring. the group's tabs share one unbroken line in that colour, starting under the label */
 .grp-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
   background: var(--grp);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--grp) 25%, transparent), 0 0 8px var(--grp);
   flex-shrink: 0;
 }
 .grp-chip {
@@ -5008,4 +5000,302 @@ body.overlay-body .menu-fly {
 }
 .eq-reset:active {
   transform: scale(0.96);
+}
+
+/* address bar list, brave's way: plain icons, "title – address", a bar on the picked row, the assistant last */
+.sg-row {
+  position: relative;
+  gap: 14px !important;
+  border-radius: 0 !important;
+  padding-left: 18px !important;
+  animation: none !important;
+}
+.sg-row.sel {
+  background: rgb(var(--fg) / 0.09) !important;
+}
+.sg-row.sel::before {
+  left: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 3px !important;
+  border-radius: 0 3px 3px 0 !important;
+}
+.sg-ic {
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none !important;
+  color: rgb(var(--fg) / 0.55) !important;
+}
+.sg-ic img {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+.sg-url {
+  color: color-mix(in srgb, var(--accent) 55%, #9ec3ff);
+}
+.sg-url b {
+  color: color-mix(in srgb, var(--accent) 35%, #cfe0ff);
+}
+.sg-what {
+  color: rgb(var(--fg) / 0.5);
+}
+.sg-row.ai {
+  margin-top: 4px;
+  border-top: 1px solid rgb(var(--fg) / 0.07);
+}
+.sg-ai {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -2px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 90%, #fff), #8c5aff 70%, #ff5fa8);
+  box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.sg-hint {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: rgb(var(--fg) / 0.45);
+}
+/* pinned tabs in the side list: just the icon, a soft glow when it's the open one (no boxes) */
+.pin-ic:hover {
+  background: rgb(var(--fg) / 0.06);
+}
+.pin-ic.on::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  margin-left: -7px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.pw-item-ic.pk {
+  background: none !important;
+  box-shadow: none !important;
+}
+
+/* the wayback machine offer on a missing page: a slim strip under the toolbar */
+.wb-bar {
+  background: var(--toolbar, var(--panel));
+  border-bottom: 1px solid rgb(var(--fg) / 0.08);
+  animation: page-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.wb-go {
+  color: #0b0d13;
+  background: #fff;
+  transition: opacity 0.15s;
+}
+.wb-go:hover {
+  opacity: 0.88;
+}
+
+/* downloads: the comet sky faint at the top, thin bars, the toolbar button gets a ring while files come in */
+.dl-row {
+  transition: background 0.15s;
+}
+.dl-row:hover {
+  background: rgb(var(--fg) / 0.05);
+}
+.dl-track {
+  background: rgb(var(--fg) / 0.1);
+}
+.dl-fill {
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 35%, #fff));
+  transition: width 0.3s ease;
+}
+.dl-fill.dl-indef {
+  width: 35%;
+  animation: dl-indef 1.2s ease-in-out infinite;
+}
+@keyframes dl-indef {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+.dl-all {
+  color: rgb(var(--fg) / 0.8);
+  transition: background 0.15s;
+}
+.dl-all:hover {
+  background: rgb(var(--fg) / 0.05);
+}
+.dl-ring {
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+}
+.dl-ring circle {
+  fill: none;
+  stroke-width: 2;
+}
+.dl-ring .bg {
+  stroke: rgb(var(--fg) / 0.12);
+}
+.dl-ring .fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+}
+.dl-ring.spin {
+  animation: dl-spin 1s linear infinite;
+}
+@keyframes dl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* a new tab in the side list slides open (the side twin of .htab.opening) */
+.tab.tab-enter {
+  animation: side-tab-in 0.22s cubic-bezier(0.2, 1, 0.3, 1) both;
+  overflow: hidden;
+}
+@keyframes side-tab-in {
+  from {
+    height: 0;
+    min-height: 0;
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab.tab-enter {
+    animation: none;
+  }
+}
+
+/* comet panels (extensions, downloads): the same sky as the equalizer, a dark veil, a comet passing, white text.
+   --fg is set here so every text and line colour inside follows, whatever the theme */
+.cpanel {
+  --fg: 236 242 246;
+  color: rgb(var(--fg));
+  background:
+    radial-gradient(70% 40% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 75%),
+    radial-gradient(60% 35% at 100% 8%, rgba(160, 110, 255, 0.14), transparent 75%),
+    #0b0d10 !important;
+}
+.cpanel-sep {
+  height: 1px;
+  margin: 0 14px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.12), transparent);
+}
+.cpanel-link {
+  color: rgb(255 255 255 / 0.78);
+  transition: background 0.15s, color 0.15s;
+}
+.cpanel-link:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.05);
+}
+/* an extension's actions open under its row (no menu floating over the others) */
+.ext-acts {
+  animation: ext-acts 0.18s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes ext-acts {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.ext-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.8);
+  transition: background 0.15s, color 0.15s;
+}
+.ext-act:hover {
+  color: #fff;
+  background: rgb(255 255 255 / 0.07);
+}
+.ext-act.danger {
+  color: #ff9a90;
+}
+.ext-act.danger:hover {
+  background: rgb(255 120 110 / 0.1);
+}
+
+/* ambient mode, how strong (settings → make it yours → ambient mode) */
+.ambient-glow.amb-soft {
+  opacity: 0.55;
+}
+.ambient-glow.amb-strong {
+  filter: saturate(1.35) brightness(1.15);
+}
+.ambient-glow.amb-strong.video {
+  animation-name: amb-breathe-strong;
+}
+@keyframes amb-breathe-strong {
+  from {
+    filter: saturate(1.35) brightness(1.15);
+  }
+  to {
+    filter: saturate(1.5) brightness(1.35);
+  }
+}
+.ambient-glow.still {
+  animation: none !important;
+}
+
+/* the bars in the comet look: the new tab's space behind the tabs and the toolbar */
+.space-bar {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(1px 1px at 12px 14px, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(1px 1px at 96px 52px, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1.4px 1.4px at 170px 22px, rgb(255 255 255 / 0.6), transparent),
+    radial-gradient(1px 1px at 238px 70px, rgb(255 255 255 / 0.45), transparent),
+    radial-gradient(1px 1px at 300px 36px, rgb(255 255 255 / 0.55), transparent),
+    radial-gradient(70% 140% at 50% -40%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+    #0b0d10;
+  background-size: 340px 96px, 340px 96px, 340px 96px, 340px 96px, 340px 96px, 100% 100%, 100% 100%;
+}
+.space-bar-planet {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(1px);
+}
+.space-bar-planet.a {
+  left: -90px;
+  top: -40px;
+  width: 190px;
+  height: 190px;
+  background: radial-gradient(circle at 70% 60%, #2d86c4, #0a1f36 62%);
+  box-shadow: 0 0 60px -10px rgba(110, 180, 255, 0.55);
+  opacity: 0.55;
+}
+.space-bar-planet.b {
+  right: -110px;
+  top: 10px;
+  width: 230px;
+  height: 230px;
+  background: radial-gradient(circle at 30% 30%, #d9805c, #8a3fa8 45%, #24123d 75%);
+  box-shadow: 0 0 70px -10px rgba(230, 140, 200, 0.45);
+  opacity: 0.5;
+}
+html[data-spacebar]:not([data-skin]) .strip-bg {
+  background: transparent;
+}
+html[data-spacebar]:not([data-skin]) .toolbar-bg {
+  background: color-mix(in srgb, #0b0d10 55%, transparent);
 }

@@ -27,6 +27,30 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
+    id: "spacebar",
+    card: "Comet look",
+    title: ["Space for", "the whole frame"],
+    text: "Your tabs and toolbar can sit in the comet sky now, with stars and the planets' light. Downloads and extensions take the same look, or your theme's own colours. Ambient mode got its own settings too.",
+    steps: ["Open Settings → Make it yours.", "Switch on “Comet look for the bars”.", "Under “Panels”, pick Space or Plain."],
+    tip: "Downloads show a picture of each file, how far along it is and how long it still takes.",
+    try: { label: "Make it yours", run: go("eywa://settings/customize") },
+    tint: ["#2a3f7a", "#0d1530"],
+    shot: "/whatsnew/spacebar.jpg",
+    focus: "70% 10%",
+  },
+  {
+    id: "privacy",
+    card: "Brave's settings",
+    title: ["More control,", "like in Brave"],
+    text: "Block JavaScript, keep Facebook and X off other sites, send Do Not Track, choose how long your history stays, and get the Wayback Machine when a page is gone.",
+    steps: ["Open Settings → Privacy and security.", "Scroll to “Social media on other sites” and “More privacy”.", "Switch on what you want."],
+    tip: "Pop-ups ask now too: block, allow once or always allow.",
+    try: { label: "Open privacy", run: go("eywa://settings/privacy") },
+    tint: ["#1f4f7a", "#0b1d34"],
+    shot: "/whatsnew/privacy.jpg",
+    focus: "40% 40%",
+  },
+  {
     id: "eq",
     card: "Equalizer",
     title: ["Make it sound", "your way"],
@@ -236,7 +260,6 @@ export function WhatsNew() {
               className={`wn-card relative flex h-[96px] w-[268px] shrink-0 flex-col items-start overflow-hidden rounded-[20px] p-4 text-left ${n === i ? "on" : ""}`}
               style={{ ["--t" as string]: x.tint[0], animationDelay: `${n * 50}ms` }}
             >
-              <span className="wn-dot mb-2" style={{ background: x.tint[0], boxShadow: `0 0 10px 2px ${x.tint[0]}` }} />
               <span className="relative z-[1] max-w-[120px] text-[14px] font-medium leading-snug text-white">{x.card}</span>
               <img src={x.shot} alt="" draggable={false} className="wn-mini absolute -bottom-4 right-3 h-[78px] w-[124px] rounded-[10px] object-cover object-left-top ring-1 ring-white/20" />
               {n === i && playing && <span key={i} className="wn-progress absolute bottom-0 left-0 h-[3px] bg-white/85" />}

@@ -1,5 +1,5 @@
 // eywa://settings — sections on the left like other browsers' settings
-import { IPuzzle } from "@/lib/icons";
+import { IAmbient, IPuzzle, IShield } from "@/lib/icons";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import {
@@ -652,11 +652,20 @@ function Appearance({ s, set }: P) {
             />
           </Row>
         )}
-        <Row icon={<BookmarkSimple size={18} />} title="Bookmarks bar">
-          <Switch
-            on={s.show_bookmarks_bar}
-            onChange={(v) => set({ show_bookmarks_bar: v })}
+        <Row icon={<BookmarkSimple size={18} />} title="Bookmarks bar" sub="Your bookmarks under the address bar, with your tab groups at the start.">
+          <Select
+            width={200}
+            value={!s.show_bookmarks_bar ? "never" : customOf(s).bmBar === "newtab" ? "newtab" : "always"}
+            options={[
+              { id: "always", name: "Always" },
+              { id: "newtab", name: "Only on the new tab" },
+              { id: "never", name: "Never" },
+            ]}
+            onChange={(v) => set({ show_bookmarks_bar: v !== "never", custom: { ...customOf(s), bmBar: v === "newtab" ? "newtab" : "always" } } as Partial<Settings>)}
           />
+        </Row>
+        <Row icon={<L.Link2 size={18} />} title="Always show full addresses" sub="With https:// and everything after the site's name.">
+          <Switch on={!!customOf(s).fullUrl} onChange={(v) => set({ custom: { ...customOf(s), fullUrl: v } } as Partial<Settings>)} />
         </Row>
         <Row
           icon={<SidebarSimple size={18} />}
@@ -796,7 +805,7 @@ function Search({ s, set }: P) {
       <p className="text-[13.5px]">{title}</p>
       <p className="mt-0.5 text-[12px] text-fg/50">{sub}</p>
       <div className="mt-3 flex items-center gap-3">
-        <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-fg/[0.06]">{e ? <Favicon url={e.url} size={17} /> : <L.Copy size={15} className="text-fg/50" />}</span>
+        <span className="grid h-8 w-6 place-items-center">{e ? <Favicon url={e.url} size={17} /> : <L.Copy size={15} className="text-fg/50" />}</span>
         <span className="flex-1 text-[13.5px] font-medium">{e ? e.name : `Same as normal windows (${cur.name})`}</span>
         <button className="pill-outline" onClick={() => setPicking(which)}>
           Change
@@ -813,6 +822,20 @@ function Search({ s, set }: P) {
         <Row icon={<L.TextCursorInput size={18} />} title="Show search suggestions" sub="While you type in the address bar. What you type is sent to DuckDuckGo for the suggestions.">
           <Switch on={s.search_suggestions ?? true} onChange={(v) => set({ search_suggestions: v })} />
         </Row>
+      </div>
+      <H>Address bar suggestions</H>
+      <div className="card divide-y divide-fg/10">
+        {(
+          [
+            ["history", <L.History size={18} />, "From your history", "Sites you visited before."],
+            ["bookmarks", <L.Bookmark size={18} />, "From your bookmarks", "Sites you saved."],
+            ["ai", <L.Sparkles size={18} />, "Ask your assistant", "The last row sends what you typed to your assistant."],
+          ] as const
+        ).map(([k, icon, title, sub]) => (
+          <Row key={k} icon={icon} title={title} sub={sub}>
+            <Switch on={customOf(s).suggest?.[k] ?? true} onChange={(v) => set({ custom: { ...customOf(s), suggest: { ...customOf(s).suggest, [k]: v } } } as Partial<Settings>)} />
+          </Row>
+        ))}
       </div>
       {picking && (
         <EnginePicker
@@ -838,7 +861,7 @@ function EnginePicker({ value, onPick, onClose, same }: { value: string; onPick:
       <div className="mx-5 mt-5 max-h-[52vh] overflow-y-auto rounded-2xl p-1 ring-1 ring-fg/10">
         {same !== undefined && (
           <button onClick={() => setSel("")} className={`engine-row stagger flex h-[52px] w-full items-center gap-3.5 rounded-xl px-3.5 text-left ${sel === "" ? "on" : ""}`}>
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-fg/[0.06]">
+            <span className="grid h-8 w-6 shrink-0 place-items-center">
               <L.Copy size={16} className="text-fg/60" />
             </span>
             <span className="min-w-0 flex-1">
@@ -1013,6 +1036,56 @@ function Accessibility({ s, set }: P) {
   );
 }
 
+// the toolbar's own icons in the toolbar list (same signature as lucide's there)
+const ShieldIc = ({ size }: { size?: number; strokeWidth?: number }) => <IShield size={size} />;
+const AmbientIc = ({ size }: { size?: number; strokeWidth?: number }) => <IAmbient size={size} />;
+
+/** do not track, webrtc, how long history stays, the wayback machine */
+function MorePrivacy({ s, set }: P) {
+  const c = customOf(s);
+  const [startRtc] = useState(() => c.webrtc ?? "default");
+  const put = (patch: Partial<Custom>) => set({ custom: { ...c, ...patch } } as Partial<Settings>);
+  return (
+    <>
+      <H>More privacy</H>
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<L.Hand size={18} />} title="Send “Do Not Track”" sub="Asks every site not to track you. Many sites ignore it.">
+          <Switch on={!!c.dnt} onChange={(v) => put({ dnt: v })} />
+        </Row>
+        <Row icon={<L.Network size={18} />} title="WebRTC" sub={(c.webrtc ?? "default") !== startRtc ? "Takes effect when Eywa restarts." : "What video calls in the browser may tell sites about your network."}>
+          <Select
+            width={220}
+            value={c.webrtc ?? "default"}
+            options={[
+              { id: "default", name: "Default" },
+              { id: "public", name: "Hide your local address" },
+              { id: "proxy", name: "Only through a proxy" },
+            ]}
+            onChange={(v) => put({ webrtc: v as Custom["webrtc"] })}
+          />
+        </Row>
+        <Row icon={<L.CalendarClock size={18} />} title="Keep history for" sub="Older visits go when Eywa starts.">
+          <Select
+            width={180}
+            value={String(c.historyDays ?? 0)}
+            options={[
+              { id: "0", name: "Always" },
+              { id: "365", name: "1 year" },
+              { id: "90", name: "3 months" },
+              { id: "30", name: "1 month" },
+              { id: "7", name: "1 week" },
+            ]}
+            onChange={(v) => put({ historyDays: Number(v) })}
+          />
+        </Row>
+        <Row icon={<L.Archive size={18} />} title="Offer the Wayback Machine on missing pages" sub="When a page is gone (404), Eywa offers its saved copy from web.archive.org.">
+          <Switch on={c.wayback ?? true} onChange={(v) => put({ wayback: v })} />
+        </Row>
+      </div>
+    </>
+  );
+}
+
 function System({ s, set }: P) {
   const [start] = useState(() => s.hw_accel ?? true);
   return (
@@ -1117,6 +1190,12 @@ function Privacy({ s, set }: P) {
         >
           <Switch on={s.shields} onChange={(v) => set({ shields: v })} />
         </Row>
+        <Row icon={<L.Hash size={18} />} title="Show the number on the shields button" sub="How many ads and trackers shields blocked on the open page.">
+          <Switch on={customOf(s).shieldCount ?? true} onChange={(v) => set({ custom: { ...customOf(s), shieldCount: v } } as Partial<Settings>)} />
+        </Row>
+        <Row icon={<L.Braces size={18} />} title="Block JavaScript" sub="On every site. Most sites stop working without it: allow it for a site in its site settings.">
+          <Switch on={!!customOf(s).noJs} onChange={(v) => set({ custom: { ...customOf(s), noJs: v } } as Partial<Settings>)} />
+        </Row>
         <Row
           icon={<Cookie size={18} />}
           title="Block cookie banners"
@@ -1158,6 +1237,21 @@ function Privacy({ s, set }: P) {
           <Switch on={s.clear_on_exit} onChange={(v) => set({ clear_on_exit: v })} />
         </Row>
       </div>
+      <H>Social media on other sites</H>
+      <div className="card divide-y divide-fg/10">
+        {(
+          [
+            ["facebook", "Facebook sign-in and posts", "“Sign in with Facebook”, like buttons and Facebook posts on other sites."],
+            ["x", "Posts from X (Twitter)", "Posts and timelines from X shown on other sites."],
+            ["linkedin", "LinkedIn buttons and posts", "Share buttons and LinkedIn posts on other sites."],
+          ] as const
+        ).map(([k, title, sub]) => (
+          <Row key={k} icon={<L.MessagesSquare size={18} />} title={title} sub={sub}>
+            <Switch on={customOf(s).social?.[k] ?? true} onChange={(v) => set({ custom: { ...customOf(s), social: { ...customOf(s).social, [k]: v } } } as Partial<Settings>)} />
+          </Row>
+        ))}
+      </div>
+      <MorePrivacy s={s} set={set} />
       </Part>
       <Performance s={s} set={set} />
       <Autofill s={s} set={set} />
@@ -1603,8 +1697,27 @@ function Customize({ s, set }: P) {
         <Row icon={<L.Rows3 size={18} strokeWidth={1.75} />} title="Density" sub="How tall the tab and address bars are.">
           <Seg value={c.density ?? "normal"} options={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} onChange={(v) => put({ density: v })} />
         </Row>
-        <Row icon={<L.Sun size={18} strokeWidth={1.75} />} title="Ambient mode" sub="Playing videos light up the page around them with their own colours, and the frame glows along with the site and the video.">
+        <Row icon={<IAmbient size={18} />} title="Ambient mode" sub="Playing videos light up the page around them with their own colours, and the frame glows along with the site and the video.">
           <Switch on={!!c.ambient} onChange={(v) => put({ ambient: v })} />
+        </Row>
+        {c.ambient && (
+          <>
+            <Row icon={<L.SunDim size={18} strokeWidth={1.75} />} title="How strong" sub="How much the frame glows.">
+              <Seg value={c.ambientLevel ?? "normal"} options={[["soft", "Soft"], ["normal", "Normal"], ["strong", "Strong"]]} onChange={(v) => put({ ambientLevel: v as Custom["ambientLevel"] })} />
+            </Row>
+            <Row icon={<L.Palette size={18} strokeWidth={1.75} />} title="Glow with the site too" sub="In the site's own colour. Off: only while a video plays.">
+              <Switch on={c.ambientSites ?? true} onChange={(v) => put({ ambientSites: v })} />
+            </Row>
+            <Row icon={<L.Activity size={18} strokeWidth={1.75} />} title="Breathe with the video" sub="The glow gets a little brighter and softer again while a video plays.">
+              <Switch on={c.ambientBreathe ?? true} onChange={(v) => put({ ambientBreathe: v })} />
+            </Row>
+          </>
+        )}
+        <Row icon={<L.Sparkles size={18} strokeWidth={1.75} />} title="Comet look for the bars" sub="Stars and the planets' light behind your tabs and the toolbar.">
+          <Switch on={!!c.spaceBar} onChange={(v) => put({ spaceBar: v })} />
+        </Row>
+        <Row icon={<L.PanelsTopLeft size={18} strokeWidth={1.75} />} title="Panels" sub="Downloads and extensions: the new tab's space with planets, or your theme's own colours.">
+          <Seg value={c.panels ?? "auto"} options={[["auto", "With the theme"], ["space", "Space"], ["theme", "Plain"]]} onChange={(v) => put({ panels: v === "auto" ? undefined : (v as Custom["panels"]) })} />
         </Row>
         <Row icon={<L.PanelTop size={18} strokeWidth={1.75} />} title="Tab style" sub="For tabs on top and the one-row layout.">
           <Seg value={c.tabStyle ?? "chrome"} options={[["chrome", "Classic"], ["pills", "Pills"], ["floating", "Floating"], ["line", "Line"]]} onChange={(v) => put({ tabStyle: v })} />
@@ -1615,9 +1728,9 @@ function Customize({ s, set }: P) {
       <div className="card divide-y divide-fg/10">
         {(
           [
-            ["shields", "Shields", L.ShieldCheck],
+            ["shields", "Shields", ShieldIc],
             ["split", "Split view", L.Columns2],
-            ["ambient", "Ambient mode on / off", L.SunMedium],
+            ["ambient", "Ambient mode on / off", AmbientIc],
             ["assistant", "Assistant", L.Sparkles],
             ["eq", "Equalizer", L.AudioLines],
             ["reader", "Reader mode (in the address bar)", L.BookOpenText],

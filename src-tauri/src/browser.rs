@@ -559,6 +559,7 @@ impl Browser {
                         Err(_) => NewWindowResponse::Allow,
                     };
                 }
+                crate::remember_referer(&u, &opener);
                 let me = me_new.clone();
                 let app = app_new.clone();
                 std::thread::spawn(move || {
@@ -964,6 +965,9 @@ fn store_install(u: &Url, from: &str) -> Option<String> {
 }
 
 fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &Url) {
+    // the equalizer as it is now (the page's own copy of the script was made when the tab opened)
+    let eq = crate::eq_config(&me.store.settings.lock().custom);
+    let _ = wv.eval(&format!("window.__eywaEq&&window.__eywaEq({eq})"));
     let me2 = me.clone();
     let app2 = app.clone();
     let _ = wv.eval_with_callback(

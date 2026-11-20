@@ -97,6 +97,9 @@ pub fn page_init_js(s: &store::Settings) -> String {
     if s.gpc {
         js.push_str("try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true})}catch(e){};");
     }
+    if s.custom["dnt"].as_bool() == Some(true) {
+        js.push_str("try{Object.defineProperty(Navigator.prototype,'doNotTrack',{get:()=>'1',configurable:true})}catch(e){};");
+    }
     js.push_str("document.addEventListener('contextmenu',function(e){try{var s='';var l=document.elementsFromPoint(e.clientX,e.clientY);for(var i=0;i<l.length&&i<12;i++){var el=l[i];if(el.tagName==='IMG'&&(el.currentSrc||el.src)){s=el.currentSrc||el.src;break}}window.__eywaCtxImg=s.length<4e6?s:''}catch(_){}},true);");
     if s.focus_ring {
         js.push_str("(function(){var s=document.createElement('style');s.textContent=':focus{outline:2px solid #4c9dff!important;outline-offset:2px!important;border-radius:2px}';(document.head||document.documentElement).appendChild(s);document.addEventListener('DOMContentLoaded',function(){document.head&&document.head.appendChild(s)})})();");
@@ -105,6 +108,32 @@ pub fn page_init_js(s: &store::Settings) -> String {
 }
 
 const OPEN_FIX_JS: &str = r#"(function(){if(window.__eywaOpen)return;window.__eywaOpen=1;var o=window.open;window.open=function(u,n,f){if(u&&String(u)!=='about:blank')return o.apply(window,arguments);var done=false;var go=function(x){if(done||!x)return;done=true;try{x=new URL(String(x),location.href).href}catch(e){}o.call(window,x,n&&n!=='_self'?n:'_blank',f)};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});var doc={write:function(){},writeln:function(){},open:function(){return doc},close:function(){},body:{},head:{},title:''};var w={closed:false,opener:window,document:doc,focus:function(){},blur:function(){},close:function(){done=true;w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){}};Object.defineProperty(w,'location',{get:function(){return loc},set:go});setTimeout(function(){if(!done&&!w.closed){}},0);return w}})();"#;
+
+/// which social sites may not load on other sites (settings → shields → social media; all allowed by default, like brave)
+pub struct SocialBlocks {
+    facebook: bool,
+    x: bool,
+    linkedin: bool,
+}
+pub fn social_blocks(custom: &Value) -> SocialBlocks {
+    let s = &custom["social"];
+    SocialBlocks { facebook: s["facebook"].as_bool() == Some(false), x: s["x"].as_bool() == Some(false), linkedin: s["linkedin"].as_bool() == Some(false) }
+}
+impl SocialBlocks {
+    pub fn any(&self) -> bool {
+        self.facebook || self.x || self.linkedin
+    }
+    /// a request from `page` to `url` that is one of the blocked ones (the sites themselves still work)
+    pub fn blocks(&self, url: &str, page: &str) -> bool {
+        let host = |u: &str| Url::parse(u).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_ascii_lowercase())).unwrap_or_default();
+        let (h, p) = (host(url), host(page));
+        let on = |list: &[&str], d: &str| list.iter().any(|x| d == *x || d.ends_with(&format!(".{x}")));
+        let fb = ["facebook.com", "facebook.net", "fbcdn.net", "fb.com", "messenger.com", "instagram.com"];
+        let xs = ["twitter.com", "x.com", "twimg.com", "t.co"];
+        let li = ["linkedin.com", "licdn.com"];
+        (self.facebook && on(&fb, &h) && !on(&fb, &p)) || (self.x && on(&xs, &h) && !on(&xs, &p)) || (self.linkedin && on(&li, &h) && !on(&li, &p))
+    }
+}
 
 /// the equalizer's settings ({on, bands[10] in dB, gain}), from settings.custom.eq
 fn eq_config(custom: &Value) -> Value {
@@ -116,9 +145,24 @@ fn eq_config(custom: &Value) -> Value {
 /// ten filters and a volume knob between a page's <video>/<audio> and the speakers. only for sound the page
 /// may hand to web audio (its own or a blob, the way youtube and soundcloud play): anything else would go
 /// silent, and copy-protected players (spotify, netflix) are left alone for the same reason
-const EQ_JS: &str = r#"(function(){if(window.__eywaEq)return;var F=[32,64,125,250,500,1000,2000,4000,8000,16000];var cfg=__CFG__;var ctx=null,nodes=[];var skip=/(^|\.)(spotify|netflix|disneyplus|primevideo|tidal|max)\./.test(location.hostname+'.');function ok(m){if(skip||m.mediaKeys)return false;var s=m.currentSrc||m.src||'';if(!s||s.indexOf('blob:')===0)return true;try{if(new URL(s,location.href).origin===location.origin)return true}catch(e){}return !!m.crossOrigin}function set1(n){if(!n.fs)return;for(var i=0;i<n.fs.length;i++)n.fs[i].gain.value=cfg.on?(+cfg.bands[i]||0):0;n.g.gain.value=cfg.on?(+cfg.gain||1):1}function chain(m){if(m.__eq||!ok(m))return;try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();var src=ctx.createMediaElementSource(m);var last=src;var fs=F.map(function(f,i){var b=ctx.createBiquadFilter();b.type=i===0?'lowshelf':i===F.length-1?'highshelf':'peaking';b.frequency.value=f;b.Q.value=1.1;last.connect(b);last=b;return b});var g=ctx.createGain();last.connect(g);g.connect(ctx.destination);m.__eq={fs:fs,g:g};nodes.push(m.__eq);set1(m.__eq);if(ctx.state==='suspended')ctx.resume()}catch(e){m.__eq={bad:1}}}window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(cfg.on){document.querySelectorAll('video,audio').forEach(function(m){if(!m.paused)chain(m)})}};document.addEventListener('play',function(e){var m=e.target;if(cfg.on&&m instanceof HTMLMediaElement)chain(m)},true)})();"#;
+const EQ_JS: &str = r#"(function(){if(window.__eywaEq)return;var F=[32,64,125,250,500,1000,2000,4000,8000,16000];var cfg=__CFG__;var ctx=null,nodes=[];var skip=/(^|\.)(spotify|netflix|disneyplus|primevideo|tidal|max)\./.test(location.hostname+'.');
+function ok(m){if(skip||m.mediaKeys)return false;var s=m.currentSrc||m.src||'';if(!s||s.indexOf('blob:')===0||s.indexOf('data:')===0)return true;try{if(new URL(s,location.href).origin===location.origin)return true}catch(e){}return m.crossOrigin==='anonymous'||m.crossOrigin==='use-credentials'}
+function set1(n){if(!n.fs)return;var t=ctx?ctx.currentTime:0;for(var i=0;i<n.fs.length;i++)n.fs[i].gain.setTargetAtTime(cfg.on?(+cfg.bands[i]||0):0,t,0.02);n.g.gain.setTargetAtTime(cfg.on?(+cfg.gain||1):1,t,0.02)}
+function chain(m){if(m.__eq||!cfg.on||!ok(m))return;
+ // web audio only runs once the page may play sound: hooking the sound up before that would mute it, so wait for it
+ try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'})}catch(e){return}
+ if(ctx.state!=='running'){if(!m.__eqWait){m.__eqWait=1;ctx.resume().then(function(){m.__eqWait=0;if(ctx.state==='running')chain(m)},function(){m.__eqWait=0})}return}
+ try{var src=ctx.createMediaElementSource(m);var last=src;var fs=F.map(function(f,i){var b=ctx.createBiquadFilter();b.type=i===0?'lowshelf':i===F.length-1?'highshelf':'peaking';b.frequency.value=f;b.Q.value=1.1;b.gain.value=0;last.connect(b);last=b;return b});var g=ctx.createGain();last.connect(g);g.connect(ctx.destination);m.__eq={fs:fs,g:g};nodes.push(m.__eq);set1(m.__eq)}catch(e){m.__eq={bad:1}}}
+function all(){if(!cfg.on)return;document.querySelectorAll('video,audio').forEach(function(m){if(!m.paused||m.readyState>2)chain(m)})}
+window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(ctx&&ctx.state!=='running')ctx.resume();all()};
+['play','playing'].forEach(function(ev){document.addEventListener(ev,function(e){if(e.target instanceof HTMLMediaElement)chain(e.target)},true)});
+['pointerdown','keydown'].forEach(function(ev){window.addEventListener(ev,function(){if(ctx&&ctx.state!=='running')ctx.resume();setTimeout(all,0)},true)})})();"#;
 
-const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPop=1;var o=window.open;window.open=function(u,n,f){try{var ua=navigator.userActivation;if(ua&&!ua.isActive&&u&&String(u)!=='about:blank'&&window.chrome&&chrome.webview){var x=String(u);try{x=new URL(x,location.href).href}catch(e){}chrome.webview.postMessage(JSON.stringify({__eywa:'popup',url:x}));return null}}catch(e){}return o.apply(window,arguments)}})();"#;
+const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPop=1;var o=window.open;
+// eywa opens new windows as tabs, so the page gets no window back. many pages go on with it (w.focus(), w.location=…)
+// and stop with an error on null, often right before they start the download: they get a stand-in instead
+function stub(){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){try{x=new URL(String(x),location.href).href}catch(e){}o.call(window,x,'_blank')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});return w}
+window.open=function(u,n,f){try{var ua=navigator.userActivation;if(ua&&!ua.isActive&&u&&String(u)!=='about:blank'&&window.chrome&&chrome.webview){var x=String(u);try{x=new URL(x,location.href).href}catch(e){}chrome.webview.postMessage(JSON.stringify({__eywa:'popup',url:x}));return stub()}}catch(e){}var w=o.apply(window,arguments);return w||(n==='_self'||n==='_top'||n==='_parent'?null:stub())}})();"#;
 
 /// the browser switches every webview starts with (they all need the same ones). worked out once at the start
 /// from the settings, so "hardware acceleration" and "languages" take effect after a restart
@@ -129,6 +173,12 @@ fn start_args(s: &store::Settings) -> String {
     let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     if !s.hw_accel {
         a.push_str(" --disable-gpu");
+    }
+    // settings → privacy → webrtc: what calls and video chats may tell sites about your network
+    match s.custom["webrtc"].as_str() {
+        Some("public") => a.push_str(" --force-webrtc-ip-handling-policy=default_public_interface_only"),
+        Some("proxy") => a.push_str(" --force-webrtc-ip-handling-policy=disable_non_proxied_udp"),
+        _ => {}
     }
     let langs: Vec<&str> = s.languages.iter().map(|l| l.trim()).filter(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).collect();
     if !langs.is_empty() {
@@ -1264,11 +1314,220 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
     Ok(json!({ "local": local, "search": search }))
 }
 
+/// the icon windows shows for a file (explorer's, like brave's download list), as a data: url. none: the list
+/// draws its own. one per file type, except programs and shortcuts, which each have their own
+#[tauri::command]
+async fn file_icon(wv: Webview, path: String) -> R<Option<String>> {
+    guard(&wv)?;
+    static CACHE: Lazy<Mutex<std::collections::HashMap<String, Option<String>>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+    let ext = std::path::Path::new(&path).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let own = matches!(ext.as_str(), "exe" | "lnk" | "ico" | "msi" | "url" | "appref-ms");
+    let key = if own { path.to_ascii_lowercase() } else { format!(".{ext}") };
+    if let Some(v) = CACHE.lock().get(&key) {
+        return Ok(v.clone());
+    }
+    let p = path.clone();
+    let got = tauri::async_runtime::spawn_blocking(move || shell_icon(&p)).await.ok().flatten();
+    CACHE.lock().insert(key, got.clone());
+    Ok(got)
+}
+
+#[cfg(not(windows))]
+fn shell_icon(_path: &str) -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn shell_icon(path: &str) -> Option<String> {
+    use base64::Engine;
+    use windows::core::PCWSTR;
+    use windows::Win32::Graphics::Gdi::{DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ};
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES};
+    use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let exists = std::path::Path::new(path).exists();
+        // a file that's gone (moved, deleted): the icon of its type
+        let wide: Vec<u16> = path.encode_utf16().chain([0]).collect();
+        let mut info = SHFILEINFOW::default();
+        let mut flags = SHGFI_ICON | SHGFI_LARGEICON;
+        if !exists {
+            flags |= SHGFI_USEFILEATTRIBUTES;
+        }
+        let r = SHGetFileInfoW(PCWSTR(wide.as_ptr()), FILE_ATTRIBUTE_NORMAL, Some(&mut info), std::mem::size_of::<SHFILEINFOW>() as u32, flags);
+        if r == 0 || info.hIcon.is_invalid() {
+            return None;
+        }
+        let hicon = info.hIcon;
+        let mut ii = ICONINFO::default();
+        if GetIconInfo(hicon, &mut ii).is_err() {
+            let _ = DestroyIcon(hicon);
+            return None;
+        }
+        let mut bm = BITMAP::default();
+        GetObjectW(HGDIOBJ(ii.hbmColor.0), std::mem::size_of::<BITMAP>() as i32, Some(&mut bm as *mut BITMAP as *mut core::ffi::c_void));
+        let (w, h) = (bm.bmWidth, bm.bmHeight);
+        let mut out = None;
+        if w > 0 && h > 0 && w <= 256 && h <= 256 {
+            let mut bi = BITMAPINFO::default();
+            bi.bmiHeader = BITMAPINFOHEADER { biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() };
+            let mut buf = vec![0u8; (w * h * 4) as usize];
+            let dc = GetDC(None);
+            let lines = GetDIBits(dc, ii.hbmColor, 0, h as u32, Some(buf.as_mut_ptr() as *mut core::ffi::c_void), &mut bi, DIB_RGB_COLORS);
+            ReleaseDC(None, dc);
+            if lines > 0 {
+                // old icons have no alpha (their mask does it): then every pixel counts
+                let alpha = buf.chunks(4).any(|p| p[3] != 0);
+                for p in buf.chunks_mut(4) {
+                    p.swap(0, 2);
+                    if !alpha {
+                        p[3] = 255;
+                    }
+                }
+                if let Some(img) = image::RgbaImage::from_raw(w as u32, h as u32, buf) {
+                    let mut png = std::io::Cursor::new(Vec::new());
+                    if img.write_to(&mut png, image::ImageFormat::Png).is_ok() {
+                        out = Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png.into_inner())));
+                    }
+                }
+            }
+        }
+        let _ = DeleteObject(HGDIOBJ(ii.hbmColor.0));
+        let _ = DeleteObject(HGDIOBJ(ii.hbmMask.0));
+        let _ = DestroyIcon(hicon);
+        out
+    }
+}
+
 /// site icons Eywa has kept, for lists (history, bookmarks, the new tab)
 #[tauri::command]
-async fn site_icons(wv: Webview, b: B<'_>, hosts: Vec<String>) -> R<std::collections::HashMap<String, String>> {
+async fn site_icons(wv: Webview, app: AppHandle, b: B<'_>, hosts: Vec<String>) -> R<std::collections::HashMap<String, String>> {
     guard(&wv)?;
-    Ok(b.store.icons(&hosts.into_iter().take(200).collect::<Vec<_>>()))
+    let hosts: Vec<String> = hosts.into_iter().take(200).collect();
+    let have = b.store.icons(&hosts);
+    // sites Eywa never kept an icon for (bookmarks from an import, sites from before the icon cache):
+    // ask the site itself for its icon, once per run, and tell the lists when it's there
+    if !crate::is_private_window() {
+        let missing: Vec<String> = {
+            let mut tried = ICON_TRIED.lock();
+            hosts.iter().filter(|h| !have.contains_key(*h) && icon_host_ok(h) && tried.insert((*h).clone())).cloned().collect()
+        };
+        for h in missing {
+            let (app, b) = (app.clone(), b.inner().clone());
+            tauri::async_runtime::spawn(async move {
+                let _permit = ICON_SLOTS.acquire().await;
+                if let Some(data) = fetch_site_icon(&h).await {
+                    b.store.set_icon(&h, &data);
+                    b.emit_all(&app, "site-icon", json!({ "host": h, "data": data }));
+                }
+            });
+        }
+    }
+    Ok(have)
+}
+
+static ICON_TRIED: Lazy<Mutex<std::collections::HashSet<String>>> = Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
+static ICON_SLOTS: Lazy<tokio::sync::Semaphore> = Lazy::new(|| tokio::sync::Semaphore::new(4));
+static ICON_HTTP: Lazy<reqwest::Client> = Lazy::new(|| {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(8))
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36")
+        .build()
+        .unwrap()
+});
+
+/// only real sites on the internet, nothing on the PC or the home network
+fn icon_host_ok(h: &str) -> bool {
+    h.contains('.') && h.parse::<std::net::IpAddr>().is_err() && !h.ends_with(".local") && !h.ends_with(".localhost") && !h.ends_with(".lan") && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
+
+/// the icon a site names in its page (<link rel="icon">, the biggest that fits), else its /favicon.ico, as a data: URL
+async fn fetch_site_icon(host: &str) -> Option<String> {
+    use base64::Engine;
+    static LINK: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r#"(?is)<link\b[^>]*>"#).unwrap());
+    static ATTR: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r#"(?is)([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))"#).unwrap());
+    let page = Url::parse(&format!("https://{host}/")).ok()?;
+    let mut cands: Vec<(i32, Url)> = vec![];
+    if let Ok(r) = ICON_HTTP.get(page.clone()).header("accept", "text/html").send().await {
+        let base = r.url().clone();
+        if r.status().is_success() {
+            if let Ok(body) = r.text().await {
+                let head = &body[..body.len().min(200_000)];
+                for l in LINK.find_iter(head) {
+                    let mut rel = String::new();
+                    let (mut href, mut sizes, mut ty) = (String::new(), String::new(), String::new());
+                    for c in ATTR.captures_iter(l.as_str()) {
+                        let v = c.get(2).or(c.get(3)).or(c.get(4)).map(|m| m.as_str()).unwrap_or("").to_string();
+                        match c[1].to_ascii_lowercase().as_str() {
+                            "rel" => rel = v.to_ascii_lowercase(),
+                            "href" => href = v.replace("&amp;", "&"),
+                            "sizes" => sizes = v.to_ascii_lowercase(),
+                            "type" => ty = v.to_ascii_lowercase(),
+                            _ => {}
+                        }
+                    }
+                    let words: Vec<&str> = rel.split_whitespace().collect();
+                    let touch = words.iter().any(|w| w.starts_with("apple-touch-icon"));
+                    if href.is_empty() || !(words.contains(&"icon") || touch) || words.contains(&"mask-icon") {
+                        continue;
+                    }
+                    let Ok(u) = base.join(&href) else { continue };
+                    if !matches!(u.scheme(), "https" | "http" | "data") {
+                        continue;
+                    }
+                    // around 32 px is best; svg scales; touch icons are a good second choice
+                    let px = sizes.split(|c: char| c == 'x' || c.is_whitespace()).next().and_then(|n| n.parse::<i32>().ok()).unwrap_or(0);
+                    let score = if ty.contains("svg") || href.ends_with(".svg") { 60 } else if touch { 40 } else if px == 0 { 50 } else if px >= 32 && px <= 96 { 80 } else if px > 96 { 55 } else { 45 };
+                    cands.push((score, u));
+                }
+            }
+        }
+        cands.sort_by(|a, b| b.0.cmp(&a.0));
+        if let Ok(u) = base.join("/favicon.ico") {
+            cands.push((0, u));
+        }
+    } else if let Ok(u) = page.join("/favicon.ico") {
+        cands.push((0, u));
+    }
+    for (_, u) in cands.into_iter().take(4) {
+        if u.scheme() == "data" {
+            let s = u.as_str();
+            if s.starts_with("data:image/") && s.len() < 300_000 {
+                return Some(s.to_string());
+            }
+            continue;
+        }
+        let Ok(r) = ICON_HTTP.get(u).send().await else { continue };
+        if !r.status().is_success() {
+            continue;
+        }
+        let ct = r.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+        let Ok(bytes) = r.bytes().await else { continue };
+        if bytes.is_empty() || bytes.len() > 250_000 {
+            continue;
+        }
+        // what the bytes really are (servers often say text/html or octet-stream)
+        let mime = if bytes.starts_with(b"\x89PNG") {
+            "image/png"
+        } else if bytes.starts_with(&[0, 0, 1, 0]) {
+            "image/x-icon"
+        } else if bytes.starts_with(b"GIF8") {
+            "image/gif"
+        } else if bytes.starts_with(&[0xFF, 0xD8]) {
+            "image/jpeg"
+        } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+            "image/webp"
+        } else if ct.contains("svg") || String::from_utf8_lossy(&bytes[..bytes.len().min(400)]).contains("<svg") {
+            "image/svg+xml"
+        } else {
+            continue;
+        };
+        return Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)));
+    }
+    None
 }
 
 fn urlencode(s: &str) -> String {
@@ -1460,6 +1719,7 @@ pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, sou
     match rule {
         Some(false) => {}
         Some(true) => {
+            remember_referer(&target, source);
             // opening a tab waits for the main thread: not from inside the page's own event
             let (b, app) = (b.clone(), app.clone());
             std::thread::spawn(move || {
@@ -1472,10 +1732,9 @@ pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, sou
             let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             {
                 let mut q = POPUPS.lock();
-                // a page that fires many at once gets one question
-                if q.values().filter(|(t, _, _)| *t == tab).count() >= 1 {
-                    return;
-                }
+                // one question per tab: the newest replaces one that was never answered (closing the question
+                // without picking used to leave it behind, and every later pop-up of that tab went nowhere)
+                q.retain(|_, (t, _, _)| *t != tab);
                 q.insert(id, (tab, target.to_string(), site.clone()));
             }
             let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-popup", json!({ "id": id, "tab": tab, "site": site, "target": target.as_str() }));
@@ -1524,10 +1783,31 @@ async fn popup_answer(wv: Webview, app: AppHandle, b: B<'_>, id: u64, open: bool
     if open {
         if let Ok(u) = Url::parse(&target) {
             let private = b.is_private(tab);
+            let opener = b.inner.lock().tabs.iter().find(|t| t.id == tab).map(|t| t.url.clone()).unwrap_or_default();
+            remember_referer(&u, &opener);
             b.inner().open_full(&app, u, true, private, false)?;
         }
     }
     Ok(())
+}
+
+/// a page opened in its own tab still says where it came from (download sites check that): the next request
+/// for that address gets the opener as its referer, like a normal new window would
+pub static NEW_TAB_REFERER: Lazy<Mutex<std::collections::HashMap<String, (String, std::time::Instant)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+pub fn remember_referer(target: &Url, opener: &str) {
+    let Ok(o) = Url::parse(opener) else { return };
+    if !matches!(o.scheme(), "http" | "https") {
+        return;
+    }
+    // same site: the whole address; another site: only the origin (what browsers send by default)
+    let r = if o.origin() == target.origin() { o.as_str().to_string() } else { format!("{}/", o.origin().ascii_serialization()) };
+    let mut m = NEW_TAB_REFERER.lock();
+    m.retain(|_, (_, t)| t.elapsed().as_secs() < 20);
+    m.insert(target.as_str().to_string(), (r, std::time::Instant::now()));
+}
+pub fn take_referer(url: &str) -> Option<String> {
+    let mut m = NEW_TAB_REFERER.lock();
+    m.remove(url).filter(|(_, t)| t.elapsed().as_secs() < 20).map(|(r, _)| r)
 }
 
 /// the answer to "open this app?". always = remember it for this site
@@ -2720,6 +3000,10 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&downloads);
             let store = Arc::new(Store::open(data.clone()));
             let _ = START_ARGS.set(start_args(&store.settings.lock()));
+            // settings → privacy → keep history for: older visits go
+            if let Some(days) = store.settings.lock().custom["historyDays"].as_u64().filter(|d| *d > 0) {
+                store.prune_history(days);
+            }
             shields::start(data.clone(), store.settings.lock().block_cookie_banners);
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
@@ -3006,6 +3290,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            file_icon,
             state,
             whoami,
             layout,

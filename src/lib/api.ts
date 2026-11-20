@@ -78,7 +78,20 @@ export type Settings = {
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
 export type Bookmark = { id: number; url: string; title: string; pos: number };
-export type Download = { id: number; url: string; name: string; path: string; state: "running" | "done" | "failed"; at: number };
+export type Download = { id: number; url: string; name: string; path: string; state: "running" | "done" | "failed"; at: number; got?: number; total?: number };
+
+/** 12.3 MB */
+export function bytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const u = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
+}
 export type Extension = { id: string; name: string; version: string; description: string; icon: string | null; enabled: boolean; popup: string | null; options: string | null };
 export type ShieldsInfo = { enabled: boolean; site: string | null; siteOn: boolean; filters: number; updated: number; ready: boolean; blocked: number; offSites: string[] };
 export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[] };

@@ -1,6 +1,8 @@
 // the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
 import { IPuzzle, IShield } from "@/lib/icons";
+import { FileIcon } from "@/lib/fileicon";
+import { PanelSpace, useSpacePanels } from "@/lib/space";
 import { Avatar } from "@/pages/Account";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
@@ -42,7 +44,7 @@ import {
   BookOpenText,
   SidebarSimple,
 } from "@phosphor-icons/react";
-import { inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type Settings, type ShieldsInfo, type Tab, type TabGroup, type TabState } from "@/lib/api";
+import { bytes, inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type Settings, type ShieldsInfo, type Tab, type TabGroup, type TabState } from "@/lib/api";
 import { customOf } from "@/lib/custom";
 import { GROUP_COLORS, groupHex } from "@/shell/groups";
 import { TabIcon } from "@/shell/TabStrip";
@@ -214,48 +216,47 @@ function Hl({ text, q }: { text: string; q?: string }) {
 
 function SuggestIcon({ it }: { it: Item }) {
   const [bad, setBad] = useState(false);
-  if (it.kind === "calc") return <span className="sg-ic text-[14px] font-semibold">=</span>;
-  if (it.kind === "search") return <span className="sg-ic"><MagnifyingGlass size={14} weight="bold" /></span>;
-  return (
-    <span className="sg-ic site">
-      {it.icon && !bad ? <img src={it.icon} alt="" width={16} height={16} onError={() => setBad(true)} /> : <span className="sg-letter">{it.label.replace(/^(https?:\/\/)?(www\.)?/, "").charAt(0).toUpperCase()}</span>}
-      {it.kind === "bookmark" && (
-        <span className="sg-badge">
-          <Star size={8} weight="fill" />
-        </span>
-      )}
-      {it.kind === "history" && (
-        <span className="sg-badge">
-          <ClockCounterClockwise size={8} weight="bold" />
-        </span>
-      )}
-    </span>
-  );
+  if (it.kind === "calc") return <span className="sg-ic text-[15px] font-semibold">=</span>;
+  if (it.kind === "search" || it.kind === "go") return <span className="sg-ic">{it.kind === "go" ? <Globe size={16} /> : <MagnifyingGlass size={16} />}</span>;
+  if (it.kind === "ai")
+    return (
+      <span className="sg-ai">
+        <CometMark size={14} />
+      </span>
+    );
+  return <span className="sg-ic">{it.icon && !bad ? <img src={it.icon} alt="" width={16} height={16} onError={() => setBad(true)} /> : <Favicon url={it.input} size={16} />}</span>;
 }
 
+/** the list under the address bar, brave's way: the search first, your history and bookmarks with their icons
+ * ("title – address", what you typed in bold), search suggestions, and asking the assistant last */
 function Suggest({ items, sel, q }: { items: Item[]; sel: number; q?: string }) {
   return (
-    <div className="sg p-1.5">
+    <div className="sg py-1.5">
       {items.map((it, i) => (
         <button
           key={i}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => invoke("overlay_msg", { msg: { type: "pick", index: i } })}
-          className={`sg-row row h-[44px] w-full text-left ${i === sel ? "sel" : ""}`}
-          style={{ animationDelay: `${i * 18}ms` }}
+          className={`sg-row flex h-[46px] w-full items-center gap-3.5 px-4 text-left ${i === sel ? "sel" : ""} ${it.kind === "ai" ? "ai" : ""}`}
         >
           <SuggestIcon it={it} />
-          <span className="min-w-0 flex-1 truncate text-[13.5px] text-fg/80">
-            {it.kind === "calc" ? <b className="text-[15px] font-semibold text-fg">{it.label}</b> : <Hl text={it.label} q={q} />}
-            {it.sub && it.kind !== "search" && it.kind !== "calc" && (
-              <span className="sg-host">
-                {" "}
-                – <Hl text={it.sub} q={q} />
+          <span className="min-w-0 flex-1 truncate text-[14px] text-fg/85">
+            {it.kind === "calc" ? (
+              <b className="text-[15px] font-semibold text-fg">{it.label}</b>
+            ) : (
+              <span className={it.kind === "history" || it.kind === "bookmark" ? "" : ""}>
+                <Hl text={it.label} q={q} />
               </span>
             )}
-            {it.kind === "search" && i <= 1 && it.sub === "search" && <span className="sg-host"> – Search</span>}
+            {it.sub && it.kind !== "calc" && (
+              <span className={it.kind === "history" || it.kind === "bookmark" ? "sg-url" : "sg-what"}>
+                {" – "}
+                {it.kind === "history" || it.kind === "bookmark" ? <Hl text={it.sub} q={q} /> : it.sub}
+              </span>
+            )}
           </span>
           {it.kind === "calc" && <span className="shrink-0 text-[11.5px] text-fg/35">calculator</span>}
+          {it.kind === "ai" && i !== sel && <span className="sg-hint">Press ↑ to pick</span>}
           {i === sel && <span className="sg-enter">↵</span>}
         </button>
       ))}
@@ -633,7 +634,6 @@ function Menu({ tab }: { tab: Tab | null }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[14px] font-semibold">{who}</span>
             <span className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-fg/55">
-              <span className={`h-1.5 w-1.5 rounded-full ${syncOn ? "bg-emerald-400 shadow-[0_0_6px_1px_rgba(52,211,153,0.7)]" : "bg-fg/30"}`} />
               {syncOn ? "Synced" : acct ? "Sync starting" : "Not signed in"}
             </span>
           </span>
@@ -758,93 +758,98 @@ function Extensions() {
   const on = list?.filter((e) => e.enabled) ?? [];
   const off = list?.filter((e) => !e.enabled) ?? [];
   const row = (e: Extension, i: number) => (
-    // the open one sits above the rows after it (each row is its own layer because of its animation)
-    <div key={e.id} className="ext-row group relative flex items-center gap-3 rounded-xl px-2.5 py-1.5" style={{ animationDelay: `${i * 30}ms`, zIndex: menu === e.id ? 40 : undefined }}>
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-fg/[0.06] ring-1 ring-fg/[0.06]">{e.icon ? <img src={e.icon} className="h-[18px] w-[18px]" alt="" /> : <PuzzlePiece size={17} className="text-fg/45" />}</span>
-      <button
-        className={`min-w-0 flex-1 truncate text-left text-[13px] ${e.enabled ? "" : "text-fg/40"}`}
-        disabled={!e.enabled || (!e.popup && !e.options)}
-        title={e.popup ? `Open ${e.name}` : e.options ? "Settings" : "This extension has no window of its own"}
-        onClick={() => openExt(e, e.popup ? "popup" : "options")}
-      >
-        {e.name}
-      </button>
-      {busy === e.id && <L.LoaderCircle size={14} className="animate-spin text-fg/40" />}
-      {e.enabled && (
-        <button className={`ib !h-8 !w-8 ${pins.includes(e.id) ? "" : "opacity-60 group-hover:opacity-100"}`} title={pins.includes(e.id) ? "Unpin from toolbar" : "Pin to toolbar"} onClick={() => pin(e.id)}>
-          {pins.includes(e.id) ? <L.Pin size={16} fill="currentColor" style={{ color: "var(--accent)" }} /> : <L.Pin size={16} strokeWidth={1.75} />}
+    <div key={e.id} className="ext-row group relative rounded-xl" style={{ animationDelay: `${i * 30}ms` }}>
+      <div className="flex items-center gap-3 px-2.5 py-2">
+        <span className="grid h-6 w-6 shrink-0 place-items-center">{e.icon ? <img src={e.icon} className={`h-5 w-5 ${e.enabled ? "" : "opacity-40 grayscale"}`} alt="" /> : <PuzzlePiece size={18} className="text-fg/45" />}</span>
+        <button
+          className={`min-w-0 flex-1 truncate text-left text-[13px] ${e.enabled ? "" : "text-fg/40"}`}
+          disabled={!e.enabled || (!e.popup && !e.options)}
+          title={e.popup ? `Open ${e.name}` : e.options ? "Settings" : "This extension has no window of its own"}
+          onClick={() => openExt(e, e.popup ? "popup" : "options")}
+        >
+          {e.name}
         </button>
-      )}
-      <button className="ib !h-8 !w-8" title="More" onClick={() => setMenu(menu === e.id ? null : e.id)}>
-        <L.EllipsisVertical size={16} />
-      </button>
+        {busy === e.id && <L.LoaderCircle size={14} className="animate-spin text-fg/40" />}
+        {e.enabled && (
+          <button className={`ib !h-7 !w-7 ${pins.includes(e.id) ? "" : "opacity-0 group-hover:opacity-100"}`} title={pins.includes(e.id) ? "Unpin from toolbar" : "Pin to toolbar"} onClick={() => pin(e.id)}>
+            {pins.includes(e.id) ? <L.Pin size={15} fill="currentColor" style={{ color: "var(--accent)" }} /> : <L.Pin size={15} strokeWidth={1.75} />}
+          </button>
+        )}
+        <button className={`ib !h-7 !w-7 ${menu === e.id ? "on-state" : ""}`} title="More" onClick={() => setMenu(menu === e.id ? null : e.id)}>
+          <L.EllipsisVertical size={15} />
+        </button>
+      </div>
       {menu === e.id && (
-        <div className={`ext-menu pop-in absolute right-2 z-20 w-[200px] rounded-2xl p-1.5 ${i >= Math.max(2, (list?.length ?? 0) - 2) ? "bottom-11" : "top-11"}`}>
+        <div className="ext-acts flex flex-wrap gap-1 px-2 pb-2 pl-[44px]">
           {e.enabled && e.popup && (
-            <button className="row w-full text-left text-[13px]" onClick={() => openExt(e, "popup")}>
-              <L.SquareArrowOutUpRight size={15} className="text-fg/60" /> Open
+            <button className="ext-act" onClick={() => openExt(e, "popup")}>
+              <L.SquareArrowOutUpRight size={13} /> Open
             </button>
           )}
           {e.enabled && e.options && (
-            <button className="row w-full text-left text-[13px]" onClick={() => openExt(e, "options")}>
-              <GearSix size={15} className="text-fg/60" /> Options
+            <button className="ext-act" onClick={() => openExt(e, "options")}>
+              <GearSix size={13} /> Options
             </button>
           )}
-          <button className="row w-full text-left text-[13px]" onClick={() => set(e, !e.enabled)}>
-            {e.enabled ? <L.PowerOff size={15} className="text-fg/60" /> : <L.Power size={15} className="text-fg/60" />} {e.enabled ? "Turn off" : "Turn on"}
+          <button className="ext-act" onClick={() => set(e, !e.enabled)}>
+            {e.enabled ? <L.PowerOff size={13} /> : <L.Power size={13} />} {e.enabled ? "Turn off" : "Turn on"}
           </button>
-          <button className="row w-full text-left text-[13px] text-[#ff8a80]" onClick={() => set(e, null)}>
-            <L.Trash2 size={15} /> Remove from Eywa
+          <button className="ext-act danger" onClick={() => set(e, null)}>
+            <L.Trash2 size={13} /> Remove
           </button>
         </div>
       )}
     </div>
   );
+  const space = useSpacePanels();
   return (
-    <div className="flex h-full flex-col" onClick={(ev) => menu && !(ev.target as HTMLElement).closest(".ext-menu, [title=More]") && setMenu(null)}>
-      <div className="flex items-center gap-2 px-4 pb-1 pt-3.5">
-        <span className="flex-1 text-[16px] font-semibold">Extensions</span>
+    <div className={`${space ? "cpanel" : ""} relative flex h-full flex-col overflow-hidden`}>
+      {space && <PanelSpace />}
+      <div className="relative flex items-end gap-2 px-4 pb-2 pt-4">
+        <div className="min-w-0 flex-1">
+          <p className="serif text-[24px] leading-none">Extensions</p>
+          {list && list.length > 0 && (
+            <p className="mt-1.5 text-[11.5px] text-fg/50">
+              <span>{`${on.length} on, ${off.length} off`}</span>
+              <span>{` · `}</span>
+              <span>{`Pin one for a toolbar button.`}</span>
+            </p>
+          )}
+        </div>
         <button className="ib !h-7 !w-7" title="Close" onClick={close}>
           <L.X size={15} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-1.5 pb-1">
         {list && list.length === 0 && (
           <div className="flex flex-col items-center px-6 py-6 text-center">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-fg/[0.06]">
-              <L.Puzzle size={22} className="text-fg/50" />
-            </span>
+            <L.Puzzle size={26} className="text-fg/50" />
             <p className="mt-3 text-[13.5px] font-medium">No extensions yet</p>
             <p className="mt-1 text-[12px] leading-relaxed text-fg/50">Open one in the Chrome Web Store and click “Add to Eywa”.</p>
           </div>
         )}
-        {on.length > 0 && (
-          <>
-            <p className="px-2.5 pt-1.5 text-[12.5px] font-semibold">Turned on</p>
-            <p className="px-2.5 pb-1.5 text-[11.5px] text-fg/50">Pin one to give it a button in the toolbar.</p>
-            {on.map(row)}
-          </>
-        )}
+        {on.map(row)}
         {off.length > 0 && (
           <>
-            <p className="px-2.5 pb-1 pt-3 text-[12.5px] font-semibold text-fg/60">Turned off</p>
-            {off.map(row)}
+            <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg/40">Turned off</p>
+            {off.map((e, i) => row(e, on.length + i))}
           </>
         )}
       </div>
-      <div className="border-t border-fg/[0.07] p-1.5">
+      <div className="cpanel-sep relative" />
+      <div className="relative p-1.5">
         <button
-          className="row w-full text-left"
+          className="cpanel-link flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left"
           onClick={() => {
             invoke("tab_new", { url: "eywa://extensions" });
             close();
           }}
         >
-          <L.Settings size={16} strokeWidth={1.75} className="text-fg/65" />
+          <L.Settings size={15} strokeWidth={1.75} className="text-fg/60" />
           <span className="flex-1 text-[13px]">Manage extensions</span>
         </button>
         <button
-          className="row w-full text-left"
+          className="cpanel-link flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left"
           onClick={() => {
             invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions" });
             close();
@@ -939,7 +944,6 @@ function GroupMenu({ g }: { g: TabGroup }) {
   return (
     <div ref={fitRef} className="grp-menu p-3" style={{ ["--grp" as string]: groupHex(color) }}>
       <div className="grp-head">
-        <span className="grp-dot" />
         Tab group
         <span className="ml-auto font-medium normal-case tracking-normal text-fg/40">{count != null ? `${count} tab${count === 1 ? "" : "s"}` : ""}</span>
       </div>
@@ -1208,11 +1212,11 @@ function SiteOrb({ site, icon, url, badge, size = 52 }: { site: string; icon?: s
 
 /** a page tried to open a pop-up by itself: open it, or keep it blocked (and remember that) */
 function PopupAsk({ x }: { x: { id: number; tab: number; site: string; target: string; icon?: string | null; url?: string | null } }) {
-  const [always, setAlways] = useState(false);
   const answered = useRef(false);
   const fitRef = useRef<HTMLDivElement>(null);
   useFit(fitRef, x.id);
-  const answer = (open: boolean) => {
+  // block (this time), allow once, or always allow on this site
+  const answer = (open: boolean, always = false) => {
     if (answered.current) return;
     answered.current = true;
     invoke("popup_answer", { id: x.id, open, always }).catch(() => {});
@@ -1244,18 +1248,18 @@ function PopupAsk({ x }: { x: { id: number; tab: number; site: string; target: s
           {where}
         </span>
       </div>
-      <button className="ext-launch-always relative mt-3 flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left" onClick={() => setAlways(!always)}>
-        <span className="min-w-0 flex-1 text-[12.5px] text-white/75">{`Remember for ${x.site}`}</span>
-        <Switch on={always} label="Remember" onChange={() => {}} />
-      </button>
-      <div className="relative mt-4 grid grid-cols-2 gap-2.5">
-        <button className="ext-launch-no" onClick={() => answer(false)}>
-          Keep blocked
+      <div className="relative mt-4 grid grid-cols-3 gap-2">
+        <button className="ext-launch-no !px-2 !text-[12.5px]" onClick={() => answer(false)}>
+          Block
         </button>
-        <button className="ext-launch-go" autoFocus onClick={() => answer(true)}>
-          Open it
+        <button className="ext-launch-no !px-2 !text-[12.5px]" autoFocus onClick={() => answer(true)}>
+          Allow once
+        </button>
+        <button className="ext-launch-go !px-2 !text-[12.5px]" onClick={() => answer(true, true)}>
+          Always allow
         </button>
       </div>
+      <p className="relative mt-2.5 text-center text-[11.5px] text-white/40">{`Change it later in the site settings of ${x.site}.`}</p>
     </div>
   );
 }
@@ -1394,8 +1398,8 @@ function Equalizer() {
     put({ ...cfg, on: true, bands: [...EQ_PRESETS[n][1]] });
   };
   return (
-    <div className={`eqp relative flex h-full flex-col overflow-hidden ${cfg.on ? "on" : ""}`}>
-      <span aria-hidden className="eq-comet" />
+    <div className={`eqp cpanel relative flex h-full flex-col overflow-hidden ${cfg.on ? "on" : ""}`}>
+      <PanelSpace />
       <div className="relative flex items-center gap-3 px-4 pb-3 pt-4">
         <L.AudioLines size={22} strokeWidth={2} className="eq-ic" />
         <div className="min-w-0 flex-1">
@@ -2044,58 +2048,93 @@ function TabSearch() {
 }
 
 /** a file's kind, from its name: the icon in the downloads list */
-function FileIcon({ name }: { name: string }) {
-  const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  const p = { size: 18, strokeWidth: 1.6 };
-  if (["zip", "rar", "7z", "tar", "gz"].includes(ext)) return <L.FileArchive {...p} />;
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].includes(ext)) return <L.FileImage {...p} />;
-  if (["mp4", "webm", "mov", "mkv"].includes(ext)) return <L.FileVideo {...p} />;
-  if (["mp3", "wav", "ogg", "flac", "m4a"].includes(ext)) return <L.FileAudio {...p} />;
-  if (["exe", "msi"].includes(ext)) return <L.AppWindow {...p} />;
-  if (["pdf", "txt", "doc", "docx", "md"].includes(ext)) return <L.FileText {...p} />;
-  return <L.File {...p} />;
-}
-
+/** brave's downloads bubble, comet look: each file with its icon, a thin bar while it comes in (how much, how
+ * fast, how long still), open / show in folder when it's done */
 function DownloadsPanel() {
   const [list, setList] = useState<Download[]>([]);
+  // speed per download, from how much arrived since the last update
+  const seen = useRef(new Map<number, { got: number; t: number; rate: number }>());
   useEffect(() => {
-    invoke<Download[]>("downloads").then(setList).catch(() => {});
-    return on<Download[]>("downloads", setList);
+    const take = (l: Download[]) => {
+      const now = Date.now();
+      for (const d of l) {
+        if (d.state !== "running" || d.got == null) continue;
+        const p = seen.current.get(d.id);
+        if (p && now > p.t && d.got >= p.got) {
+          const r = ((d.got - p.got) * 1000) / (now - p.t);
+          seen.current.set(d.id, { got: d.got, t: now, rate: p.rate ? p.rate * 0.6 + r * 0.4 : r });
+        } else if (!p) seen.current.set(d.id, { got: d.got, t: now, rate: 0 });
+      }
+      setList(l);
+    };
+    invoke<Download[]>("downloads").then(take).catch(() => {});
+    return on<Download[]>("downloads", take);
   }, []);
+  const left = (d: Download) => {
+    const r = seen.current.get(d.id)?.rate ?? 0;
+    if (!d.total || !d.got || r < 1) return "";
+    const s = Math.max(1, Math.round((d.total - d.got) / r));
+    return s < 60 ? `${s} s left` : s < 3600 ? `${Math.round(s / 60)} min left` : `${Math.round(s / 3600)} h left`;
+  };
+  const space = useSpacePanels();
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center px-4 pb-1 pt-3.5">
-        <span className="flex-1 text-[15px] font-semibold">Recent downloads</span>
+    <div className={`${space ? "cpanel" : ""} relative flex h-full flex-col overflow-hidden`}>
+      {space && <PanelSpace />}
+      <div className="relative flex items-center px-4 pb-1.5 pt-4">
+        <span className="serif flex-1 text-[22px] leading-none">Downloads</span>
         <button className="ib !h-7 !w-7" title="Close" onClick={close}>
           <L.X size={15} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {list.slice(0, 6).map((d) => (
-          <div key={d.id} className="row group items-center">
-            <span className={d.state === "failed" ? "text-red-400" : "text-fg/65"}>{d.state === "running" ? <L.LoaderCircle size={18} className="animate-spin" style={{ color: "var(--accent)" }} /> : <FileIcon name={d.name} />}</span>
-            <button className="min-w-0 flex-1 text-left disabled:opacity-60" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
-              <span className="block truncate text-[13px]">{d.name}</span>
-              <span className="block text-[11.5px] text-fg/45">{d.state === "running" ? "Downloading…" : d.state === "failed" ? "Failed" : timeAgo(d.at)}</span>
-            </button>
-            {d.state === "done" && (
-              <button className="ib !h-7 !w-7 opacity-0 group-hover:opacity-100" title="Show in folder" onClick={() => invoke("download_open", { path: d.path, reveal: true })}>
-                <L.FolderOpen size={15} strokeWidth={1.75} />
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-1.5 pb-1">
+        {list.length === 0 && <p className="px-3 py-6 text-center text-[13px] text-fg/45">{`Nothing downloaded yet.`}</p>}
+        {list.slice(0, 6).map((d) => {
+          const pct = d.total ? Math.min(100, (100 * (d.got ?? 0)) / d.total) : null;
+          const tl = left(d);
+          return (
+            <div key={d.id} className="dl-row group relative flex items-center gap-3.5 rounded-xl px-3 py-2.5">
+              <span className={`shrink-0 ${d.state === "failed" ? "opacity-50 grayscale" : ""}`}>
+                <FileIcon name={d.name} path={d.path} />
+              </span>
+              <button className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
+                <span className="line-clamp-2 break-all text-[13.5px] font-semibold leading-snug">{d.name}</span>
+                {d.state === "running" ? (
+                  <>
+                    <span className="dl-track mt-1.5 block h-[3px] overflow-hidden rounded-full">
+                      <span className={`dl-fill block h-full rounded-full ${pct == null ? "dl-indef" : ""}`} style={pct == null ? undefined : { width: `${pct}%` }} />
+                    </span>
+                    <span className="mt-1 block truncate text-[11.5px] text-fg/50">
+                      {d.got != null && d.total ? <span>{`${bytes(d.got)} of ${bytes(d.total)}`}</span> : <span>{d.got ? bytes(d.got) : `Starting…`}</span>}
+                      {tl && <span>{` · `}</span>}
+                      {tl && <span>{tl}</span>}
+                    </span>
+                  </>
+                ) : (
+                  <span className="block truncate text-[11.5px] text-fg/45">
+                    {d.state === "failed" ? <span>{`Failed`}</span> : d.total ? <span>{`${bytes(d.total)} · `}</span> : null}
+                    {d.state !== "failed" && <span>{timeAgo(d.at)}</span>}
+                  </span>
+                )}
               </button>
-            )}
-          </div>
-        ))}
+              {d.state === "done" && (
+                <button className="ib !h-7 !w-7 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" title="Show in folder" onClick={() => invoke("download_open", { path: d.path, reveal: true })}>
+                  <L.FolderOpen size={15} strokeWidth={1.75} />
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
+      <div className="cpanel-sep relative" />
       <button
-        className="row m-1.5 mt-0 border-t pt-2.5 text-[13px]"
-        style={{ borderColor: "var(--line)" }}
+        className="cpanel-link relative m-1.5 flex items-center gap-2 rounded-xl px-3 py-2.5 text-[13px]"
         onClick={() => {
           invoke("tab_new", { url: "eywa://downloads" });
           close();
         }}
       >
         <span className="flex-1 text-left">All downloads</span>
-        <L.ExternalLink size={14} className="text-fg/45" />
+        <L.ArrowRight size={14} className="text-fg/45" />
       </button>
     </div>
   );
@@ -2411,8 +2450,8 @@ function EditBookmark({ url, title }: { url: string; title: string }) {
         </button>
       </div>
       <div className="mt-3 flex items-center gap-3">
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl" style={{ background: "rgb(var(--fg) / 0.06)" }}>
-          <Favicon url={url} size={26} />
+        <span className="grid h-14 w-10 shrink-0 place-items-center">
+          <Favicon url={url} size={28} />
         </span>
         <div className="min-w-0 flex-1">
           <input

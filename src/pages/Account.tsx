@@ -318,7 +318,7 @@ function LinkDialog({ via = "eywa", onClose }: { via?: "eywa" | "google" | "disc
           <p className="mt-4 text-[12.5px] text-red-300">{err}</p>
         ) : (
           <p className="cdlg-wait mt-4 inline-flex items-center justify-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] text-white/60">
-            <span className="cdlg-dot" /> Waiting for {name} …
+            <L.LoaderCircle size={13} strokeWidth={2.4} className="animate-spin" /> Waiting for {name} …
           </p>
         )}
         <div className="mt-5 flex justify-center">

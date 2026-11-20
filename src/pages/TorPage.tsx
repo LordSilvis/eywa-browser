@@ -53,7 +53,7 @@ export function TorPage() {
       )}
       {ready && (
         <div className="tor-toast welcome-rise absolute left-6 top-6 z-20 flex items-center gap-2.5 rounded-2xl px-4 py-2.5">
-          <span className="h-2 w-2 rounded-full bg-[#5ef0b4] shadow-[0_0_10px_#5ef0b4]" />
+          <L.Check size={15} strokeWidth={2.6} className="text-[#5ef0b4]" />
           <p className="text-[13px] font-medium">Connected to Tor</p>
         </div>
       )}

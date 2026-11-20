@@ -1,6 +1,8 @@
 // the browser frame. tabs in a row on top (default) or on the left (zen style); the page sits in a
 // rounded card. the page itself is a native view rust lays over the box we measure here (#content)
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SiGooglegemini, SiOpenai, SiPerplexity } from "react-icons/si";
+import type { IconType } from "react-icons";
 import {
   CaretDown,
   CaretUp,
@@ -17,12 +19,12 @@ import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
 import { privateWindow } from "@/lib/privateWindow";
-import { CORNER_PX, customOf, showTool } from "@/lib/custom";
+import { CORNER_PX, customOf, showTool, type Custom } from "@/lib/custom";
 import * as L from "lucide-react";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 import { Sky } from "@/pages/Welcome";
-import { IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
+import { IAmbient, IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
 import { WsIcon } from "@/lib/workspace";
 import { Omnibox } from "./Omnibox";
 import { TabList } from "./TabList";
@@ -76,6 +78,8 @@ export function Shell() {
   const [maxed, setMaxed] = useState(false);
   const [panel, setPanel] = useState<string | null>(null);
   const [finding, setFinding] = useState(false);
+  // a page that's gone (404): the wayback machine's copy is offered under the toolbar
+  const [missing, setMissing] = useState<{ tab: number; url: string } | null>(null);
   const [update, setUpdate] = useState<{ version: string; ready?: boolean } | null>(null);
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [exts, setExts] = useState<Extension[]>([]);
@@ -362,6 +366,7 @@ export function Shell() {
       setPanel("popupask");
       openPanel({ kind: "popupask", popupask: withIcon(x) }, new DOMRect(r.left, r.bottom, 0, 0), 370, 300, "left");
     });
+    const pm = on<{ tab: number; url: string }>("page-missing", (x) => setMissing(x));
     // a page in another language: offer to translate it, once per tab and site
     const offered = new Set<string>();
     const tr = on<{ tab: number; lang: string; url: string; host: string }>("translate-offer", (x) => {
@@ -374,6 +379,7 @@ export function Shell() {
     });
     return () => {
       pp();
+      pm();
       tr();
       window.removeEventListener("eywa-edit-menu", edit);
       a();
@@ -552,7 +558,8 @@ export function Shell() {
   };
 
   const starred = !!tab && bookmarks.some((b) => b.url === tab.url);
-  const showBar = (settings?.show_bookmarks_bar ?? true) && bookmarks.length > 0;
+  // the bookmarks bar: always, or only on the new tab (settings → tabs and layout)
+  const showBar = (settings?.show_bookmarks_bar ?? true) && bookmarks.length > 0 && (custom.bmBar !== "newtab" || !tab || tab.url === "eywa://newtab");
   const running = downloads.filter((d) => d.state === "running").length;
   const storeId = tab ? storeExtensionId(tab.url) : null;
   const installed = storeId ? exts.some((e) => e.id === storeId) : false;
@@ -587,7 +594,7 @@ export function Shell() {
     <>
       {tab?.tor && (
         <span className="mr-1 flex h-[26px] items-center gap-1.5 rounded-full bg-[#7d4698]/30 px-2.5 text-[12px] font-semibold text-[#e3b8ff]" title={torUp?.ready ? "Connected to Tor" : `Tor is connecting… ${torUp?.progress ?? 0}%`}>
-          <span className={`h-2 w-2 rounded-full ${torUp?.ready ? "bg-[#5ef0b4]" : "animate-pulse bg-amber-300"}`} /> Tor
+          {torUp?.ready ? null : <L.LoaderCircle size={12} strokeWidth={2.6} className="animate-spin" />} Tor
         </span>
       )}
       {tab?.url.startsWith("http") && (
@@ -646,7 +653,7 @@ export function Shell() {
       <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
-      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />}
+      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 436)} />}
       {showTool(custom, "assistant") && (
         <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
           <CometMark size={19} />
@@ -654,7 +661,7 @@ export function Shell() {
       )}
       {showTool(custom, "ambient") && (
         <button className={`ib ${custom.ambient ? "on-state" : ""}`} title={custom.ambient ? "Ambient mode: on" : "Ambient mode: off"} onClick={() => setSettings({ custom: { ...custom, ambient: !custom.ambient } })}>
-          <L.SunMedium size={18} strokeWidth={1.75} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
+          <IAmbient size={19} filled={!!custom.ambient} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
         </button>
       )}
       {(showTool(custom, "split") || inSplit) && (
@@ -670,16 +677,15 @@ export function Shell() {
       {showTool(custom, "eq") && (
         <button id="eq-btn" className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 424)}>
           <L.AudioLines size={17} strokeWidth={1.8} />
-          {eqOn && <span className="eq-dot" />}
         </button>
       )}
       <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
         <IPuzzle />
       </button>
       {downloads.length > 0 && showTool(custom, "downloads") && (
-        <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, 380)}>
-          <IDownload />
-          {running > 0 && <span className="absolute bottom-1 right-1 h-2 w-2 rounded-full" style={{ background: "var(--accent)" }} />}
+        <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, Math.min(430, 118 + Math.max(1, Math.min(6, downloads.length)) * 56))}>
+          <IDownload size={running > 0 ? 15 : 18} />
+          {running > 0 && <DlRing list={downloads} />}
         </button>
       )}
       {update?.ready && (
@@ -697,9 +703,21 @@ export function Shell() {
   const extras = (
     <>
       {showBar && (
-        <BookmarksBar bookmarks={bookmarks} />
+        <BookmarksBar bookmarks={bookmarks} groups={st.groups?.length ?? 0} />
       )}
       {finding && <FindBar onClose={() => setFinding(false)} />}
+      {missing && missing.tab === active && tab?.url === missing.url && (
+        <div className="wb-bar flex h-[40px] shrink-0 items-center gap-3 px-4 text-[13px]" data-nodrag>
+          <L.Archive size={16} className="shrink-0 text-fg/60" />
+          <span className="min-w-0 flex-1 truncate text-fg/80">{`This page doesn't exist anymore. The Wayback Machine may have a saved copy.`}</span>
+          <button className="wb-go h-7 shrink-0 rounded-full px-3.5 text-[12.5px] font-semibold" onClick={() => { invoke("go", { input: `https://web.archive.org/web/2/${missing.url}` }); setMissing(null); }}>
+            Show saved copy
+          </button>
+          <button className="ib !h-7 !w-7 shrink-0" title="Close" onClick={() => setMissing(null)}>
+            <L.X size={15} />
+          </button>
+        </div>
+      )}
       {askPin && !askDefault && (
         <div className="default-bar flex h-[42px] shrink-0 items-center justify-center gap-3 px-4 text-[13px]" data-nodrag>
           <CometMark size={17} />
@@ -782,7 +800,7 @@ export function Shell() {
       {aiOpen && (
         <div className={`ai-panel page-frame relative flex h-full w-[360px] shrink-0 flex-col overflow-hidden ${aiLeft ? "-order-1" : ""}`} style={{ background: "var(--page)", borderRadius: radius }}>
           <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3" style={{ borderColor: "var(--line)" }}>
-            {ai ? <Favicon url={ai.url} size={15} /> : <CometMark size={16} />}
+            {ai ? <AiIcon a={ai} size={15} /> : <CometMark size={16} />}
             <span className="flex-1 truncate text-[13px] font-semibold">{ai ? ai.name : "Assistant"}</span>
             <button className="ib !h-7 !w-7" title={aiLeft ? "Move to the right" : "Move to the left"} onClick={() => setAiPlace(aiLeft ? "right" : "left")}>
               {aiLeft ? <L.PanelRight size={14} /> : <L.PanelLeft size={14} />}
@@ -860,7 +878,8 @@ export function Shell() {
   if (side)
     return (
       <div className={`strip-bg relative isolate flex h-full ${right ? "flex-row-reverse" : ""}`}>
-        {custom.ambient && !theme.skin && <div aria-hidden className={`ambient-glow ${tab?.vtint ? "video" : ""}`} style={{ "--amb": tab?.vtint ?? tab?.tint ?? "transparent" } as React.CSSProperties} />}
+        {custom.spaceBar && !theme.skin && <SpaceBar />}
+        {custom.ambient && !theme.skin && <AmbientGlow tab={tab} c={custom} />}
         {(!compact || revealed) && (
           <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
             <div className={`flex h-[44px] shrink-0 items-center gap-2 ${right && !collapsed ? "pl-3" : "px-4"}`} onMouseDown={drag}>
@@ -914,7 +933,8 @@ export function Shell() {
   if (single)
     return (
       <div className="strip-bg single relative isolate flex h-full flex-col">
-        {custom.ambient && !theme.skin && <div aria-hidden className={`ambient-glow ${tab?.vtint ? "video" : ""}`} style={{ "--amb": tab?.vtint ?? tab?.tint ?? "transparent" } as React.CSSProperties} />}
+        {custom.spaceBar && !theme.skin && <SpaceBar />}
+        {custom.ambient && !theme.skin && <AmbientGlow tab={tab} c={custom} />}
         {compact && !revealed ? (
           <div className="h-2 shrink-0" onMouseEnter={reveal} />
         ) : (
@@ -937,12 +957,11 @@ export function Shell() {
               <div ref={omniBox} className="mx-1.5 w-[30%] min-w-[220px] max-w-[440px] shrink-0" data-nodrag>
                 <Omnibox ref={omniRef} tab={tab} right={omniRight} />
               </div>
-              <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} />
-              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} onClick={toggle("shields", 340, 436)} />
+              <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
+              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 436)} />
               {showTool(custom, "eq") && (
                 <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 424)}>
                   <L.AudioLines size={17} strokeWidth={1.8} />
-                  {eqOn && <span className="eq-dot" />}
                 </button>
               )}
               <button className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
@@ -968,14 +987,15 @@ export function Shell() {
 
   return (
     <div className="strip-bg relative isolate flex h-full flex-col">
-      {custom.ambient && !theme.skin && <div aria-hidden className={`ambient-glow ${tab?.vtint ? "video" : ""}`} style={{ "--amb": tab?.vtint ?? tab?.tint ?? "transparent" } as React.CSSProperties} />}
+      {custom.spaceBar && !theme.skin && <SpaceBar />}
+        {custom.ambient && !theme.skin && <AmbientGlow tab={tab} c={custom} />}
       {compact && !revealed ? (
         <div className="h-2 shrink-0" onMouseEnter={reveal} />
       ) : (
         <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
           <div className="flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
             {workspaces.length > 1 && wsButton}
-            <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} />
+            <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
             <button id="tab-search-btn" className="ib mx-1 mt-2.5 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
               <CaretDown size={14} weight="bold" />
             </button>
@@ -991,14 +1011,46 @@ export function Shell() {
   );
 }
 
-function ShieldsButton({ tab, on, offSites, onClick }: { tab: Tab | null; on: boolean; offSites: string[]; onClick: (e: React.MouseEvent) => void }) {
+/** ambient mode's glow behind the frame, as set in settings → make it yours → ambient mode */
+function AmbientGlow({ tab, c }: { tab: Tab | null; c: Custom }) {
+  const col = tab?.vtint ?? (c.ambientSites === false ? null : tab?.tint) ?? null;
+  return <div aria-hidden className={`ambient-glow amb-${c.ambientLevel ?? "normal"} ${tab?.vtint ? "video" : ""} ${c.ambientBreathe === false ? "still" : ""}`} style={{ "--amb": col ?? "transparent" } as React.CSSProperties} />;
+}
+
+/** the comet look for the bars: stars and the planets' light behind the tabs and the toolbar */
+function SpaceBar() {
+  return (
+    <div aria-hidden className="space-bar">
+      <span className="space-bar-planet a" />
+      <span className="space-bar-planet b" />
+    </div>
+  );
+}
+
+/** a ring around the downloads button while files come in: how far along they are together */
+function DlRing({ list }: { list: Download[] }) {
+  const run = list.filter((d) => d.state === "running");
+  const total = run.reduce((a, d) => a + (d.total ?? 0), 0);
+  const got = run.reduce((a, d) => a + Math.min(d.got ?? 0, d.total ?? 0), 0);
+  const known = run.every((d) => !!d.total);
+  const p = known && total ? got / total : 0.25;
+  const c = 2 * Math.PI * 12;
+  return (
+    <svg className={`dl-ring ${known ? "" : "spin"}`} viewBox="0 0 28 28" style={{ transform: known ? "rotate(-90deg)" : undefined }}>
+      <circle className="bg" cx="14" cy="14" r="12" />
+      <circle className="fg" cx="14" cy="14" r="12" strokeDasharray={c} strokeDashoffset={c * (1 - p)} />
+    </svg>
+  );
+}
+
+function ShieldsButton({ tab, on, offSites, count = true, onClick }: { tab: Tab | null; on: boolean; offSites: string[]; count?: boolean; onClick: (e: React.MouseEvent) => void }) {
   const host = tab && tab.url.startsWith("http") ? new URL(tab.url).hostname.replace(/^www\./, "") : null;
   const up = on && !(host && offSites.includes(host));
   const n = tab?.blocked ?? 0;
   return (
     <button className="ib relative" title={up ? `Shields up · ${n} blocked on this page` : "Shields are down for this site"} onClick={onClick}>
       {up ? <IShield size={19} filled={!!host} style={host ? { color: "var(--accent)" } : undefined} /> : <IShieldOff size={19} className="text-fg/45" />}
-      {up && host && n > 0 && (
+      {up && host && n > 0 && count && (
         <span className="badge absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]">{n > 99 ? "99+" : n}</span>
       )}
     </button>
@@ -1073,7 +1125,7 @@ function DevPreview({ tab, split, all }: { tab: Tab | null; split: [number, numb
 
 
 /** the bookmarks bar: as many as fit, the rest behind » at the end (like chrome) */
-function BookmarksBar({ bookmarks }: { bookmarks: { id: number; url: string; title: string }[] }) {
+function BookmarksBar({ bookmarks, groups }: { bookmarks: { id: number; url: string; title: string }[]; groups: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(bookmarks.length);
   useLayoutEffect(() => {
@@ -1098,6 +1150,15 @@ function BookmarksBar({ bookmarks }: { bookmarks: { id: number; url: string; tit
   const open = (b: { url: string }, e: React.MouseEvent) => (e.ctrlKey ? invoke("tab_new", { url: b.url, background: true }) : invoke("go", { input: b.url }));
   return (
     <div ref={box} className="toolbar-bg relative flex h-[34px] shrink-0 items-center gap-1 overflow-hidden px-2.5" data-nodrag>
+      {/* tab groups, at the start of the bar like brave and chrome */}
+      <button
+        className="ib bm-groups mr-0.5 shrink-0 !h-[28px] !w-[30px] !rounded-lg"
+        title="Tab groups"
+        onClick={(e) => openPanel({ kind: "groups" }, e.currentTarget, 300, 120 + groups * 44, "left")}
+      >
+        <L.LayoutGrid size={15} />
+      </button>
+      <span className="mr-1 h-4 w-px shrink-0 bg-fg/10" />
       {bookmarks.map((b, i) => (
         <button
           key={b.id}
@@ -1135,6 +1196,15 @@ export const ASSISTANTS = [
   { id: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/", by: "DeepSeek" },
 ];
 
+/** an assistant's own mark (bundled, so it shows even before its site was ever opened), else its site's icon */
+const AI_MARK: Record<string, [IconType, string | undefined]> = { chatgpt: [SiOpenai, undefined], gemini: [SiGooglegemini, "#8E75B2"], perplexity: [SiPerplexity, "#20B8CD"] };
+export function AiIcon({ a, size }: { a: (typeof ASSISTANTS)[number]; size: number }) {
+  const m = AI_MARK[a.id];
+  if (!m) return <Favicon url={a.url} size={size} />;
+  const [I, color] = m;
+  return <I size={size} color={color} className="shrink-0" />;
+}
+
 /** first time: pick which chatbot lives in the sidebar (like firefox's, comet style: a comet in orbit, stars) */
 function AssistantPicker({ onPick, onClose }: { onPick: (id: string) => void; onClose: () => void }) {
   const [sel, setSel] = useState<string | null>(null);
@@ -1159,8 +1229,8 @@ function AssistantPicker({ onPick, onClose }: { onPick: (id: string) => void; on
       <div className="relative mt-6 space-y-1.5">
         {ASSISTANTS.map((a, i) => (
           <button key={a.id} onClick={() => setSel(a.id)} onDoubleClick={() => onPick(a.id)} className={`ai-row stagger flex h-[56px] w-full items-center gap-3 rounded-2xl px-3 text-left ${sel === a.id ? "on" : ""}`} style={{ animationDelay: `${120 + i * 45}ms` }}>
-            <span className="ai-row-ic grid h-9 w-9 shrink-0 place-items-center rounded-xl">
-              <Favicon url={a.url} size={20} />
+            <span className="ai-row-ic grid h-9 w-9 shrink-0 place-items-center">
+              <AiIcon a={a} size={22} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[13.5px] font-medium">{a.name}</span>

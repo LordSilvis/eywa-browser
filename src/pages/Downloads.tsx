@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { CheckCircle, DownloadSimple, FolderOpen, WarningCircle, CircleNotch } from "@phosphor-icons/react";
-import { invoke, on, timeAgo, type Download } from "@/lib/api";
+import { DownloadSimple, FolderOpen } from "@phosphor-icons/react";
+import { bytes, invoke, on, timeAgo, type Download } from "@/lib/api";
+import { FileIcon } from "@/lib/fileicon";
 import { PageShell } from "./Pages";
 
 export function DownloadsPage() {
@@ -28,15 +29,22 @@ export function DownloadsPage() {
         <div className="card p-1.5">
           {list.map((d) => (
             <div key={d.id} className="row group">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-fg/[0.05]">
-                {d.state === "running" ? <CircleNotch size={17} className="animate-spin text-[var(--accent)]" /> : d.state === "done" ? <CheckCircle size={17} className="text-fg/70" /> : <WarningCircle size={17} className="text-red-300/80" />}
+              <span className={`shrink-0 px-1 ${d.state === "failed" ? "opacity-50 grayscale" : ""}`}>
+                <FileIcon name={d.name} path={d.path} size={32} />
               </span>
               <div className="min-w-0 flex-1">
                 <button className="block max-w-full truncate text-left text-[13.5px] hover:underline disabled:no-underline" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
                   {d.name}
                 </button>
-                <p className="truncate text-[12px] text-fg/35">
-                  {d.state === "running" ? "downloading…" : d.state === "failed" ? "failed" : timeAgo(d.at)} · {d.url.replace(/^https?:\/\//, "").slice(0, 80)}
+                {d.state === "running" && d.total ? (
+                  <span className="dl-track mt-1.5 block h-[3px] max-w-[420px] overflow-hidden rounded-full">
+                    <span className="dl-fill block h-full rounded-full" style={{ width: `${Math.min(100, (100 * (d.got ?? 0)) / d.total)}%` }} />
+                  </span>
+                ) : null}
+                <p className="truncate text-[12px] text-fg/40">
+                  <span>{d.state === "running" ? (d.total ? `${bytes(d.got ?? 0)} of ${bytes(d.total)}` : `downloading…`) : d.state === "failed" ? `failed` : timeAgo(d.at)}</span>
+                  <span>{` · `}</span>
+                  <span data-no-tr>{d.url.replace(/^https?:\/\//, "").slice(0, 80)}</span>
                 </p>
               </div>
               {d.state === "done" && (

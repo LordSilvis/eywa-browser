@@ -30,14 +30,28 @@ export const IStop = ({ size = 18, filled: _f, ...p }: P) => <X size={size} stro
 export const IHome = ({ size = 18, filled: _f, ...p }: P) => <House size={size} strokeWidth={W} {...p} />;
 
 /** shield with a little comet inside */
+// eywa's shield: a soft shield with the comet's four-point star in it (filled on sites where shields are working)
+const SHIELD = "M12 2.9c2.5 1.4 4.9 2 7.4 2.2.4 0 .7.4.7.8v5c0 4.9-3.2 8.5-7.7 10.2a1 1 0 0 1-.8 0C7.1 19.4 3.9 15.8 3.9 10.9v-5c0-.4.3-.8.7-.8 2.5-.2 4.9-.8 7.4-2.2z";
+const SHIELD_STAR = "M12 7.3c.33 2.15 1.12 2.94 3.27 3.27-2.15.33-2.94 1.12-3.27 3.27-.33-2.15-1.12-2.94-3.27-3.27 2.15-.33 2.94-1.12 3.27-3.27z";
 export const IShield = ({ filled, size = 18, className, style }: P) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={W} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden>
-    <path d="M12 3 19.5 5.8v5.6c0 4.4-3 7.8-7.5 9.6-4.5-1.8-7.5-5.2-7.5-9.6V5.8z" fill={filled ? "currentColor" : "none"} />
-    <path d="M8.8 15.4 13.4 10.8" stroke={filled ? "var(--page, #000)" : "currentColor"} />
-    <circle cx="14.5" cy="9.7" r="1.5" fill={filled ? "var(--page, #000)" : "currentColor"} stroke="none" />
+    <path d={SHIELD} fill={filled ? "currentColor" : "none"} />
+    <path d={SHIELD_STAR} fill={filled ? "var(--page, #000)" : "currentColor"} stroke="none" />
   </svg>
 );
-export const IShieldOff = ({ size = 18, filled: _f, ...p }: P) => <ShieldOff size={size} strokeWidth={W} {...p} />;
+export const IShieldOff = ({ size = 18, className, style }: P) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={W} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden>
+    <path d={SHIELD} />
+    <path d="M4 4 20 20" />
+  </svg>
+);
+/** ambient mode: a screen with its light spreading round it in a soft halo */
+export const IAmbient = ({ filled, size = 18, className, style }: P) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={W} strokeLinecap="round" strokeLinejoin="round" className={className} style={style} aria-hidden>
+    <rect x="3" y="4.5" width="18" height="15" rx="5" strokeDasharray="1.6 2.7" opacity={0.7} />
+    <rect x="7" y="8.2" width="10" height="7.6" rx="2" fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.3 : 0} />
+  </svg>
+);
 export const ISplit = ({ filled, size = 18, ...p }: P) => <Columns2 size={size} strokeWidth={W} fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.25 : 0} {...p} />;
 /** the puzzle piece everybody knows for extensions (material icons' "extension", apache 2.0) */
 export const IPuzzle = ({ size = 18, filled: _f, ...p }: P) => (

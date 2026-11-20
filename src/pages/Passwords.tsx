@@ -68,7 +68,7 @@ export function PasswordManager() {
         )}
         {list.map((l, i) => (
           <div key={l.id} className="pw-row stagger flex items-center gap-3 px-4 py-2.5" style={{ animationDelay: `${Math.min(i, 12) * 20}ms` }}>
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-fg/[0.05] ring-1 ring-fg/[0.06]">
+            <span className="grid h-9 w-7 shrink-0 place-items-center">
               <Favicon url={l.url || `https://${l.site}/`} size={18} />
             </span>
             <div className="min-w-0 w-[34%]">

@@ -196,13 +196,20 @@ mod imp {
                         if !uri.starts_with("http") {
                             return Ok(());
                         }
-                        let (gpc, cookies, langs) = {
+                        let (gpc, cookies, langs, dnt, social) = {
                             let s = b.store.settings.lock();
-                            (s.gpc, s.third_party_cookies.clone(), crate::store::accept_language(&s.languages))
+                            (s.gpc, s.third_party_cookies.clone(), crate::store::accept_language(&s.languages), s.custom["dnt"].as_bool() == Some(true), crate::social_blocks(&s.custom))
                         };
                         if let Ok(h) = req.Headers() {
                             if gpc {
                                 let _ = h.SetHeader(&HSTRING::from("Sec-GPC"), &HSTRING::from("1"));
+                            }
+                            if dnt {
+                                let _ = h.SetHeader(&HSTRING::from("DNT"), &HSTRING::from("1"));
+                            }
+                            // a page eywa opened in a new tab for another page: where it came from
+                            if let Some(r) = crate::take_referer(&uri) {
+                                let _ = h.SetHeader(&HSTRING::from("Referer"), &HSTRING::from(r.as_str()));
                             }
                             // your languages, in your order, right away (no restart needed)
                             if let Some(l) = &langs {
@@ -240,6 +247,12 @@ mod imp {
                                 }
                             }
                         }
+                        // facebook / x / linkedin buttons and posts on other sites (settings → shields → social media)
+                        if social.any() && social.blocks(&uri, &page) {
+                            let resp = env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::from(""))?;
+                            args.SetResponse(&resp)?;
+                            return Ok(());
+                        }
                         let on = {
                             let s = b.store.settings.lock();
                             s.shields && !shields::site_of(&page).map(|h| s.shields_off.contains(&h)).unwrap_or(false)
@@ -256,6 +269,54 @@ mod imp {
                             b.store.stats.lock().blocked += 1;
                             b.mark_dirty();
                         }
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // downloads: how far along each one is (the list shows a bar, the toolbar button a ring)
+            if let Ok(c4) = core.cast::<ICoreWebView2_4>() {
+                let b = b.clone();
+                let app = app.clone();
+                let _ = c4.add_DownloadStarting(
+                    &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let op = args.DownloadOperation()?;
+                        let (b, app) = (b.clone(), app.clone());
+                        let last = std::cell::Cell::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+                        let mut tok = 0i64;
+                        let _ = op.add_BytesReceivedChanged(
+                            &BytesReceivedChangedEventHandler::create(Box::new(move |sender, _| {
+                                let Some(op) = sender else { return Ok(()) };
+                                if last.get().elapsed().as_millis() < 300 {
+                                    return Ok(());
+                                }
+                                last.set(std::time::Instant::now());
+                                let (mut got, mut total) = (0i64, 0i64);
+                                op.BytesReceived(&mut got)?;
+                                op.TotalBytesToReceive(&mut total)?;
+                                let mut p = PWSTR::null();
+                                op.ResultFilePath(&mut p)?;
+                                let path = take_pwstr(p);
+                                let hit = {
+                                    let mut log = b.download_log.lock();
+                                    match log.iter_mut().find(|e| e["state"] == "running" && e["path"].as_str().map(|x| x.eq_ignore_ascii_case(&path)).unwrap_or(false)) {
+                                        Some(e) => {
+                                            e["got"] = serde_json::json!(got.max(0));
+                                            e["total"] = serde_json::json!(total.max(0));
+                                            true
+                                        }
+                                        None => false,
+                                    }
+                                };
+                                if hit {
+                                    b.emit_all(&app, "downloads", b.download_log.lock().clone());
+                                }
+                                Ok(())
+                            })),
+                            &mut tok,
+                        );
                         Ok(())
                     })),
                     &mut token,
@@ -572,7 +633,16 @@ mod imp {
                         let mut uri = PWSTR::null();
                         args.Uri(&mut uri)?;
                         let uri = take_pwstr(uri);
-                        let off = shields::site_of(&uri).map(|site| b.store.settings.lock().permissions.get(&format!("{site}|javascript")) == Some(&false)).unwrap_or(false);
+                        let off = shields::site_of(&uri)
+                            .map(|site| {
+                                let s = b.store.settings.lock();
+                                match s.permissions.get(&format!("{site}|javascript")) {
+                                    Some(v) => !*v,
+                                    // settings → shields → block javascript: every site that isn't set to allow
+                                    None => s.custom["noJs"].as_bool() == Some(true) && uri.starts_with("http"),
+                                }
+                            })
+                            .unwrap_or(false);
                         if let Ok(st) = sender.Settings() {
                             let mut cur = BOOL(1);
                             let _ = st.IsScriptEnabled(&mut cur);
@@ -751,6 +821,7 @@ mod imp {
             {
                 let b = b.clone();
                 let lbl = lbl.clone();
+                let app = app.clone();
                 let _ = core.add_NavigationCompleted(
                     &NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
                         let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
@@ -766,6 +837,14 @@ mod imp {
                         if let Ok(a2) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
                             let mut code = 0i32;
                             if a2.HttpStatusCode(&mut code).is_ok() && code > 0 {
+                                // a page that's gone: offer its copy in the wayback machine (settings → privacy, on by default)
+                                if code == 404 || code == 410 {
+                                    let url = b.pending.lock().get(&lbl).cloned().unwrap_or_default();
+                                    let (on, private) = (b.store.settings.lock().custom["wayback"].as_bool() != Some(false), b.inner.lock().tabs.iter().any(|t| t.id == id && t.private));
+                                    if on && !private && url.starts_with("http") {
+                                        let _ = app.emit_to(EventTarget::webview("ui"), "page-missing", serde_json::json!({ "tab": id, "url": url }));
+                                    }
+                                }
                                 return Ok(());
                             }
                         }

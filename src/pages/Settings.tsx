@@ -1750,9 +1750,13 @@ function Customize({ s, set }: P) {
         <Row icon={<L.Rows3 size={18} strokeWidth={1.75} />} title="Address bar list" sub="Brave's rows with the marker on the side, compact rows, or rounded cards.">
           <Seg value={c.suggestStyle ?? "brave"} options={[["brave", "Rows"], ["compact", "Compact"], ["cards", "Cards"]]} onChange={(v) => put({ suggestStyle: v as Custom["suggestStyle"] })} />
         </Row>
-        <Row icon={<L.PanelsTopLeft size={18} strokeWidth={1.75} />} title="Panels and pop-ups" sub="Downloads, extensions and questions like “Add to Eywa?”: the new tab's space, the comet glow, or plain in your theme's own look (gray, Windows XP …).">
+        <Row icon={<L.PanelsTopLeft size={18} strokeWidth={1.75} />} title="Panels and pop-ups" sub="Downloads, extensions, the equalizer, shields and questions like “Add to Eywa?”: the new tab's space, the comet glow, or plain in your theme's own look (gray, Windows XP …).">
           <Seg value={c.panels ?? "auto"} options={[["auto", "With the theme"], ["space", "Space"], ["glow", "Comet glow"], ["theme", "Plain"]]} onChange={(v) => put({ panels: v === "auto" ? undefined : (v as Custom["panels"]) })} />
         </Row>
+        <Row icon={<L.MousePointer2 size={18} strokeWidth={1.75} />} title="Eywa cursor" sub="The comet as your mouse pointer, in Eywa and on websites, or your own picture. Open pages pick it up when you reload them.">
+          <Switch on={!!c.cursor} onChange={(v) => put({ cursor: v })} />
+        </Row>
+        {c.cursor && <CursorPick c={c} put={put} />}
         <Row icon={<L.PanelTop size={18} strokeWidth={1.75} />} title="Tab style" sub="For tabs on top and the one-row layout.">
           <Seg value={c.tabStyle ?? "chrome"} options={[["chrome", "Classic"], ["pills", "Pills"], ["floating", "Floating"], ["line", "Line"]]} onChange={(v) => put({ tabStyle: v })} />
         </Row>
@@ -1973,6 +1977,11 @@ const APP_ICONS: [string, string][] = [
   ["gold", "Golden"],
   ["mono", "Light"],
 ];
+/** christmas: the comet in a santa hat, lights along its tail */
+const XMAS_ICONS: [string, string][] = [
+  ["xmas-solo", "Christmas comet"],
+  ["xmas", "Christmas night"],
+];
 function AppIcon({ s }: { s: Settings }) {
   const cur = s.app_icon ?? "comet";
   const [busy, setBusy] = useState<string | null>(null);
@@ -1983,7 +1992,9 @@ function AppIcon({ s }: { s: Settings }) {
       <p className="mb-2 text-[12px] font-semibold text-fg/50">Just the comet</p>
       <div className="mb-4 flex flex-wrap gap-2.5">{APP_ICONS.slice(0, 6).map(([id, name], i) => tile(id, name, i))}</div>
       <p className="mb-2 text-[12px] font-semibold text-fg/50">Badges</p>
-      <div className="mb-6 flex flex-wrap gap-2.5">{APP_ICONS.slice(6).map(([id, name], i) => tile(id, name, i + 6))}</div>
+      <div className="mb-4 flex flex-wrap gap-2.5">{APP_ICONS.slice(6).map(([id, name], i) => tile(id, name, i + 6))}</div>
+      <p className="mb-2 text-[12px] font-semibold text-fg/50">Christmas</p>
+      <div className="mb-6 flex flex-wrap gap-2.5">{XMAS_ICONS.map(([id, name], i) => tile(id, name, i + APP_ICONS.length))}</div>
     </>
   );
   function tile(id: string, name: string, i: number) {
@@ -2080,3 +2091,97 @@ function BrowserSketch({ id, accent }: { id: BrowserLook; accent: string }) {
     </div>
   );
 }
+
+/** the comet app icons that make good pointers (the ones with just the comet): mirrored so the head points to the
+ *  top left like an arrow, shrunk to 32 px, the click on the star */
+const CURSOR_ICONS: [string, string][] = [
+  ["comet", "Comet"],
+  ["teal-solo", "Teal"],
+  ["violet-solo", "Violet"],
+  ["rose-solo", "Rose"],
+  ["gold-solo", "Gold"],
+  ["mint-solo", "Mint"],
+  ["xmas-solo", "Xmas"],
+];
+function iconCursor(id: string): Promise<string> {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 32;
+      const ctx = cv.getContext("2d")!;
+      ctx.translate(32, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, 32, 32);
+      res(cv.toDataURL("image/png"));
+    };
+    img.onerror = rej;
+    img.src = `/appicons/${id}.png`;
+  });
+}
+
+/** the eywa cursor: the comet, one of the comet app icons, or your own picture (shrunk to 32 px, kept as a png), and
+ *  where it clicks. a small piece of night sky with tiles on it, each showing its pointer without any background */
+function CursorPick({ c, put }: { c: Custom; put: (p: Partial<Custom>) => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const kind = c.cursorImg ? (c.cursorKind ?? "own") : "eywa";
+  const pick = (f: File) => {
+    setErr(null);
+    if (!/^image\//.test(f.type)) return setErr("That isn't a picture.");
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      // 32 px is what windows shows sharp; the picture keeps its shape, the rest stays see-through
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 32;
+      const ctx = cv.getContext("2d")!;
+      const k = Math.min(32 / img.width, 32 / img.height);
+      ctx.drawImage(img, 0, 0, Math.round(img.width * k), Math.round(img.height * k));
+      URL.revokeObjectURL(url);
+      put({ cursorImg: cv.toDataURL("image/png"), cursorKind: "own", cursorX: 2, cursorY: 2 });
+    };
+    img.onerror = () => setErr("That picture couldn't be read.");
+    img.src = url;
+  };
+  const tile = (id: string, label: string, body: React.ReactNode, click: () => void) => (
+    <button key={id} type="button" title={label} onClick={click} className={`cur-tile ${kind === id ? "on" : ""}`}>
+      <span className="cur-stage">{body}</span>
+      <span className="cur-name">{label}</span>
+    </button>
+  );
+  return (
+    <div className="cur-pick">
+      <span aria-hidden className="cur-glow" />
+      <span aria-hidden className="cur-stars" />
+      <p className="cur-label">Pointer</p>
+      <div className="cur-grid">
+        {tile("eywa", "Eywa", <img src={COMET_CUR} alt="" draggable={false} />, () => put({ cursorImg: null, cursorKind: null }))}
+        {CURSOR_ICONS.map(([id, name]) =>
+          tile(id, name, <img src={`/appicons/${id}.png`} alt="" draggable={false} style={{ transform: "scaleX(-1)" }} />, () =>
+            iconCursor(id)
+              .then((img) => put({ cursorImg: img, cursorKind: id, cursorX: 11, cursorY: 10 }))
+              .catch(() => setErr("That picture couldn't be read."))
+          )
+        )}
+        {tile(
+          "own",
+          "Your picture",
+          kind === "own" && c.cursorImg ? <img src={c.cursorImg} alt="" draggable={false} /> : <L.ImagePlus size={22} strokeWidth={1.6} className="text-white/70" />,
+          () => file.current?.click()
+        )}
+      </div>
+      {kind === "own" && (
+        <div className="relative mt-3.5 flex items-center gap-3">
+          <span className="text-[12.5px] text-white/55">Clicks with</span>
+          <Seg value={(c.cursorX ?? 2) > 8 ? "Middle" : "Top left"} options={[["Top left", "Top left"], ["Middle", "Middle"]]} onChange={(v) => put(v === "Middle" ? { cursorX: 16, cursorY: 16 } : { cursorX: 2, cursorY: 2 })} />
+        </div>
+      )}
+      <input ref={file} type="file" accept="image/png,image/gif,image/webp,image/jpeg,image/svg+xml" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ""; }} />
+      {err && <p className="relative mt-2 text-[12px] text-red-400">{err}</p>}
+    </div>
+  );
+}
+
+const COMET_CUR = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%221%22%20y1%3D%221%22%20x2%3D%220%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23cfe0ff%22%20stop-opacity%3D%22.95%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M27%2023.5%20L9.6%206.6%20L6.6%209.6%20Z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%230b1020%22%20stroke-opacity%3D%22.35%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M24%2027.5%20L10.2%209.2%20L9.2%2010.2%20Z%22%20fill%3D%22url%28%23t%29%22%20opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M7%200.8%20C7.5%204.6%209.4%206.5%2013.2%207%20C9.4%207.5%207.5%209.4%207%2013.2%20C6.5%209.4%204.6%207.5%200.8%207%20C4.6%206.5%206.5%204.6%207%200.8%20Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%230b1020%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E";
+const COMET_HAND = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%221%22%20y1%3D%221%22%20x2%3D%220%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%22.95%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M27%2023.5%20L9.6%206.6%20L6.6%209.6%20Z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%230b1020%22%20stroke-opacity%3D%22.35%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M24%2027.5%20L10.2%209.2%20L9.2%2010.2%20Z%22%20fill%3D%22url%28%23t%29%22%20opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M7%200.2%20C7.5%204.6%209.4%206.5%2013.8%207%20C9.4%207.5%207.5%209.4%207%2013.8%20C6.5%209.4%204.6%207.5%200.2%207%20C4.6%206.5%206.5%204.6%207%200.2%20Z%22%20fill%3D%22%23cfe0ff%22%20stroke%3D%22%230b1020%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E";

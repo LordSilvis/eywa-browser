@@ -74,6 +74,23 @@ impl WebDir for WebviewBuilder<tauri::Wry> {
 /// what every page gets before its own scripts: ambient mode (switched on / off later), your languages,
 /// global privacy control, "save image" under links, the focus ring. windows adds it through WebView2, other
 /// systems as tauri's initialization script
+const CURSOR_COMET: &str = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%221%22%20y1%3D%221%22%20x2%3D%220%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23cfe0ff%22%20stop-opacity%3D%22.95%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M27%2023.5%20L9.6%206.6%20L6.6%209.6%20Z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%230b1020%22%20stroke-opacity%3D%22.35%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M24%2027.5%20L10.2%209.2%20L9.2%2010.2%20Z%22%20fill%3D%22url%28%23t%29%22%20opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M7%200.8%20C7.5%204.6%209.4%206.5%2013.2%207%20C9.4%207.5%207.5%209.4%207%2013.2%20C6.5%209.4%204.6%207.5%200.8%207%20C4.6%206.5%206.5%204.6%207%200.8%20Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%230b1020%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E";
+const CURSOR_COMET_HAND: &str = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%221%22%20y1%3D%221%22%20x2%3D%220%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%22.95%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M27%2023.5%20L9.6%206.6%20L6.6%209.6%20Z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%230b1020%22%20stroke-opacity%3D%22.35%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M24%2027.5%20L10.2%209.2%20L9.2%2010.2%20Z%22%20fill%3D%22url%28%23t%29%22%20opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M7%200.2%20C7.5%204.6%209.4%206.5%2013.8%207%20C9.4%207.5%207.5%209.4%207%2013.8%20C6.5%209.4%204.6%207.5%200.2%207%20C4.6%206.5%206.5%204.6%207%200.2%20Z%22%20fill%3D%22%23cfe0ff%22%20stroke%3D%22%230b1020%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E";
+/// the eywa cursor on web pages: the comet, or the picture you picked (a small png, 7/7 or its own hotspot)
+fn cursor_js(custom: &serde_json::Value) -> String {
+    let own = custom["cursorImg"].as_str().filter(|u| u.starts_with("data:image/png;base64,") && u.len() < 60_000 && !u.contains('"') && !u.contains('\\'));
+    let (x, y) = (custom["cursorX"].as_u64().unwrap_or(2).min(31), custom["cursorY"].as_u64().unwrap_or(2).min(31));
+    let (a, b, ax, ay, bx, by) = match own {
+        Some(u) => (u, u, x, y, x, y),
+        None => (CURSOR_COMET, CURSOR_COMET_HAND, 7, 7, 7, 7),
+    };
+    let css = format!(
+        "body{{cursor:url(\"{a}\") {ax} {ay},auto}}a[href],button,[role=button],summary,label,select{{cursor:url(\"{b}\") {bx} {by},pointer}}input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),textarea,[contenteditable=\"\"],[contenteditable=true]{{cursor:text}}"
+    );
+    let css = serde_json::to_string(&css).unwrap_or_else(|_| "\"\"".into());
+    format!("(function(){{function a(){{if(document.getElementById('__eywa_cursor'))return;var s=document.createElement('style');s.id='__eywa_cursor';s.textContent={css};(document.head||document.documentElement).appendChild(s)}}if(document.documentElement)a();document.addEventListener('DOMContentLoaded',a)}})();")
+}
+
 pub fn page_init_js(s: &store::Settings) -> String {
     let mut js = ambient::script(ambient::is_on(&s.custom));
     // window.open() with no address first and the address set afterwards (trading sites, payment pages do that):
@@ -83,6 +100,11 @@ pub fn page_init_js(s: &store::Settings) -> String {
     js.push_str(&EQ_JS.replace("__CFG__", &eq_config(&s.custom).to_string()));
     // pop-ups a page opens by itself (no click or key press right before): held back, eywa asks first
     js.push_str(POPUP_JS);
+    // the eywa cursor (make it yours): the comet as the pointer on websites too. no !important, so text fields keep
+    // their text cursor and sites that draw their own keep theirs
+    if s.custom["cursor"].as_bool() == Some(true) {
+        js.push_str(&cursor_js(&s.custom));
+    }
     // a site that says "turn off your ad blocker": eywa notices and asks if shields should go down for it
     if s.shields {
         js.push_str(ADWALL_JS);
@@ -1091,6 +1113,15 @@ async fn is_pinned(wv: Webview) -> R<bool> {
     Ok(rd.flatten().any(|e| e.file_name().to_string_lossy().to_lowercase().starts_with("eywa")))
 }
 
+/// a site icon shrunk to 32 px (png). tab icons travel with every tab update to the frame, so they must stay tiny
+pub fn small_icon(bytes: &[u8]) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let img = if img.width() > 32 || img.height() > 32 { img.resize(32, 32, image::imageops::FilterType::Triangle) } else { img };
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
 // ───────────── app icons ─────────────
 const APP_ICONS: &[(&str, &[u8], &[u8])] = &[
     ("comet", include_bytes!("../icons/app/comet.png"), include_bytes!("../icons/app/comet.ico")),
@@ -1106,6 +1137,9 @@ const APP_ICONS: &[(&str, &[u8], &[u8])] = &[
     ("aurora", include_bytes!("../icons/app/aurora.png"), include_bytes!("../icons/app/aurora.ico")),
     ("gold", include_bytes!("../icons/app/gold.png"), include_bytes!("../icons/app/gold.ico")),
     ("mono", include_bytes!("../icons/app/mono.png"), include_bytes!("../icons/app/mono.ico")),
+    // christmas: the comet in a santa hat with lights along its tail
+    ("xmas-solo", include_bytes!("../icons/app/xmas-solo.png"), include_bytes!("../icons/app/xmas-solo.ico")),
+    ("xmas", include_bytes!("../icons/app/xmas.png"), include_bytes!("../icons/app/xmas.ico")),
 ];
 
 /// the window / taskbar icon right away; the desktop, start menu and taskbar shortcuts too

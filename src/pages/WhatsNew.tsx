@@ -27,6 +27,30 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
+    id: "redcursor",
+    card: "Red & the cursor",
+    title: ["Red themes", "and a comet cursor"],
+    text: "Two red themes: Scarlet, deep red with white, and Red & White, a red bar over a white window. Turn on the Eywa cursor and the comet is your mouse pointer, in Eywa and on websites, or pick your own picture for it. Shields now follows your panel look too (space, comet glow or plain), like the equalizer.",
+    steps: ["Themes: Settings → Themes and new tab → Colour.", "Cursor: Settings → Make it yours → Eywa cursor.", "Panel look: Make it yours → Panels and pop-ups."],
+    tip: "Open pages pick up the cursor when you reload them.",
+    try: { label: "Make it yours", run: go("eywa://settings/customize") },
+    tint: ["#5a0c18", "#140306"],
+    shot: "/whatsnew/redcursor.jpg",
+    focus: "50% 20%",
+  },
+  {
+    id: "xmasicon",
+    card: "Christmas icon",
+    title: ["The comet", "in a santa hat"],
+    text: "Two Christmas app icons for the window, the taskbar and your shortcuts: the comet with a santa hat and lights along its tail, alone or on the night badge. Eywa also got a lot lighter: tab icons are shrunk before they reach the tab bar, so pages full of blocked ads don't slow the window down anymore.",
+    steps: ["Open Settings → Themes and new tab.", "Under “App icon”, pick one from “Christmas”.", "The taskbar and your shortcuts change right away."],
+    tip: "Pair it with a Christmas theme for snow on the new tab.",
+    try: { label: "Pick an icon", run: go("eywa://settings/appearance") },
+    tint: ["#3a1820", "#0a0c14"],
+    shot: "/whatsnew/xmasicon.jpg",
+    focus: "50% 40%",
+  },
+  {
     id: "christmas",
     card: "Christmas themes",
     title: ["Snow on", "your new tab"],

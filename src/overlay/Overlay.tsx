@@ -297,6 +297,7 @@ function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: numbe
 }
 
 function Shields({ tab }: { tab: Tab | null }) {
+  const look = useLooks().panel;
   const [info, setInfo] = useState<ShieldsInfo | null>(null);
   const [settings, setSettings] = useSettings();
   const [busy, setBusy] = useState(false);
@@ -345,7 +346,11 @@ function Shields({ tab }: { tab: Tab | null }) {
   const forget = site ? (c.forgetSites ?? []).includes(site) : false;
   const setForget = (v: boolean) => site && setSettings({ custom: { ...c, forgetSites: v ? [...(c.forgetSites ?? []), site] : (c.forgetSites ?? []).filter((x) => x !== site) } } as Partial<Settings>);
   return (
-    <div ref={fitRef} className="flex max-h-full flex-col overflow-y-auto">
+    <div ref={fitRef} className={`${look === "space" ? "cpanel" : look === "glow" ? "eq-glow" : ""} relative flex max-h-full flex-col overflow-y-auto`}>
+      {/* its look follows make it yours → panels and pop-ups, like the equalizer and downloads */}
+      {look === "space" && <PanelSpace />}
+      {look === "glow" && <PopStars />}
+      <div className="relative flex min-h-0 flex-1 flex-col">
       {/* brave style: the site, one big switch, the count */}
       <div className="flex items-center gap-3 px-4 pb-3 pt-4">
         {tab ? <TabIcon t={tab} size={30} /> : <L.Globe size={28} />}
@@ -415,6 +420,7 @@ function Shields({ tab }: { tab: Tab | null }) {
         {info.filters ? <span>{` ${Math.round(info.filters / 1000)}k · `}</span> : null}
         {info.filters && info.updated ? <span>{timeAgo(info.updated * 1000)}</span> : null}
       </p>
+      </div>
     </div>
   );
 }

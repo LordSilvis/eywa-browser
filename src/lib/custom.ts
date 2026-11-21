@@ -57,6 +57,14 @@ export type Custom = {
   forgetSites?: string[];
   /** the tab bar and toolbar in the comet look: stars and planets' light behind them */
   spaceBar?: boolean;
+  /** the comet as the mouse pointer, in eywa and on websites */
+  cursor?: boolean;
+  /** your own picture as the pointer instead of the comet (a 32 px png), and the point that clicks */
+  cursorImg?: string | null;
+  /** which ready-made pointer it is (one of the comet app icons), so the picker can mark it */
+  cursorKind?: string | null;
+  cursorX?: number;
+  cursorY?: number;
   /** the look of panels (downloads, extensions) and prompts (pop-ups, "add to eywa?", translate …): the new tab's
    * space, the comet glow, or the theme's own (gray, xp …). unset: whatever suits the theme */
   panels?: "space" | "glow" | "theme";
@@ -111,6 +119,17 @@ export function applyCustom(c: Custom) {
   else delete r.dataset.ambient;
   if (c.spaceBar) r.dataset.spacebar = "";
   else delete r.dataset.spacebar;
+  if (c.cursor) r.dataset.cursor = "";
+  else delete r.dataset.cursor;
+  // your own picture: it replaces the comet everywhere (also over things you can click)
+  if (c.cursor && c.cursorImg?.startsWith("data:image/png;base64,")) {
+    const at = `${c.cursorX ?? 2} ${c.cursorY ?? 2}`;
+    r.style.setProperty("--eywa-cur", `url("${c.cursorImg}") ${at}, auto`);
+    r.style.setProperty("--eywa-cur-hand", `url("${c.cursorImg}") ${at}, pointer`);
+  } else {
+    r.style.removeProperty("--eywa-cur");
+    r.style.removeProperty("--eywa-cur-hand");
+  }
   if (c.accent) r.style.setProperty("--accent", c.accent);
   let tag = document.getElementById("eywa-mods") as HTMLStyleElement | null;
   if (c.css?.trim()) {

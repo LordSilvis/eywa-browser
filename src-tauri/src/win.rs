@@ -464,6 +464,13 @@ mod imp {
                                     if bytes.len() < 60 || bytes.len() > 400_000 {
                                         return Ok(());
                                     }
+                                    // lag fix: the picture rides along in every tab update the frame gets (several a
+                                    // second while pages load), so a 200 KB icon made every one of them heavy. it's
+                                    // drawn at 16-32 px anyway: shrunk to 32 px it's ~1-3 KB
+                                    let bytes = crate::small_icon(&bytes).unwrap_or(bytes);
+                                    if bytes.len() > 24_000 {
+                                        return Ok(());
+                                    }
                                     use base64::Engine as _;
                                     let data = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes));
                                     let keep = {

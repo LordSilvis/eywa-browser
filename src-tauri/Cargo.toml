@@ -1,6 +1,6 @@
 [package]
 name = "eywa-browser"
-version = "0.10.12"
+version = "0.10.13"
 description = "eywa browser"
 authors = ["eywa"]
 edition = "2021"

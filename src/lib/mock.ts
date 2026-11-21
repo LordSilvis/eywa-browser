@@ -227,6 +227,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         return {
           local: history.filter((h) => h.url.includes(q) || h.title.toLowerCase().includes(q)).slice(0, 4).map((h) => ({ url: h.url, title: h.title, kind: bookmarks.some((b) => b.url === h.url) ? "bookmark" : "history", icon: mockIcon(new URL(h.url).hostname) })),
           search: q ? [`${q}`, `${q} meaning`, `${q} download`, `${q} reddit`].slice(1) : [],
+          past: q ? [`${q} copilot`, `${q} desktop`].slice(0, 2) : [],
         };
       }
       case "shields_info":
@@ -282,7 +283,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.10.12", os: "windows" };
+        return { version: "0.10.13", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

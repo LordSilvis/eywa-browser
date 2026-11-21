@@ -1196,7 +1196,14 @@ fn close_overlay(app: &AppHandle, b: &Browser) {
 fn close_overlay_now(app: &AppHandle, b: &Browser) {
     let was = std::mem::replace(&mut b.inner.lock().overlay, false);
     if was {
-        let kind = std::mem::replace(&mut *PANEL.lock(), Value::Null)["kind"].as_str().unwrap_or("").to_string();
+        let panel = std::mem::replace(&mut *PANEL.lock(), Value::Null);
+        // "add this extension?" closed without its own answer (the box answers before it closes): that's a no
+        if panel["kind"] == "extconfirm" {
+            if let Some(tx) = panel["info"]["token"].as_u64().and_then(|t| EXT_ASK.lock().remove(&t)) {
+                let _ = tx.send(false);
+            }
+        }
+        let kind = panel["kind"].as_str().unwrap_or("").to_string();
         b.apply_layout(app);
         // which popup closed, so the frame knows whether its button's popup is the one that went
         b.emit_all(app, "overlay-closed", kind);
@@ -1306,7 +1313,9 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
             local.push(json!({ "url": bm.url, "title": bm.title, "kind": "bookmark" }));
         }
     }
-    for h in b.store.history(&q, 8) {
+    // what you searched before, like other browsers (a clock in the list)
+    let past = b.store.past_searches(&q, 3);
+    for h in b.store.history_often(&q, 8) {
         if local.len() >= 6 {
             break;
         }
@@ -1323,7 +1332,7 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
         if let Ok(r) = HTTP.get(url).send().await {
             if let Ok(v) = r.json::<Value>().await {
                 if let Some(arr) = v.get(1).and_then(|a| a.as_array()) {
-                    search = arr.iter().filter_map(|s| s.as_str().map(String::from)).filter(|s| s.to_lowercase() != lower).take(6).collect();
+                    search = arr.iter().filter_map(|s| s.as_str().map(String::from)).filter(|s| s.to_lowercase() != lower && !past.iter().any(|p| p.to_lowercase() == s.to_lowercase())).take(6).collect();
                 }
             }
         }
@@ -1337,7 +1346,7 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
             x["icon"] = json!(i);
         }
     }
-    Ok(json!({ "local": local, "search": search }))
+    Ok(json!({ "local": local, "search": search, "past": past }))
 }
 
 /// the icon windows shows for a file (explorer's, like brave's download list), as a data: url. none: the list
@@ -3214,6 +3223,31 @@ pub fn run() {
             });
 
             // "clear on exit" from last time: cookies and cache go once a tab is up
+            // sites to forget from the last time: their cookies, storage and cache, once a page can do it
+            if !private_window && browser.store.dir.join("forget-pending").exists() {
+                let b = browser.clone();
+                let h = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(3));
+                    let file = b.store.dir.join("forget-pending");
+                    let sites: Vec<String> = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+                    let Some(t) = any_tab(&h, &b) else { return };
+                    let mut all_ok = true;
+                    for s in sites.iter().filter(|s| s.len() < 200 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')) {
+                        for origin in [format!("https://{s}"), format!("https://www.{s}"), format!("http://{s}")] {
+                            let params = serde_json::json!({ "origin": origin, "storageTypes": "all" }).to_string();
+                            let (tx, rx) = std::sync::mpsc::channel();
+                            win::devtools_call(&t, "Storage.clearDataForOrigin", params, move |r| {
+                                let _ = tx.send(r.is_ok());
+                            });
+                            all_ok &= rx.recv_timeout(Duration::from_secs(10)).unwrap_or(false);
+                        }
+                    }
+                    if all_ok {
+                        let _ = std::fs::remove_file(&file);
+                    }
+                });
+            }
             if !private_window && browser.store.dir.join("clear-pending").exists() {
                 let b = browser.clone();
                 let h = handle.clone();
@@ -3310,6 +3344,15 @@ pub fn run() {
                     if b.store.settings.lock().clear_on_exit {
                         b.store.delete_history(None);
                         let _ = std::fs::write(b.store.dir.join("clear-pending"), b"1");
+                    }
+                    // sites set to "forget me when eywa closes" (the shields panel): their history now, their
+                    // cookies and storage at the next start
+                    let sites: Vec<String> = b.store.settings.lock().custom["forgetSites"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                    if !sites.is_empty() {
+                        for s in &sites {
+                            b.store.delete_history_site(s);
+                        }
+                        let _ = std::fs::write(b.store.dir.join("forget-pending"), serde_json::to_string(&sites).unwrap_or_default());
                     }
                 }
                 return;

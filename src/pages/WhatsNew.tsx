@@ -27,6 +27,18 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
+    id: "shields",
+    card: "Shields per site",
+    title: ["Shields for", "just this site"],
+    text: "The shields panel now sets things for the site you're on: block its scripts, or forget it when Eywa closes. The settings for every site sit folded in below.",
+    steps: ["Click the shield in the toolbar.", "Switch what you want for this site.", "Open “For every site” for the rest."],
+    tip: "Adding extensions works again, from the store and from a link.",
+    try: { label: "Open privacy", run: go("eywa://settings/privacy") },
+    tint: ["#1d5a6a", "#0a1c22"],
+    shot: "/whatsnew/shields.jpg",
+    focus: "90% 20%",
+  },
+  {
     id: "spacebar",
     card: "Comet look",
     title: ["Space for", "the whole frame"],

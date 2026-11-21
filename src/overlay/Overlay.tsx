@@ -80,7 +80,7 @@ const close = () => invoke("overlay_close");
 /** popups that draw their own card(s) on a see-through layer (the menu and its side submenus) */
 const OWN_CARDS = new Set(["menu"]);
 /** popups that measure themselves: the card is as tall as its content, so it never shows a gap while the layer catches up */
-const FIT = new Set(["groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask"]);
+const FIT = new Set(["groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields"]);
 /** a little "copied" pill near the spot, gone by itself */
 export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150, h: 38 });
 
@@ -201,7 +201,7 @@ export function Overlay() {
           {body}
         </div>
       ) : (
-        <div key={`${p.kind}-${(p as { __seq?: number }).__seq ?? 0}`} className={`pop overflow-hidden ${FIT.has(p.kind) ? "max-h-full" : "h-full"}`}>
+        <div key={`${p.kind}-${(p as { __seq?: number }).__seq ?? 0}`} className={`pop overflow-hidden ${FIT.has(p.kind) ? "pop-fit max-h-full" : "h-full"}`}>
           {body}
         </div>
       )}
@@ -226,6 +226,7 @@ function SuggestIcon({ it }: { it: Item }) {
   const [bad, setBad] = useState(false);
   if (it.kind === "calc") return <span className="sg-ic text-[15px] font-semibold">=</span>;
   if (it.kind === "search" || it.kind === "go") return <span className="sg-ic">{it.kind === "go" ? <Globe size={16} /> : <MagnifyingGlass size={16} />}</span>;
+  if (it.kind === "past") return <span className="sg-ic"><L.History size={16} strokeWidth={1.9} /></span>;
   // the assistant you ask, with its own mark (perplexity's, chatgpt's …), not eywa's
   if (it.kind === "ai") {
     const a = ASSISTANTS.find((x) => x.id === it.bot) ?? ASSISTANTS.find((x) => x.id === "perplexity")!;
@@ -241,14 +242,19 @@ function SuggestIcon({ it }: { it: Item }) {
 /** the list under the address bar, brave's way: the search first, your history and bookmarks with their icons
  * ("title – address", what you typed in bold), search suggestions, and asking the assistant last */
 function Suggest({ items, sel, q }: { items: Item[]; sel: number; q?: string }) {
+  // the marker follows the mouse like in brave; with the mouse off the list it's back on the keyboard's row
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => setHover(null), [items, sel]);
+  const on = hover ?? sel;
   return (
-    <div className="sg py-1.5">
+    <div className="sg py-1.5" onMouseLeave={() => setHover(null)}>
       {items.map((it, i) => (
         <button
           key={i}
           onMouseDown={(e) => e.preventDefault()}
+          onMouseMove={() => hover !== i && setHover(i)}
           onClick={() => invoke("overlay_msg", { msg: { type: "pick", index: i } })}
-          className={`sg-row flex h-[46px] w-full items-center gap-3.5 px-4 text-left ${i === sel ? "sel" : ""} ${it.kind === "ai" ? "ai" : ""}`}
+          className={`sg-row flex h-[46px] w-full items-center gap-3.5 px-4 text-left ${i === on ? "sel" : ""} ${it.kind === "ai" ? "ai" : ""}`}
         >
           <SuggestIcon it={it} />
           <span className="min-w-0 flex-1 truncate text-[14px] text-fg/85">
@@ -267,8 +273,8 @@ function Suggest({ items, sel, q }: { items: Item[]; sel: number; q?: string }) 
             )}
           </span>
           {it.kind === "calc" && <span className="shrink-0 text-[11.5px] text-fg/35">calculator</span>}
-          {it.kind === "ai" && i !== sel && <span className="sg-hint">Press ↑ to pick</span>}
-          {i === sel && <span className="sg-enter">↵</span>}
+          {it.kind === "ai" && i !== on && <span className="sg-hint">Press ↑ to pick</span>}
+          {i === on && <span className="sg-enter">↵</span>}
         </button>
       ))}
     </div>
@@ -279,6 +285,10 @@ function Shields({ tab }: { tab: Tab | null }) {
   const [info, setInfo] = useState<ShieldsInfo | null>(null);
   const [settings, setSettings] = useSettings();
   const [busy, setBusy] = useState(false);
+  const [global, setGlobal] = useState(false);
+  // as tall as what's in it (german, "for every site" open …)
+  const fitRef = useRef<HTMLDivElement>(null);
+  useFit(fitRef, `${global}-${!!info}`);
   const load = () => invoke<ShieldsInfo>("shields_info", { url: tab?.url }).then(setInfo).catch(() => {});
   useEffect(() => {
     load();
@@ -303,14 +313,30 @@ function Shields({ tab }: { tab: Tab | null }) {
     </div>
   );
   const ic = { size: 16, strokeWidth: 1.75 };
+  const c = customOf(settings);
+  // this site only: scripts (its site setting) and "forget me" (a list rust works through when eywa closes)
+  const perms = settings.permissions ?? {};
+  const jsKey = `${site}|javascript`;
+  const jsOff = site ? (jsKey in perms ? perms[jsKey] === false : !!c.noJs) : false;
+  const setJs = (block: boolean) => {
+    if (!site) return;
+    const next = { ...perms };
+    if (block === !!c.noJs) delete next[jsKey];
+    else next[jsKey] = !block;
+    setSettings({ permissions: next });
+    // the new rule counts from the next load
+    window.setTimeout(() => invoke("nav", { id: tab?.id ?? null, action: "reload" }).catch(() => {}), 250);
+  };
+  const forget = site ? (c.forgetSites ?? []).includes(site) : false;
+  const setForget = (v: boolean) => site && setSettings({ custom: { ...c, forgetSites: v ? [...(c.forgetSites ?? []), site] : (c.forgetSites ?? []).filter((x) => x !== site) } } as Partial<Settings>);
   return (
-    <div className="flex h-full flex-col overflow-y-auto">
+    <div ref={fitRef} className="flex max-h-full flex-col overflow-y-auto">
       {/* brave style: the site, one big switch, the count */}
       <div className="flex items-center gap-3 px-4 pb-3 pt-4">
         {tab ? <TabIcon t={tab} size={30} /> : <L.Globe size={28} />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[16px] font-semibold">{site ?? "Shields"}</p>
-          <p className="text-[12.5px] text-fg/60">{site ? (info.siteOn ? <>Shields are <b className="text-fg">up</b> for this site</> : <>Shields are <b className="text-fg">down</b> for this site</>) : "Nothing to block on this page"}</p>
+          <p className="text-[12.5px] text-fg/60">{site ? (info.siteOn ? `Shields are up for this site` : `Shields are down for this site`) : `Nothing to block on this page`}</p>
         </div>
         {site && <Switch on={info.siteOn} label="Shields for this site" onChange={(v) => invoke("shields_site", { site, on: v })} />}
       </div>
@@ -318,17 +344,33 @@ function Shields({ tab }: { tab: Tab | null }) {
         <span className="mr-2 text-[22px] font-semibold tabular-nums" style={up ? { color: "var(--accent)" } : undefined}>
           {up ? info.blocked : 0}
         </span>
-        <span className="text-[13px] text-fg/70">trackers, ads and more blocked</span>
+        <span className="text-[13px] text-fg/70">{`trackers, ads and more blocked`}</span>
       </div>
 
-      <p className="mt-4 flex items-center gap-2 px-4 text-[12.5px] font-medium" style={{ color: "var(--accent)" }}>
-        <L.Settings2 size={15} /> Options
-      </p>
-      <div className="mx-3 mt-1 divide-y divide-fg/[0.06] px-1">
-        {opt(<L.Hand {...ic} />, "Block trackers & ads", info.enabled, (v) => setSettings({ shields: v }), "On every site")}
-        {opt(<L.Cookie {...ic} />, "Close cookie banners", settings.block_cookie_banners, (v) => setSettings({ block_cookie_banners: v }))}
-        {opt(<L.Eraser {...ic} />, "Forget me when Eywa closes", settings.clear_on_exit, (v) => setSettings({ clear_on_exit: v }), "History, cookies and cache")}
-      </div>
+      {site && (
+        <>
+          <p className="mt-4 flex items-center gap-2 px-4 text-[12.5px] font-medium" style={{ color: "var(--accent)" }}>
+            <L.Settings2 size={15} /> {`Only for ${site}`}
+          </p>
+          <div className="mx-3 mt-1 divide-y divide-fg/[0.06] px-1">
+            {opt(<L.Braces {...ic} />, "Block scripts", jsOff, setJs, "Reloads the page. Many sites need them.")}
+            {opt(<L.Eraser {...ic} />, "Forget this site when Eywa closes", forget, setForget, "Its history, cookies and data")}
+          </div>
+        </>
+      )}
+      {/* the same for every site, folded away like brave's "global" */}
+      <button className="mt-3 flex items-center gap-2 px-4 text-[12.5px] font-medium text-fg/60 hover:text-fg" onClick={() => setGlobal(!global)}>
+        <L.Globe size={15} /> For every site
+        <L.ChevronDown size={14} className={`transition-transform ${global ? "rotate-180" : ""}`} />
+      </button>
+      {global && (
+        <div className="mx-3 mt-1 divide-y divide-fg/[0.06] px-1">
+          {opt(<L.Hand {...ic} />, "Block trackers & ads", info.enabled, (v) => setSettings({ shields: v }))}
+          {opt(<L.Cookie {...ic} />, "Close cookie banners", settings.block_cookie_banners, (v) => setSettings({ block_cookie_banners: v }))}
+          {opt(<L.Braces {...ic} />, "Block JavaScript", !!c.noJs, (v) => setSettings({ custom: { ...c, noJs: v } } as Partial<Settings>))}
+          {opt(<L.Eraser {...ic} />, "Clear data when Eywa closes", settings.clear_on_exit, (v) => setSettings({ clear_on_exit: v }), "History, cookies and cache of every site")}
+        </div>
+      )}
 
       <div className="mt-auto grid grid-cols-2 gap-2 px-4 pb-3 pt-4">
         <button
@@ -341,7 +383,7 @@ function Shields({ tab }: { tab: Tab | null }) {
             load();
           }}
         >
-          <L.RefreshCw size={14} className={busy ? "animate-spin" : ""} /> {busy ? "Updating…" : "Filter lists"}
+          <L.RefreshCw size={14} className={busy ? "animate-spin" : ""} /> <span>{busy ? `Updating…` : `Filter lists`}</span>
         </button>
         <button
           className="btn !h-9 justify-center !rounded-full"
@@ -354,7 +396,9 @@ function Shields({ tab }: { tab: Tab | null }) {
         </button>
       </div>
       <p className="border-t px-4 py-2.5 text-center text-[11.5px] leading-snug text-fg/45" style={{ borderColor: "var(--line)" }}>
-        Site looks broken? Try it with shields down. {info.filters ? `${Math.round(info.filters / 1000)}k rules · updated ${info.updated ? timeAgo(info.updated * 1000) : "now"}` : ""}
+        <span>{`Site looks broken? Try it with shields down.`}</span>
+        {info.filters ? <span>{` ${Math.round(info.filters / 1000)}k · `}</span> : null}
+        {info.filters && info.updated ? <span>{timeAgo(info.updated * 1000)}</span> : null}
       </p>
     </div>
   );
@@ -1233,7 +1277,7 @@ function PopupAsk({ x }: { x: { id: number; tab: number; site: string; target: s
     invoke("popup_answer", { id: x.id, open, always }).catch(() => {});
     close();
   };
-  useEffect(() => () => void (answered.current || invoke("popup_answer", { id: x.id, open: false, always: false }).catch(() => {})), []);
+  // going away without a click isn't "block": rust drops an unanswered question when the next one comes
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
     window.addEventListener("keydown", k);
@@ -1360,6 +1404,8 @@ type EqCfg = { on: boolean; bands: number[]; gain: number };
 /** eywa's own equalizer, like an extension: ten bands, presets, and a volume boost for every tab */
 function Equalizer() {
   const [settings] = useSettings();
+  // its look follows make it yours → panels and pop-ups, like downloads and extensions
+  const look = useLooks().panel;
   const saved = (customOf(settings) as { eq?: Partial<EqCfg> }).eq;
   const [cfg, setCfg] = useState<EqCfg>({ on: saved?.on ?? false, bands: saved?.bands ?? Array(10).fill(0), gain: saved?.gain ?? 1 });
   const loaded = useRef(false);
@@ -1414,8 +1460,9 @@ function Equalizer() {
     put({ ...cfg, on: true, bands: [...EQ_PRESETS[n][1]] });
   };
   return (
-    <div className={`eqp cpanel relative flex h-full flex-col overflow-hidden ${cfg.on ? "on" : ""}`}>
-      <PanelSpace />
+    <div className={`eqp ${look === "space" ? "cpanel" : look === "glow" ? "eq-glow" : "eq-plain"} relative flex h-full flex-col overflow-hidden ${cfg.on ? "on" : ""}`}>
+      {look === "space" && <PanelSpace />}
+      {look === "glow" && <PopStars />}
       <div className="relative flex items-center gap-3 px-4 pb-3 pt-4">
         <L.AudioLines size={22} strokeWidth={2} className="eq-ic" />
         <div className="min-w-0 flex-1">
@@ -2510,13 +2557,13 @@ function ExtConfirm({ info }: { info: ExtAsk }) {
   const answer = (ok: boolean) => {
     if (answered.current) return;
     answered.current = true;
-    invoke("ext_confirm", { token: info.token, ok }).catch(() => {});
-    close();
+    // the answer first, then the box closes (closing first would count as a no)
+    invoke("ext_confirm", { token: info.token, ok })
+      .catch(() => {})
+      .finally(() => close());
   };
-  // closed some other way (click elsewhere, esc): that's a no
-  useEffect(() => () => {
-    if (!answered.current) invoke("ext_confirm", { token: info.token, ok: false }).catch(() => {});
-  }, []);
+  // no "no" when this box goes away without a click: it could be redrawn (and then the real click went nowhere,
+  // the install was already cancelled). rust says no for it when the layer really closes unanswered
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && answer(false);
     window.addEventListener("keydown", k);

@@ -1254,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "eywa-browser"
-version = "0.10.12"
+version = "0.10.13"
 dependencies = [
  "adblock",
  "arboard",

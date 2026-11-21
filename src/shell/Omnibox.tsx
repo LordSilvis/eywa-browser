@@ -8,7 +8,7 @@ import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
 import { useSettings } from "@/lib/hooks";
 
-export type Item = { kind: "go" | "search" | "history" | "bookmark" | "calc" | "ai"; label: string; sub?: string; input: string; icon?: string; bot?: string };
+export type Item = { kind: "go" | "search" | "past" | "history" | "bookmark" | "calc" | "ai"; label: string; sub?: string; input: string; icon?: string; bot?: string };
 
 /** the chatbots you can ask straight from the address bar (the one picked for the sidebar, else perplexity),
  * and how each takes a question in its address. the ones without that just open */
@@ -100,6 +100,8 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
       list = [
         ...head,
         first,
+        // what you searched before (a clock, like other browsers), then the sites you open most
+        ...(src.history === false ? [] : (s.past ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase()).map((x): Item => ({ kind: "past", label: x, input: x }))),
         ...s.local.filter((l) => (l.kind === "history" ? src.history !== false : src.bookmarks !== false)).map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
         ...s.search.filter((x) => x !== q).map((x): Item => ({ kind: "search", label: x, input: x })),
       ]

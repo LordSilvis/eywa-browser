@@ -337,12 +337,79 @@ impl Store {
         let mut st = db.prepare("SELECT id, url, title, at FROM history WHERE url LIKE ?1 OR title LIKE ?1 ORDER BY at DESC LIMIT ?2").unwrap();
         st.query_map(params![like, limit], |r| Ok(HistoryItem { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, at: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
     }
+    /// sites for the address bar: what you open most (and lately) first, one row per address, search result
+    /// pages left out (they come as past searches)
+    pub fn history_often(&self, q: &str, limit: i64) -> Vec<HistoryItem> {
+        let db = self.db.lock();
+        let like = format!("%{}%", q.replace('%', "").replace('_', ""));
+        let Ok(mut st) = db.prepare(
+            "SELECT MIN(id), url, MAX(title), MAX(at), COUNT(*) c FROM history WHERE (url LIKE ?1 OR title LIKE ?1) GROUP BY url ORDER BY (url LIKE ?3) DESC, c DESC, MAX(at) DESC LIMIT ?2",
+        ) else {
+            return vec![];
+        };
+        // typed text at the start of the site's name counts most ("you" → youtube.com before a page about you)
+        let starts = format!("%://{}%", q.trim_start_matches("www.").replace('%', "").replace('_', ""));
+        st.query_map(params![like, limit * 3, starts], |r| Ok(HistoryItem { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, at: r.get(3)? }))
+            .map(|it| it.flatten().filter(|h| search_term(&h.url).is_none()).take(limit as usize).collect())
+            .unwrap_or_default()
+    }
+
+    /// what you searched for before that starts like `q` (most often, then most lately), from the result pages
+    /// in your history
+    pub fn past_searches(&self, q: &str, limit: usize) -> Vec<String> {
+        let lower = q.trim().to_lowercase();
+        if lower.is_empty() {
+            return vec![];
+        }
+        let db = self.db.lock();
+        let Ok(mut st) = db.prepare("SELECT url, at FROM history WHERE url LIKE '%q=%' OR url LIKE '%query=%' OR url LIKE '%search_query=%' OR url LIKE '%p=%' OR url LIKE '%text=%' ORDER BY at DESC LIMIT 3000") else {
+            return vec![];
+        };
+        let rows: Vec<(String, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map(|it| it.flatten().collect()).unwrap_or_default();
+        let mut seen: std::collections::HashMap<String, (String, usize, i64)> = std::collections::HashMap::new();
+        for (u, at) in rows {
+            let Some(term) = search_term(&u) else { continue };
+            let key = term.to_lowercase();
+            if !key.starts_with(&lower) && !key.split_whitespace().any(|w| w.starts_with(&lower)) {
+                continue;
+            }
+            let e = seen.entry(key).or_insert((term, 0, at));
+            e.1 += 1;
+            e.2 = e.2.max(at);
+        }
+        let mut v: Vec<(String, usize, i64)> = seen.into_values().collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));
+        v.into_iter().map(|x| x.0).take(limit).collect()
+    }
+
     pub fn delete_history(&self, id: Option<i64>) {
         let db = self.db.lock();
         let _ = match id {
             Some(id) => db.execute("DELETE FROM history WHERE id = ?1", params![id]),
             None => db.execute("DELETE FROM history", []),
         };
+    }
+    /// every visit to a site (and its subdomains)
+    pub fn delete_history_site(&self, site: &str) {
+        let site = site.trim_start_matches("www.").to_ascii_lowercase();
+        if site.is_empty() {
+            return;
+        }
+        let db = self.db.lock();
+        let ids: Vec<i64> = {
+            let Ok(mut st) = db.prepare("SELECT id, url FROM history") else { return };
+            st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+                .map(|rows| {
+                    rows.flatten()
+                        .filter(|(_, u)| url::Url::parse(u).ok().and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase())).map(|h| h == site || h.ends_with(&format!(".{site}"))).unwrap_or(false))
+                        .map(|(id, _)| id)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        for id in ids {
+            let _ = db.execute("DELETE FROM history WHERE id = ?1", params![id]);
+        }
     }
     /// most visited pages of the last 30 days (new tab shortcuts)
     pub fn top_sites(&self, limit: i64) -> Vec<HistoryItem> {
@@ -427,4 +494,23 @@ pub fn accept_language(l: &[String]) -> Option<String> {
         return None;
     }
     Some(l.iter().enumerate().map(|(i, x)| if i == 0 { x.clone() } else { format!("{x};q={:.1}", (10 - i.min(9)) as f32 / 10.0) }).collect::<Vec<_>>().join(","))
+}
+
+/// the search behind a result page (google, bing, duckduckgo, brave, eywa's own, youtube …), if `url` is one
+pub fn search_term(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok()?;
+    let host = u.host_str()?.trim_start_matches("www.").to_ascii_lowercase();
+    let path = u.path();
+    let key = match () {
+        _ if (host.starts_with("google.") || host == "bing.com" || host == "search.brave.com" || host == "ecosia.org" || host == "startpage.com" || host == "qwant.com") && path.starts_with("/search") => "q",
+        _ if host == "eywa.lol" && path.starts_with("/search") => "q",
+        _ if host == "duckduckgo.com" || host == "html.duckduckgo.com" => "q",
+        _ if host == "search.yahoo.com" => "p",
+        _ if host.starts_with("yandex.") && path.starts_with("/search") => "text",
+        _ if host == "youtube.com" && path == "/results" => "search_query",
+        _ if host == "perplexity.ai" && path.starts_with("/search") => "q",
+        _ => return None,
+    };
+    let term = u.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v.trim().to_string())?;
+    (!term.is_empty() && term.len() < 200).then_some(term)
 }

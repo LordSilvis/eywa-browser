@@ -94,7 +94,7 @@ export function bytes(n: number): string {
 }
 export type Extension = { id: string; name: string; version: string; description: string; icon: string | null; enabled: boolean; popup: string | null; options: string | null };
 export type ShieldsInfo = { enabled: boolean; site: string | null; siteOn: boolean; filters: number; updated: number; ready: boolean; blocked: number; offSites: string[] };
-export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[] };
+export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[]; past?: string[] };
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

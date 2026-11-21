@@ -1,5 +1,6 @@
 // settings → autofill and passwords: eywa's own password manager. every login, searchable, show / copy / edit / delete,
 // sites you said "never" for, and adding one by hand. the passwords themselves only come out when you ask
+import { tr } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import * as L from "lucide-react";
 import { invoke, on } from "@/lib/api";
@@ -75,7 +76,7 @@ export function PasswordManager() {
               <p className="truncate text-[13.5px]" data-no-tr>
                 {l.site}
               </p>
-              <button className="block max-w-full truncate text-left text-[12px] text-fg/50 hover:text-fg/80" title="Copy username" onClick={() => copy(l.id, "user", l)} data-no-tr>
+              <button className="block max-w-full truncate text-left text-[12px] text-fg/50 hover:text-fg/80" title={tr("Copy username")} onClick={() => copy(l.id, "user", l)} data-no-tr>
                 {copied === `${l.id}-user` ? "✓ copied" : l.user || "(no username)"}
               </button>
             </div>

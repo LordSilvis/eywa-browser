@@ -267,7 +267,11 @@ textarea:focus-visible {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
   border-radius: 10px;
   transform-origin: top center;
-  animation: pop-open 0.16s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+  animation: pop-open 0.11s ease-out both;
+}
+/* popups that take the height of what's in them come in once they're that tall (no grow-then-jump) */
+.pop.pop-fit {
+  animation-delay: 70ms;
 }
 @keyframes pop-in {
   from {
@@ -275,11 +279,11 @@ textarea:focus-visible {
     transform: translateY(-3px);
   }
 }
-/* every popup: a quick, soft grow out of where it came from (once, no row-by-row stagger) */
+/* every popup: like brave's, there almost at once, a short fade. no zoom or slide (those looked jumpy when the
+   layer moved or resized under them) */
 @keyframes pop-open {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.975);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1450,8 +1454,10 @@ html[data-anim="lively"] .htab {
     min-width 0.25s;
 }
 html[data-anim="lively"] .pop {
-  animation: pop-open 0.16s cubic-bezier(0.2, 0.9, 0.25, 1) both;
-  transform-origin: top center;
+  animation: pop-open 0.12s ease-out both;
+}
+html[data-anim="lively"] .pop.pop-fit {
+  animation-delay: 70ms;
 }
 html[data-anim="lively"] .card,
 html[data-anim="lively"] main h2 {
@@ -2468,7 +2474,7 @@ input.seek::-webkit-slider-thumb {
   background: linear-gradient(135deg, rgba(160, 110, 255, 0.28), rgba(110, 60, 200, 0.2));
   color: #e2d2ff;
   box-shadow: inset 0 0 0 1px rgba(190, 150, 255, 0.35);
-  animation: pop-in 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation: pop-in 0.14s ease-out both;
 }
 [data-private-window] body {
   background-image: radial-gradient(80% 140px at 10% 0, rgba(140, 90, 255, 0.16), transparent 70%);
@@ -2725,7 +2731,7 @@ input.seek::-webkit-slider-thumb {
   border-radius: 999px;
   background: var(--accent);
   color: var(--page);
-  animation: pop-in 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+  animation: pop-in 0.14s ease-out;
 }
 
 /* a roomier frame (bigger tabs, toolbar and address bar, like brave / comet) */
@@ -3007,7 +3013,7 @@ input.seek::-webkit-slider-thumb {
 .ai-row.on .ai-check {
   background: var(--accent);
   box-shadow: none;
-  animation: pop-in 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+  animation: pop-in 0.14s ease-out;
 }
 .ai-go {
   background: linear-gradient(180deg, #fff, #e2e9f6);
@@ -4642,7 +4648,7 @@ button:hover > .welcome-swatch img {
   scrollbar-width: none;
   border-radius: 14px !important;
   transform-origin: top right;
-  animation: fly-open 0.17s cubic-bezier(0.2, 0.9, 0.25, 1) both !important;
+  animation: pop-open 0.1s ease-out both !important;
 }
 @keyframes fly-open {
   from {
@@ -5346,4 +5352,75 @@ html[data-look="plain"] .ext-launch .ext-launch-go {
 html[data-look="plain"] .ext-launch .pop-stars,
 html[data-look="plain"] .ext-launch .ext-launch-glow {
   display: none;
+}
+
+/* the equalizer in the other looks (make it yours → panels and pop-ups). space is .cpanel */
+.eqp.eq-glow {
+  background:
+    radial-gradient(80% 55% at 50% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+    radial-gradient(60% 50% at 100% 100%, rgba(140, 90, 255, 0.18), transparent 70%),
+    linear-gradient(180deg, #0f171a, #0a0e10) !important;
+}
+/* plain: the theme's own panel and colours (gray, xp, light themes …) */
+.eqp.eq-plain {
+  color: rgb(var(--fg));
+  background: transparent !important;
+}
+.eq-plain .text-white {
+  color: rgb(var(--fg));
+}
+.eq-plain [class*="text-white/"] {
+  color: rgb(var(--fg) / 0.55);
+}
+.eq-plain .eq-ic {
+  color: var(--accent);
+  filter: none;
+}
+.eq-plain .eq-sep {
+  background: linear-gradient(90deg, transparent, rgb(var(--fg) / 0.12), transparent);
+}
+.eq-plain .eq-preset,
+.eq-plain .eq-board {
+  background: rgb(var(--fg) / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.1);
+  backdrop-filter: none;
+}
+.eq-plain .eq-arrow {
+  color: rgb(var(--fg) / 0.7);
+}
+.eq-plain .eq-arrow:hover {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: none;
+}
+.eq-plain .eq-pip {
+  background: rgb(var(--fg) / 0.2);
+}
+.eq-plain .eq-pip.on {
+  background: var(--accent);
+  box-shadow: none;
+}
+.eq-plain .eq-track {
+  background: linear-gradient(180deg, transparent, rgb(var(--fg) / 0.15) 20%, rgb(var(--fg) / 0.15) 80%, transparent);
+}
+.eq-plain .eq-knob {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--fg) / 0.08);
+}
+.eq-plain:not(.on) .eq-knob {
+  background: rgb(var(--fg) / 0.45);
+}
+.eq-plain .eq-vol {
+  background: linear-gradient(90deg, var(--accent) var(--p), rgb(var(--fg) / 0.14) var(--p));
+}
+.eq-plain .eq-vol::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgb(var(--fg) / 0.1);
+}
+.eq-plain .eq-reset {
+  color: #fff;
+  background: var(--accent);
+  box-shadow: none;
+}
+.eq-plain svg [stroke="rgba(255,255,255,0.07)"] {
+  stroke: rgb(var(--fg) / 0.1);
 }

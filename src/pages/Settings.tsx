@@ -1383,14 +1383,16 @@ function About() {
         </div>
         <div className="card mt-6 px-5 py-4 text-[12.5px] leading-relaxed text-fg/50">
           <p>Eywa</p>
-          <p>Copyright {new Date().getFullYear()} The Eywa authors. All rights reserved.</p>
+          <p>
+            <span data-no-tr>{`Copyright ${new Date().getFullYear()} `}</span>
+            <span>{`The Eywa authors. All rights reserved.`}</span>
+          </p>
           <p className="mt-2">
             Eywa is made possible by the{" "}
             <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://www.chromium.org" })}>
               Chromium
             </button>{" "}
-            open-source project (through WebView2)
-            ,{" "}
+            {`open-source project (through WebView2),`}{" "}
             <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://github.com/brave/adblock-rust" })}>
               adblock-rust
             </button>

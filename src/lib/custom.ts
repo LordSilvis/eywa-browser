@@ -49,6 +49,8 @@ export type Custom = {
   ambientSites?: boolean;
   /** ambient mode: the glow breathes with the video */
   ambientBreathe?: boolean;
+  /** sites forgotten when eywa closes (history now, cookies and storage at the next start; rust reads it) */
+  forgetSites?: string[];
   /** the tab bar and toolbar in the comet look: stars and planets' light behind them */
   spaceBar?: boolean;
   /** the look of panels (downloads, extensions) and prompts (pop-ups, "add to eywa?", translate …): the new tab's

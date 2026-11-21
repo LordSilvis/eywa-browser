@@ -667,7 +667,7 @@ export function Shell() {
       <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
-      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 436)} />}
+      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />}
       {showTool(custom, "assistant") && (
         <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
           <CometMark size={19} />
@@ -972,7 +972,7 @@ export function Shell() {
                 <Omnibox ref={omniRef} tab={tab} right={omniRight} />
               </div>
               <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
-              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 436)} />
+              <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />
               {showTool(custom, "eq") && (
                 <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
                   <L.AudioLines size={17} strokeWidth={1.8} />

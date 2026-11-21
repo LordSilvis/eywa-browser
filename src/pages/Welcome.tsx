@@ -4,7 +4,7 @@ import { ArrowRight, Check } from "@phosphor-icons/react";
 import { invoke, SEARCH_ENGINES } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
-import { background, themeById, THEMES } from "@/lib/themes";
+import { background, themeById, THEMES, useTheme } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
 import { CometMark, Favicon, Switch } from "@/lib/ui";
 
@@ -256,7 +256,9 @@ export function Sky({ planets = true }: { planets?: boolean }) {
   return <Backdrop planets={planets} />;
 }
 
-function Backdrop({ planets = true }: { planets?: boolean }) {
+function Backdrop({ planets: wantPlanets = true }: { planets?: boolean }) {
+  // the christmas themes swap the planets for a moon (see ChristmasScene on the new tab)
+  const planets = wantPlanets && !useTheme().snow;
   const [m, setM] = useState({ x: 0, y: 0 });
   useEffect(() => {
     const f = (e: PointerEvent) => setM({ x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 });

@@ -72,6 +72,7 @@ type Panel = {
   group?: TabGroup;
   popupask?: { id: number; tab: number; site: string; target: string; icon?: string | null; url?: string | null };
   translate?: { tab: number; lang: string; url: string; host: string; icon?: string | null };
+  adwall?: { tab: number; site: string; icon?: string | null; url?: string | null };
   sitenote?: { id: number; tab: number; site: string; title: string; body: string; icon?: string | null; url?: string | null };
   __rect?: { x: number; y: number; w: number; h: number };
 } | null;
@@ -80,17 +81,20 @@ const close = () => invoke("overlay_close");
 /** popups that draw their own card(s) on a see-through layer (the menu and its side submenus) */
 const OWN_CARDS = new Set(["menu"]);
 /** popups that measure themselves: the card is as tall as its content, so it never shows a gap while the layer catches up */
-const FIT = new Set(["groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields"]);
+const FIT = new Set(["groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields", "adwall"]);
 /** a little "copied" pill near the spot, gone by itself */
 export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150, h: 38 });
 
 export function Overlay() {
   const [p, setP] = useState<Panel>(null);
   // the prompts' look (css: html[data-look] .ext-launch)
-  const promptLook = useLooks().prompt;
+  const looks = useLooks();
+  const promptLook = looks.prompt;
   useEffect(() => {
     document.documentElement.dataset.look = promptLook;
-  }, [promptLook]);
+    // the ⋮ menu and the address bar's list take the panels' look (css: html[data-panellook])
+    document.documentElement.dataset.panellook = looks.panel;
+  }, [promptLook, looks.panel]);
   useEffect(() => {
     if (inTauri) invoke<Panel>("overlay_panel").then(setP).catch(() => {});
     const a = on<Panel>("panel", setP);
@@ -105,7 +109,7 @@ export function Overlay() {
     // a page's question (alert / permission) has to be answered, it doesn't close on its own
     // "add this extension?" and "this site wants a pop-up" wait too: the store page or a download taking the focus
     // back closed them, and that counted as "no"
-    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar" || p.kind === "extconfirm" || p.kind === "popupask") return;
+    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar" || p.kind === "extconfirm" || p.kind === "popupask" || p.kind === "adwall") return;
     const f = () => close();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("blur", f);
@@ -120,7 +124,7 @@ export function Overlay() {
   const body = (() => {
     switch (p.kind) {
       case "suggest":
-        return <Suggest items={p.items ?? []} sel={p.sel ?? 0} q={p.q} />;
+        return <Suggest items={p.items ?? []} sel={p.sel ?? 0} q={p.q} style={(p as { style?: string }).style} />;
       case "shields":
         return <Shields tab={p.tab ?? null} />;
       case "menu":
@@ -135,6 +139,8 @@ export function Overlay() {
         return <GroupsPanel />;
       case "tabsearch":
         return <TabSearch />;
+      case "palette":
+        return <Palette />;
       case "downloads":
         return <DownloadsPanel />;
       case "glancebar":
@@ -177,6 +183,8 @@ export function Overlay() {
         return p.external ? <External x={p.external} /> : null;
       case "popupask":
         return p.popupask ? <PopupAsk x={p.popupask} /> : null;
+      case "adwall":
+        return p.adwall ? <AdWall x={p.adwall} /> : null;
       case "translate":
         return p.translate ? <TranslateOffer x={p.translate} /> : null;
       case "eq":
@@ -201,7 +209,7 @@ export function Overlay() {
           {body}
         </div>
       ) : (
-        <div key={`${p.kind}-${(p as { __seq?: number }).__seq ?? 0}`} className={`pop overflow-hidden ${FIT.has(p.kind) ? "pop-fit max-h-full" : "h-full"}`}>
+        <div key={`${p.kind}-${(p as { __seq?: number }).__seq ?? 0}`} data-kind={p.kind} className={`pop overflow-hidden ${FIT.has(p.kind) ? "pop-fit max-h-full" : "h-full"}`}>
           {body}
         </div>
       )}
@@ -241,18 +249,25 @@ function SuggestIcon({ it }: { it: Item }) {
 
 /** the list under the address bar, brave's way: the search first, your history and bookmarks with their icons
  * ("title – address", what you typed in bold), search suggestions, and asking the assistant last */
-function Suggest({ items, sel, q }: { items: Item[]; sel: number; q?: string }) {
-  // the marker follows the mouse like in brave; with the mouse off the list it's back on the keyboard's row
-  const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => setHover(null), [items, sel]);
-  const on = hover ?? sel;
+function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: number; q?: string; style?: string }) {
+  // the marker follows the mouse like in brave: hovering a row selects it (in the address bar too, so enter goes
+  // there), and it stays on that row when the mouse leaves the list
+  const on = sel;
+  const last = useRef(-1);
+  useEffect(() => {
+    last.current = sel;
+  }, [sel]);
   return (
-    <div className="sg py-1.5" onMouseLeave={() => setHover(null)}>
+    <div className={`sg sg-${style} py-1.5`}>
       {items.map((it, i) => (
         <button
           key={i}
           onMouseDown={(e) => e.preventDefault()}
-          onMouseMove={() => hover !== i && setHover(i)}
+          onMouseMove={() => {
+            if (i === sel || last.current === i) return;
+            last.current = i;
+            invoke("overlay_msg", { msg: { type: "hover", index: i } });
+          }}
           onClick={() => invoke("overlay_msg", { msg: { type: "pick", index: i } })}
           className={`sg-row flex h-[46px] w-full items-center gap-3.5 px-4 text-left ${i === on ? "sel" : ""} ${it.kind === "ai" ? "ai" : ""}`}
         >
@@ -1324,6 +1339,50 @@ function PopupAsk({ x }: { x: { id: number; tab: number; site: string; target: s
   );
 }
 
+/** the page says "turn off your ad blocker": shields down for this site (it reloads), keep them, or never ask here */
+function AdWall({ x }: { x: { tab: number; site: string; icon?: string | null; url?: string | null } }) {
+  const fitRef = useRef<HTMLDivElement>(null);
+  useFit(fitRef, x.site);
+  const [never, setNever] = useState(false);
+  const done = (off: boolean) => {
+    if (off) invoke("shields_site", { site: x.site, on: false }).catch(() => {});
+    else if (never) invoke("adwall_never", { site: x.site }).catch(() => {});
+    close();
+  };
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  return (
+    <div ref={fitRef} className="ext-launch relative flex flex-col overflow-hidden px-5 pb-4 pt-5">
+      <PopStars />
+      <div className="relative flex items-center gap-3.5">
+        <SiteOrb site={x.site} icon={x.icon} url={x.url} size={46} badge={<IShield size={11} />} />
+        <div className="min-w-0 flex-1">
+          <p className="font-serif text-[20px] leading-tight text-white">Ad blocker spotted</p>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-white/55">
+            <span className="font-medium text-white/85">{x.site}</span> asks you to turn it off.
+          </p>
+        </div>
+      </div>
+      <p className="relative mt-3.5 text-[12.5px] leading-relaxed text-white/65">Lower the shields for this site and the page reloads with its ads. Every other site stays protected.</p>
+      <label className="relative mt-3 flex cursor-pointer items-center gap-2.5 rounded-xl bg-white/[0.05] px-3 py-2 text-[12.5px] text-white/75 ring-1 ring-white/[0.08]">
+        <span className="flex-1">Don't ask again on this site</span>
+        <Switch on={never} onChange={setNever} />
+      </label>
+      <div className="relative mt-4 grid grid-cols-2 gap-2">
+        <button className="ext-launch-no !px-2 !text-[12.5px]" onClick={() => done(false)}>
+          Keep shields up
+        </button>
+        <button className="ext-launch-go !px-2 !text-[12.5px]" autoFocus onClick={() => done(true)}>
+          Turn off here
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** this page is in another language: translate it (through google translate), every time we ask */
 function TranslateOffer({ x }: { x: { tab: number; lang: string; url: string; host: string; icon?: string | null } }) {
   const [settings, setSettings] = useSettings();
@@ -2105,6 +2164,126 @@ function TabSearch() {
             </button>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+/** the command palette (ctrl+shift+p): actions, open tabs, settings pages and bookmarks in one list, typed for.
+ * enter runs the first one, arrows pick another */
+type PItem = { group: string; label: string; hint?: string; icon: React.ReactNode; run: () => void };
+function Palette() {
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  const [st, setSt] = useState<TabState | null>(null);
+  const [marks, setMarks] = useState<{ url: string; title: string }[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    invoke<TabState>("state").then(setSt).catch(() => {});
+    invoke<{ url: string; title: string }[]>("bookmarks").then(setMarks).catch(() => {});
+  }, []);
+  const ic = { size: 16, strokeWidth: 1.75 };
+  const act = (name: string) => () => {
+    invoke("overlay_msg", { msg: { type: "run", name } });
+    close();
+  };
+  const open = (url: string) => () => {
+    invoke("tab_new", { url });
+    close();
+  };
+  const actions: PItem[] = [
+    { group: `Actions`, label: `New tab`, hint: "Ctrl+T", icon: <L.Plus {...ic} />, run: act("new-tab") },
+    { group: `Actions`, label: `New private window`, hint: "Ctrl+Shift+N", icon: <L.VenetianMask {...ic} />, run: act("new-private") },
+    { group: `Actions`, label: `New private window with Tor`, hint: "Shift+Alt+N", icon: <L.Globe {...ic} />, run: act("new-tor") },
+    { group: `Actions`, label: `Reopen closed tab`, hint: "Ctrl+Shift+T", icon: <L.RotateCcw {...ic} />, run: act("reopen-tab") },
+    { group: `Actions`, label: `Search tabs`, hint: "Ctrl+Shift+A", icon: <L.Search {...ic} />, run: act("tab-search") },
+    { group: `Actions`, label: `Split view`, icon: <L.Columns2 {...ic} />, run: act("split") },
+    { group: `Actions`, label: `Reader mode`, icon: <L.BookOpen {...ic} />, run: act("reader") },
+    { group: `Actions`, label: `Screenshot of the whole page`, hint: "Ctrl+Shift+S", icon: <L.Camera {...ic} />, run: act("screenshot") },
+    { group: `Actions`, label: `Find on page`, hint: "Ctrl+F", icon: <L.TextSearch {...ic} />, run: act("find") },
+    { group: `Actions`, label: `Bookmark this page`, hint: "Ctrl+D", icon: <L.Star {...ic} />, run: act("bookmark") },
+    { group: `Actions`, label: `Share this page`, icon: <L.Share2 {...ic} />, run: act("share") },
+    { group: `Actions`, label: `Print`, hint: "Ctrl+P", icon: <L.Printer {...ic} />, run: act("print") },
+    { group: `Actions`, label: `Full screen`, hint: "F11", icon: <L.Maximize {...ic} />, run: act("fullscreen") },
+    { group: `Actions`, label: `Zoom in`, icon: <L.ZoomIn {...ic} />, run: act("zoom-in") },
+    { group: `Actions`, label: `Zoom out`, icon: <L.ZoomOut {...ic} />, run: act("zoom-out") },
+    { group: `Actions`, label: `Developer tools`, hint: "F12", icon: <L.Code {...ic} />, run: act("devtools") },
+    { group: `Pages`, label: `History`, hint: "Ctrl+H", icon: <L.History {...ic} />, run: open("eywa://history") },
+    { group: `Pages`, label: `Downloads`, hint: "Ctrl+J", icon: <L.Download {...ic} />, run: open("eywa://downloads") },
+    { group: `Pages`, label: `Bookmarks`, icon: <L.Bookmark {...ic} />, run: open("eywa://bookmarks") },
+    { group: `Pages`, label: `Extensions`, icon: <L.Puzzle {...ic} />, run: open("eywa://extensions") },
+    { group: `Pages`, label: `What's new`, icon: <L.Sparkles {...ic} />, run: open("eywa://whats-new") },
+    ...(
+      [
+        ["you", "You and Eywa", L.UserRound],
+        ["customize", "Make it yours", L.SlidersHorizontal],
+        ["appearance", "Appearance", L.Palette],
+        ["tabs", "Tabs and layout", L.PanelTop],
+        ["privacy", "Privacy and security", L.ShieldCheck],
+        ["search", "Search engine", L.Search],
+        ["autofill", "Autofill and passwords", L.KeyRound],
+        ["languages", "Languages", L.Languages],
+        ["shortcuts", "Keyboard shortcuts", L.Keyboard],
+        ["system", "System", L.Cpu],
+        ["about", "About Eywa", L.Info],
+      ] as const
+    ).map(([id, name, I]): PItem => ({ group: `Settings`, label: name, icon: <I {...ic} />, run: open(`eywa://settings/${id}`) })),
+  ];
+  const tabs: PItem[] = (st?.tabs ?? []).map((t) => ({
+    group: `Open tabs`,
+    label: tabTitle(t),
+    hint: t.url.replace(/^https?:\/\//, "").slice(0, 40),
+    icon: <TabIcon t={t} />,
+    run: () => {
+      invoke("tab_activate", { id: t.id });
+      close();
+    },
+  }));
+  const bms: PItem[] = marks.map((m) => ({ group: `Bookmarks`, label: m.title || m.url, hint: m.url.replace(/^https?:\/\//, "").slice(0, 40), icon: <Favicon url={m.url} size={16} />, run: open(m.url) }));
+  const t = q.trim().toLowerCase();
+  // every word typed has to be in it (title, address or group)
+  const hit = (x: PItem) => t.split(/\s+/).every((w) => `${x.label} ${x.hint ?? ""} ${x.group}`.toLowerCase().includes(w));
+  const list = t ? [...actions, ...tabs, ...bms].filter(hit).slice(0, 40) : [...actions.slice(0, 6), ...tabs.slice(0, 6), ...actions.slice(6)];
+  useEffect(() => setSel(0), [q]);
+  useEffect(() => {
+    listRef.current?.querySelector(".row.sel")?.scrollIntoView({ block: "nearest" });
+  }, [sel]);
+  let last = "";
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2.5 border-b px-4 py-3" style={{ borderColor: "var(--line)" }}>
+        <L.Command size={17} className="shrink-0 text-fg/50" />
+        <input
+          autoFocus
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") (e.preventDefault(), setSel((s) => Math.min(s + 1, list.length - 1)));
+            if (e.key === "ArrowUp") (e.preventDefault(), setSel((s) => Math.max(s - 1, 0)));
+            if (e.key === "Enter" && list[sel]) list[sel].run();
+            if (e.key === "Escape") close();
+          }}
+          placeholder="Type a command, a tab or a setting"
+          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-fg/40"
+        />
+        <kbd className="rounded-md px-1.5 py-0.5 text-[11px] text-fg/45 ring-1 ring-fg/15">Esc</kbd>
+      </div>
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+        {list.length === 0 && <p className="px-3 py-6 text-center text-[13px] text-fg/45">{`Nothing found.`}</p>}
+        {list.map((x, i) => {
+          const head = x.group !== last ? x.group : null;
+          last = x.group;
+          return (
+            <div key={`${x.group}-${i}`}>
+              {head && <p className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-fg/40">{head}</p>}
+              <div className={`row cursor-default ${i === sel ? "sel" : ""}`} onMouseMove={() => i !== sel && setSel(i)} onClick={x.run}>
+                <span className="grid w-5 shrink-0 place-items-center text-fg/65">{x.icon}</span>
+                <span className="min-w-0 flex-1 truncate text-[13.5px]">{x.label}</span>
+                {x.hint && <span className="shrink-0 truncate text-[11.5px] text-fg/40" data-no-tr>{x.hint}</span>}
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

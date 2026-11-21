@@ -6,7 +6,7 @@ import type { Tab } from "@/lib/api";
 export type ShownTab = Tab & { ghost?: boolean; fresh?: boolean };
 type Ghost = { t: Tab; after: number | null; index: number };
 
-export function useTabMotion(tabs: Tab[], ms = 190): ShownTab[] {
+export function useTabMotion(tabs: Tab[], ms = 240): ShownTab[] {
   const prev = useRef<Tab[] | null>(null);
   const born = useRef(new Map<number, number>());
   const [ghosts, setGhosts] = useState<Ghost[]>([]);

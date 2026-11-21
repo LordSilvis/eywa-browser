@@ -83,6 +83,10 @@ pub fn page_init_js(s: &store::Settings) -> String {
     js.push_str(&EQ_JS.replace("__CFG__", &eq_config(&s.custom).to_string()));
     // pop-ups a page opens by itself (no click or key press right before): held back, eywa asks first
     js.push_str(POPUP_JS);
+    // a site that says "turn off your ad blocker": eywa notices and asks if shields should go down for it
+    if s.shields {
+        js.push_str(ADWALL_JS);
+    }
     let langs = store::clean_languages(&s.languages);
     if !langs.is_empty() {
         let list = serde_json::to_string(&langs).unwrap_or_else(|_| "[]".into());
@@ -160,9 +164,30 @@ window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(ctx&&ctx.state!=='runni
 
 const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPop=1;var o=window.open;
 // eywa opens new windows as tabs, so the page gets no window back. many pages go on with it (w.focus(), w.location=…)
-// and stop with an error on null, often right before they start the download: they get a stand-in instead
-function stub(){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){try{x=new URL(String(x),location.href).href}catch(e){}o.call(window,x,'_blank')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});return w}
-window.open=function(u,n,f){try{var ua=navigator.userActivation;if(ua&&!ua.isActive&&u&&String(u)!=='about:blank'&&window.chrome&&chrome.webview){var x=String(u);try{x=new URL(x,location.href).href}catch(e){}chrome.webview.postMessage(JSON.stringify({__eywa:'popup',url:x}));return stub()}}catch(e){}var w=o.apply(window,arguments);return w||(n==='_self'||n==='_top'||n==='_parent'?null:stub())}})();"#;
+// and stop with an error on null, often right before they start the download: they get a stand-in instead.
+// pages that open an empty window on the click and send it somewhere later (w=open(); fetch…; w.location=…) get
+// their tab when the address is known: eywa remembers it was your click (sized sign-in windows open as windows)
+function W(){return window.chrome&&chrome.webview}
+function abs(x){try{return new URL(String(x),location.href).href}catch(e){return String(x)}}
+function send(x,user){try{W().postMessage(JSON.stringify({__eywa:'popup',url:abs(x),user:!!user}))}catch(e){}}
+function stub(user,f){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){if(!x||String(x)==='about:blank'||w.closed)return;if(W()&&!(f&&/width|height/i.test(String(f))))send(x,user);else o.call(window,abs(x),'_blank',f||'')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});return w}
+window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
+
+/// finds a site's "please turn off your ad blocker" box: a big box on top of the page (fixed / absolute or a
+/// dialog) whose text says so. looks four times in the first 16 seconds, when the page is idle, and only at the
+/// top layers of the page (it used to watch every change on the page, which cost time on heavy sites)
+const ADWALL_JS: &str = r#"(function(){if(window.top!==window||window.__eywaAw)return;window.__eywaAw=1;var W=window.chrome&&chrome.webview;if(!W)return;
+var RX=/(ad[\s-]?block|adblock|werbe-?blocker|bloqueador(es)? de anuncios|bloqueur(s)? de pub|blocco (degli |della )?pubblicit|bloqueador de an[uú]ncios|blokad[aęy] reklam|blokowanie reklam|reklam engelle|disable your ad|turn off your ad|pause your ad|allowlist (us|this site)|whitelist (us|this site))/i;
+var sent=false;
+function big(e){var r=e.getBoundingClientRect();return r.width>=260&&r.height>=110&&r.bottom>0&&r.top<innerHeight}
+function shown(e){var s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&parseFloat(s.opacity)>0.2}
+function scan(){if(sent||!document.body||document.hidden)return;
+if(!RX.test(document.body.innerText||''))return;
+var els=document.querySelectorAll('dialog,[role=dialog],[role=alertdialog],body>div,body>section,body>aside,body>div>div');
+for(var i=0;i<els.length&&i<600;i++){var e=els[i];var st=getComputedStyle(e);var over=e.tagName==='DIALOG'||/dialog/.test(e.getAttribute('role')||'')||st.position==='fixed'||(st.position==='absolute'&&+st.zIndex>=100);if(!over)continue;var t=e.innerText||'';if(t.length<15||t.length>2500||!RX.test(t))continue;if(!big(e)||!shown(e))continue;
+sent=true;try{W.postMessage(JSON.stringify({__eywa:'adwall'}))}catch(x){}return}}
+function start(){[1500,4000,9000,16000].forEach(function(d){setTimeout(function(){(window.requestIdleCallback||setTimeout)(scan)},d)})}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start()})();"#;
 
 /// the browser switches every webview starts with (they all need the same ones). worked out once at the start
 /// from the settings, so "hardware acceleration" and "languages" take effect after a restart
@@ -689,13 +714,11 @@ async fn nav(wv: Webview, app: AppHandle, b: B<'_>, id: Option<u32>, action: Str
             let _ = t.print();
         }
         // our own pages (new tab, settings…) aren't for poking at in a release build
+        // eywa's own devtools (a panel in the frame), not edge's window
         "devtools" => {
             let ours = t.url().ok().map(|u| internal_page(&u).is_some()).unwrap_or(false);
             if cfg!(debug_assertions) || !ours {
-                t.open_devtools();
-                if let Some(w) = app.get_window("main") {
-                    win::dock_devtools(&w);
-                }
+                let _ = tauri::Emitter::emit_to(&app, tauri::EventTarget::webview("ui"), "devtools-toggle", json!({ "tab": id }));
             }
         }
         "focus" => {
@@ -1180,7 +1203,7 @@ async fn find(wv: Webview, app: AppHandle, b: B<'_>, text: String, backwards: bo
 /// questions that wait for an answer ("add this extension?", "this site wants a pop-up", "open this app?", a
 /// page's alert …). they stay until they're answered: a tab card, a toast, the address bar's list, a new tab or a
 /// click elsewhere neither replaces nor closes them (that used to count as "no" and broke installing extensions)
-const ASKS: [&str; 6] = ["extconfirm", "popupask", "external", "permission", "dialog", "auth"];
+const ASKS: [&str; 7] = ["extconfirm", "popupask", "external", "permission", "dialog", "auth", "adwall"];
 fn asking() -> bool {
     PANEL.lock()["kind"].as_str().map(|k| ASKS.contains(&k)).unwrap_or(false)
 }
@@ -1223,8 +1246,15 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
     // every opening gets its own number: the popup layer redraws (and animates in) even for the same kind
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let mut panel = panel;
+    // the address bar's list updating while it's open (typing, arrows, the mouse) keeps its number: the same
+    // list redraws in place instead of fading in again on every key
+    let keep = {
+        let cur = PANEL.lock();
+        (panel["kind"] == "suggest" && cur["kind"] == "suggest" && b.inner.lock().overlay).then(|| cur["__seq"].clone())
+    };
     if let Some(o) = panel.as_object_mut() {
-        o.insert("__seq".into(), json!(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let seq = keep.filter(|v| v.is_u64()).unwrap_or_else(|| json!(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        o.insert("__seq".into(), seq);
     }
     *PANEL.lock() = panel.clone();
     let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "pwfill" | "pkfill"));
@@ -1740,6 +1770,81 @@ pub fn external_ask(app: &AppHandle, b: &Browser, tab: u32, uri: String, origin:
     let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-external", json!({ "id": id, "tab": tab, "site": site, "app": app_name(&scheme) }));
 }
 
+/// tabs a page opened (links with target=_blank, window.open): when one turns straight into a download it closes again
+static OPENED_BY_PAGE: Lazy<Mutex<std::collections::HashMap<u32, std::time::Instant>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+pub fn opened_by_page(tab: u32) {
+    let mut m = OPENED_BY_PAGE.lock();
+    m.retain(|_, t| t.elapsed().as_secs() < 60);
+    m.insert(tab, std::time::Instant::now());
+}
+/// a page opened this tab a moment ago (without using up the mark)
+pub fn opened_by_page_fresh(tab: u32) -> bool {
+    OPENED_BY_PAGE.lock().get(&tab).is_some_and(|t| t.elapsed().as_secs() < 30)
+}
+
+/// a file eywa downloads itself (a song or video a page opened a tab for): into Downloads, or where you pick when
+/// "ask where to save" is on. it shows in the downloads list with its progress like any other download
+pub async fn download_direct(app: AppHandle, b: std::sync::Arc<Browser>, u: Url) {
+    let name = u.path_segments().and_then(|mut s| s.next_back()).map(|n| url::form_urlencoded::parse(n.as_bytes()).map(|(k, v)| if v.is_empty() { k.into_owned() } else { format!("{k}={v}") }).collect::<String>()).filter(|n| !n.is_empty()).unwrap_or_else(|| "download".into());
+    let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
+    let mut path = browser::unique_path(&b.downloads, &name);
+    #[cfg(windows)]
+    if b.store.settings.lock().ask_download {
+        let (dir, n) = (b.downloads.clone(), name.clone());
+        let picked = tauri::async_runtime::spawn_blocking(move || rfd::FileDialog::new().set_directory(&dir).set_file_name(&n).set_title("Save as").save_file()).await.ok().flatten();
+        match picked {
+            Some(p) => path = p,
+            None => return,
+        }
+    }
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    let set = |state: &str, got: u64, total: Option<u64>| {
+        {
+            let mut log = b.download_log.lock();
+            if let Some(e) = log.iter_mut().find(|e| e["id"] == json!(at)) {
+                e["state"] = json!(state);
+                e["got"] = json!(got);
+                if let Some(t) = total {
+                    e["total"] = json!(t);
+                }
+            } else {
+                log.insert(0, json!({ "id": at, "state": state, "url": u.to_string(), "path": path, "name": path.file_name().map(|n| n.to_string_lossy().to_string()), "at": at, "got": got, "total": total }));
+                log.truncate(200);
+            }
+        }
+        b.emit_all(&app, "downloads", b.download_log.lock().clone());
+    };
+    set("running", 0, None);
+    let res = async {
+        let mut r = reqwest::Client::builder().user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Safari/537.36").build().map_err(|e| e.to_string())?.get(u.clone()).send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?;
+        let total = r.content_length();
+        let mut f = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+        let mut got = 0u64;
+        let mut last = std::time::Instant::now();
+        while let Some(chunk) = r.chunk().await.map_err(|e| e.to_string())? {
+            std::io::Write::write_all(&mut f, &chunk).map_err(|e| e.to_string())?;
+            got += chunk.len() as u64;
+            if last.elapsed().as_millis() > 300 {
+                last = std::time::Instant::now();
+                set("running", got, total);
+            }
+        }
+        Ok::<(u64, Option<u64>), String>((got, total))
+    }
+    .await;
+    match res {
+        Ok((got, total)) => set("done", got, total.or(Some(got))),
+        Err(_) => {
+            let _ = std::fs::remove_file(&path);
+            set("failed", 0, None);
+        }
+    }
+}
+
+pub fn just_opened_by_page(tab: u32) -> bool {
+    OPENED_BY_PAGE.lock().remove(&tab).is_some_and(|t| t.elapsed().as_secs() < 30)
+}
+
 /// pop-ups waiting for an answer: id → (tab, address, site)
 static POPUPS: Lazy<Mutex<std::collections::HashMap<u64, (u32, String, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
 
@@ -1751,7 +1856,17 @@ pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, sou
     }
     let Some(target) = v["url"].as_str().and_then(|u| Url::parse(u).ok()).filter(|u| matches!(u.scheme(), "http" | "https")) else { return };
     let Some(site) = shields::site_of(source) else { return };
-    let rule = b.store.settings.lock().permissions.get(&format!("{site}|popups")).copied();
+    let mut rule = b.store.settings.lock().permissions.get(&format!("{site}|popups")).copied();
+    // the page opened an empty window on your click and sends it somewhere afterwards (w = open(); w.location = …,
+    // trading and download sites do that): that's your click, it opens like a link. at most one every 2 seconds
+    if v["user"] == true && rule.is_none() {
+        static LAST: Lazy<Mutex<std::collections::HashMap<u32, std::time::Instant>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+        let mut l = LAST.lock();
+        if l.get(&tab).map_or(true, |t| t.elapsed().as_millis() > 2000) {
+            l.insert(tab, std::time::Instant::now());
+            rule = Some(true);
+        }
+    }
     match rule {
         Some(false) => {}
         Some(true) => {
@@ -1760,7 +1875,9 @@ pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, sou
             let (b, app) = (b.clone(), app.clone());
             std::thread::spawn(move || {
                 let private = b.is_private(tab);
-                let _ = b.open_full(&app, target, true, private, false);
+                if let Ok(t) = b.open_full(&app, target, true, private, false) {
+                    opened_by_page(t);
+                }
             });
         }
         None => {
@@ -1776,6 +1893,78 @@ pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, sou
             let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-popup", json!({ "id": id, "tab": tab, "site": site, "target": target.as_str() }));
         }
     }
+}
+
+/// a page showed "turn off your ad blocker" (see ADWALL_JS): ask once per tab and site, unless shields are already
+/// down there or you said "don't ask" for it
+pub fn adwall_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, source: &str) {
+    let Some(site) = shields::site_of(source) else { return };
+    {
+        let s = b.store.settings.lock();
+        if !s.shields || s.shields_off.contains(&site) || s.permissions.get(&format!("{site}|adwall")) == Some(&false) {
+            return;
+        }
+    }
+    static ASKED: Lazy<Mutex<std::collections::HashSet<(u32, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
+    if !ASKED.lock().insert((tab, site.clone())) {
+        return;
+    }
+    let _ = tauri::Emitter::emit_to(app, tauri::EventTarget::webview("ui"), "page-adwall", json!({ "tab": tab, "site": site }));
+}
+
+/// eywa's devtools: one call into the page's inspector (DOM.getDocument, Runtime.evaluate …). only from the frame,
+/// only for real web pages (not eywa's own pages in a release build)
+#[tauri::command]
+async fn cdp(wv: Webview, app: AppHandle, tab: u32, method: String, params: Value) -> R<Value> {
+    guard(&wv)?;
+    let ok = method.len() < 80 && method.chars().all(|c| c.is_ascii_alphanumeric() || c == '.');
+    if !ok {
+        return Err("bad method".into());
+    }
+    let t = app.get_webview(&label(tab)).ok_or("no tab")?;
+    let ours = t.url().ok().map(|u| internal_page(&u).is_some()).unwrap_or(false);
+    if ours && !cfg!(debug_assertions) {
+        return Err("Eywa's own pages can't be inspected".into());
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    win::devtools_call(&t, &method, params.to_string(), move |r| {
+        let _ = tx.send(r);
+    });
+    let out = rx.await.map_err(|_| "no answer".to_string())??;
+    Ok(serde_json::from_str(&out).unwrap_or(Value::Null))
+}
+
+/// eywa's devtools: send these page events to the frame ("cdp" {tab, method, params}). each tab + event once
+#[tauri::command]
+async fn cdp_listen(wv: Webview, app: AppHandle, tab: u32, events: Vec<String>) -> R<()> {
+    guard(&wv)?;
+    static ON: Lazy<Mutex<std::collections::HashSet<(u32, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
+    let t = app.get_webview(&label(tab)).ok_or("no tab")?;
+    for ev in events.into_iter().take(40) {
+        if ev.len() > 80 || !ev.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+            continue;
+        }
+        if !ON.lock().insert((tab, ev.clone())) {
+            continue;
+        }
+        let (a, name) = (app.clone(), ev.clone());
+        win::devtools_listen(&t, &ev, move |j| {
+            let params: Value = serde_json::from_str(&j).unwrap_or(Value::Null);
+            let _ = tauri::Emitter::emit_to(&a, tauri::EventTarget::webview("ui"), "cdp", json!({ "tab": tab, "method": name, "params": params }));
+        });
+    }
+    Ok(())
+}
+
+/// "don't ask again" on the ad blocker question, for one site
+#[tauri::command]
+async fn adwall_never(wv: Webview, app: AppHandle, b: B<'_>, site: String) -> R<()> {
+    guard(&wv)?;
+    b.store.settings.lock().permissions.insert(format!("{site}|adwall"), false);
+    b.store.save_settings();
+    let s = b.store.settings.lock().clone();
+    b.emit_all(&app, "settings", s);
+    Ok(())
 }
 
 /// the equalizer changed: keep it, and every open tab hears it right away
@@ -1821,7 +2010,8 @@ async fn popup_answer(wv: Webview, app: AppHandle, b: B<'_>, id: u64, open: bool
             let private = b.is_private(tab);
             let opener = b.inner.lock().tabs.iter().find(|t| t.id == tab).map(|t| t.url.clone()).unwrap_or_default();
             remember_referer(&u, &opener);
-            b.inner().open_full(&app, u, true, private, false)?;
+            let t = b.inner().open_full(&app, u, true, private, false)?;
+            opened_by_page(t);
         }
     }
     Ok(())
@@ -3446,6 +3636,9 @@ pub fn run() {
             permission_answer,
             external_answer,
             popup_answer,
+            adwall_never,
+            cdp,
+            cdp_listen,
             eq_apply,
             auth_answer,
             pdf_fetch,

@@ -8,7 +8,7 @@ import { applyCustom, customOf } from "./custom";
 export type Theme = {
   id: string;
   name: string;
-  group: "Eywa" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  group: "Christmas" | "Eywa" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -27,6 +27,8 @@ export type Theme = {
   newtab?: "launch" | "focus" | "clock" | "orbit";
   /** stars, planets and shooting stars moving on the new tab */
   sky?: boolean;
+  /** snow falling on the new tab (the christmas themes) */
+  snow?: boolean;
   /** texture for the tab strip / toolbar (block skin) */
   stripTile?: string;
   toolbarTile?: string;
@@ -36,6 +38,11 @@ const dark = { fg: "236 238 242" };
 const light = { fg: "24 26 32" };
 
 export const THEMES: Theme[] = [
+  // christmas 2026: snow on the new tab, the comet sky behind the dark ones
+  { id: "xmaseve", name: "Christmas Eve", group: "Christmas", newtab: "launch", sky: true, snow: true, strip: "#08110d", toolbar: "#0f1c16", field: "#0b1611", page: "#08100c", panel: "#14241c", accent: "#ff6b6b", art: "radial-gradient(55% 45% at 20% 10%,rgba(255,92,92,.22),transparent 70%),radial-gradient(55% 45% at 85% 85%,rgba(76,222,128,.18),transparent 70%),radial-gradient(40% 30% at 50% 0%,rgba(255,214,140,.14),transparent 70%),#060c09", ...dark },
+  { id: "frost", name: "Frost", group: "Christmas", newtab: "launch", sky: true, snow: true, strip: "#07101c", toolbar: "#0e1a2b", field: "#0a1422", page: "#08111c", panel: "#13223a", accent: "#9fd8ff", art: "radial-gradient(70% 55% at 50% 0%,rgba(159,216,255,.24),transparent 70%),radial-gradient(45% 40% at 10% 90%,rgba(200,230,255,.12),transparent 70%),linear-gradient(180deg,#0b1a2e,#050b14)", ...dark },
+  { id: "gingerbread", name: "Gingerbread", group: "Christmas", newtab: "orbit", snow: true, strip: "#1b120c", toolbar: "#2a1c12", field: "#20150d", page: "#17100a", panel: "#311f14", accent: "#f2b25c", art: "radial-gradient(60% 50% at 50% 0%,rgba(242,178,92,.22),transparent 70%),radial-gradient(45% 40% at 90% 90%,rgba(255,107,107,.14),transparent 70%),linear-gradient(180deg,#2a1a10,#120b06)", ...dark },
+  { id: "candycane", name: "Candy Cane", group: "Christmas", snow: true, strip: "#f3dcdc", toolbar: "#fff6f6", field: "#fbe8e8", page: "#fff4f4", panel: "#ffffff", accent: "#d62839", art: "radial-gradient(60% 50% at 20% 15%,#ffd6d6,transparent 70%),radial-gradient(55% 50% at 85% 80%,#e3f6ea,transparent 70%),#fff4f4", ...light },
   { id: "eywa", name: "Eywa", group: "Eywa", strip: "#090b11", toolbar: "#141821", field: "#0b0e15", page: "#0b0d13", panel: "#171b25", accent: "#a5c8ff", art: "comet", ...dark },
   { id: "xp", name: "XP Luna", group: "Retro desktop", strip: "#0b52d6", toolbar: "#ece9d8", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#316ac5", art: "hills", skin: "xp", ...light },
   { id: "seven", name: "Seven Aero", group: "Retro desktop", strip: "#5d8fc7", toolbar: "#dbe7f5", field: "#ffffff", page: "#ffffff", panel: "#f5f9fd", accent: "#2b78d6", art: "aero", skin: "seven", ...light },
@@ -129,6 +136,9 @@ function apply(t: Theme) {
   r.style.colorScheme = t.fg === light.fg ? "light" : "dark";
   if (t.skin) r.dataset.skin = t.skin;
   else delete r.dataset.skin;
+  // christmas themes: the comet everywhere in eywa wears a santa hat (css: .xmas-only)
+  if (t.snow) r.dataset.xmas = "1";
+  else delete r.dataset.xmas;
   const st = t.stripTile ? tile(t.stripTile) : null;
   const tt = t.toolbarTile ? tile(t.toolbarTile) : null;
   r.style.setProperty("--strip-img", st ? `url("${st}")` : "none");

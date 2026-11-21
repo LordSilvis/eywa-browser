@@ -49,6 +49,10 @@ export type Custom = {
   ambientSites?: boolean;
   /** ambient mode: the glow breathes with the video */
   ambientBreathe?: boolean;
+  /** how the settings page is laid out: a sidebar, a bar along the top, or just icons */
+  settingsLayout?: "sidebar" | "top" | "icons";
+  /** the address bar's list: brave's rows, compact, or cards */
+  suggestStyle?: "brave" | "compact" | "cards";
   /** sites forgotten when eywa closes (history now, cookies and storage at the next start; rust reads it) */
   forgetSites?: string[];
   /** the tab bar and toolbar in the comet look: stars and planets' light behind them */
@@ -56,18 +60,34 @@ export type Custom = {
   /** the look of panels (downloads, extensions) and prompts (pop-ups, "add to eywa?", translate …): the new tab's
    * space, the comet glow, or the theme's own (gray, xp …). unset: whatever suits the theme */
   panels?: "space" | "glow" | "theme";
+  /** the whole frame like another browser: tabs, address bar, page edges (css: html[data-browser]) */
+  browser?: BrowserLook;
+  /** how things move: popups, menus, tabs opening and closing (css: html[data-motion]) */
+  motion?: BrowserLook;
 };
+
+export type BrowserLook = "eywa" | "comet" | "brave" | "zen" | "chrome" | "firefox";
+export const BROWSER_LOOKS: [BrowserLook, string][] = [
+  ["eywa", "Eywa"],
+  ["comet", "Comet"],
+  ["brave", "Brave"],
+  ["zen", "Zen"],
+  ["chrome", "Chrome"],
+  ["firefox", "Firefox"],
+];
+/** frames where the page sits flush under the toolbar (no card, no rounded corners) */
+export const FLUSH: BrowserLook[] = ["brave", "chrome", "firefox"];
 
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;
 
 /** a whole look in one click (the shape; colours stay the theme's unless it sets an accent) */
-export const STYLES: { id: string; name: string; hint: string; set: Partial<Custom>; layout?: Settings["tabs"] }[] = [
-  { id: "eywa", name: "Comet", hint: "eywa's own: soft corners, classic tabs, sky blue.", set: { accent: null, corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
-  { id: "chrome", name: "Classic", hint: "Tabs that grow out of the toolbar.", set: { accent: "#8ab4f8", corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
-  { id: "brave", name: "Ember", hint: "Classic tabs with a warm glow.", set: { accent: "#ff7a50", corners: "soft", density: "normal", tabStyle: "chrome" }, layout: "top" },
-  { id: "comet", name: "Orbit", hint: "Pill tabs, round corners, teal.", set: { accent: "#22b8cf", corners: "round", density: "normal", tabStyle: "pills" }, layout: "top" },
-  { id: "firefox", name: "Float", hint: "Tabs that float on the bar.", set: { accent: "#00ddff", corners: "soft", density: "normal", tabStyle: "floating" }, layout: "top" },
-  { id: "zen", name: "Drift", hint: "Tabs down the side, slim and round.", set: { accent: "#f47d5c", corners: "round", density: "compact", tabStyle: "pills" }, layout: "side" },
+export const STYLES: { id: BrowserLook; name: string; hint: string; set: Partial<Custom>; layout?: Settings["tabs"] }[] = [
+  { id: "eywa", name: "Eywa", hint: "The comet sky: the page as a soft card, classic tabs, sky blue.", set: { accent: null, corners: "soft", density: "normal", tabStyle: "chrome", browser: "eywa", motion: "eywa", suggestStyle: "brave" }, layout: "top" },
+  { id: "comet", name: "Comet", hint: "Round pill tabs, a big centred address bar, the page as a round card. Teal.", set: { accent: "#20b8cd", corners: "round", density: "normal", tabStyle: "pills", browser: "comet", motion: "comet", suggestStyle: "cards", panels: "space" }, layout: "top" },
+  { id: "brave", name: "Brave", hint: "Floating tabs, a squarer address bar, the page right under it. Orange.", set: { accent: "#fb542b", corners: "soft", density: "normal", tabStyle: "floating", browser: "brave", motion: "brave", suggestStyle: "brave" }, layout: "top" },
+  { id: "zen", name: "Zen", hint: "Tabs down the side, slim and calm, the page floating with room around it.", set: { accent: "#f6b0a0", corners: "round", density: "compact", tabStyle: "pills", browser: "zen", motion: "zen", suggestStyle: "compact" }, layout: "side" },
+  { id: "chrome", name: "Chrome", hint: "Tabs that grow out of the toolbar, a round address bar, the page flush.", set: { accent: "#8ab4f8", corners: "soft", density: "normal", tabStyle: "chrome", browser: "chrome", motion: "chrome", suggestStyle: "compact" }, layout: "top" },
+  { id: "firefox", name: "Firefox", hint: "Tabs floating on the bar, a slim square address bar, the page flush.", set: { accent: "#00ddff", corners: "soft", density: "normal", tabStyle: "floating", browser: "firefox", motion: "firefox", suggestStyle: "compact" }, layout: "top" },
 ];
 
 export const ACCENTS = ["#a5c8ff", "#8ab4f8", "#22b8cf", "#5ef0b4", "#9bd77a", "#f5cd30", "#ff9a6a", "#ff7a50", "#f47d5c", "#ff6b9a", "#c9a2ff", "#e0e0e0"];
@@ -85,6 +105,8 @@ export function applyCustom(c: Custom) {
   r.dataset.density = c.density ?? "normal";
   r.dataset.tabstyle = c.tabStyle ?? "chrome";
   r.dataset.corners = c.corners ?? "soft";
+  r.dataset.browser = c.browser ?? "eywa";
+  r.dataset.motion = c.motion ?? c.browser ?? "eywa";
   if (c.ambient) r.dataset.ambient = "";
   else delete r.dataset.ambient;
   if (c.spaceBar) r.dataset.spacebar = "";

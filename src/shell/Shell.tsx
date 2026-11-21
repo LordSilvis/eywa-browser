@@ -16,9 +16,10 @@ import {
 import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Settings, type Tab } from "@/lib/api";
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
+import { DevTools, type Dock } from "./DevTools";
 import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
 import { privateWindow } from "@/lib/privateWindow";
-import { CORNER_PX, customOf, showTool, type Custom } from "@/lib/custom";
+import { CORNER_PX, customOf, FLUSH, showTool, type Custom } from "@/lib/custom";
 import * as L from "lucide-react";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
@@ -71,7 +72,9 @@ export function Shell() {
   const collapsed = settings?.sidebar_collapsed ?? false;
   const compact = settings?.compact ?? false;
   const custom = customOf(settings);
-  const radius = theme.skin ? 0 : CORNER_PX[custom.corners ?? "soft"];
+  // brave / chrome / firefox frames: the page sits flush under the toolbar, square
+  const flush = !theme.skin && FLUSH.includes(custom.browser ?? "eywa");
+  const radius = theme.skin || flush ? 0 : CORNER_PX[custom.corners ?? "soft"];
   const content = useRef<HTMLDivElement>(null);
   const omniBox = useRef<HTMLDivElement>(null);
   const [maxed, setMaxed] = useState(false);
@@ -90,6 +93,24 @@ export function Shell() {
   const [openWeb, setOpenWeb] = useState<string | null>(null);
   // the assistant in the sidebar: a chatbot you pick, in its own panel
   const [aiOpen, setAiOpen] = useState(false);
+  // eywa's own devtools (f12): under the page or next to it
+  const [devOpen, setDevOpen] = useState(false);
+  const [devDock, setDevDock] = useState<Dock>(() => {
+    try {
+      return localStorage.getItem("eywa.dt-dock") === "right" ? "right" : "bottom";
+    } catch {
+      return "bottom";
+    }
+  });
+  const dockDev = (d: Dock) => {
+    setDevDock(d);
+    try {
+      localStorage.setItem("eywa.dt-dock", d);
+    } catch {
+      /* fine */
+    }
+  };
+  useEffect(() => on("devtools-toggle", () => setDevOpen((o) => !o)), []);
   const [railShown, setRailShown] = useState(false);
   const railTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // the menu (in the popup layer) can ask the frame to do a shortcut's job
@@ -380,6 +401,14 @@ export function Shell() {
       setPanel("popupask");
       openPanel({ kind: "popupask", popupask: withIcon(x) }, new DOMRect(r.left, r.bottom, 0, 0), 370, 300, "left");
     });
+    // a page asks to turn the ad blocker off: eywa asks you, under the shield (only for the tab you're looking at)
+    const aw = on<{ tab: number; site: string }>("page-adwall", (x) => {
+      if (x.tab !== activeRef.current) return;
+      const b = document.getElementById("shields-btn")?.getBoundingClientRect();
+      const r = b ? new DOMRect(Math.max(8, b.right - 360), b.bottom + 4, 0, 0) : new DOMRect(window.innerWidth - 380, 90, 0, 0);
+      setPanel("adwall");
+      openPanel({ kind: "adwall", adwall: withIcon(x) }, r, 360, 290, "left");
+    });
     const pm = on<{ tab: number; url: string }>("page-missing", (x) => setMissing(x));
     // a page in another language: offer to translate it, once per tab and site
     const offered = new Set<string>();
@@ -393,6 +422,7 @@ export function Shell() {
     });
     return () => {
       pp();
+      aw();
       pm();
       tr();
       window.removeEventListener("eywa-edit-menu", edit);
@@ -431,6 +461,8 @@ export function Shell() {
         case "focus-address":
           setRevealed(true);
           return omniRef.current?.focus();
+        case "close-window":
+          return invoke("window_action", { action: "close" });
         case "reload":
         case "hard-reload":
           return invoke("nav", { id, action: "reload" });
@@ -482,6 +514,11 @@ export function Shell() {
           return invoke("reader", { id });
         case "tab-search":
           return openPanel({ kind: "tabsearch" }, document.getElementById("tab-search-btn") ?? new DOMRect(window.innerWidth / 2 + 180, 40, 0, 0), 360, 380);
+        case "palette": {
+          // the command palette: every action, tab, settings page and bookmark, typed for (like arc and comet)
+          const w = Math.min(620, window.innerWidth - 40);
+          return openPanel({ kind: "palette" }, new DOMRect(window.innerWidth / 2 - w / 2, 60, w, 0), w, 440);
+        }
         default:
           if (name.startsWith("tab-")) return invoke("tab_cycle", { index: Number(name.slice(4)) - 1 });
       }
@@ -492,6 +529,8 @@ export function Shell() {
 
   // shortcuts: from a page (rust catches them there) and from the frame itself
   useEffect(() => on<string>("shortcut", (n) => void run(n)), [run]);
+  // an action picked in the command palette
+  useEffect(() => on<{ type: string; name?: string }>("overlay-msg", (m) => void (m.type === "run" && m.name && run(m.name))), [run]);
   useEffect(() => {
     const f = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -501,6 +540,7 @@ export function Shell() {
       else if (!c && e.shiftKey && e.altKey && k === "n") n = "new-tor";
       else if (!c && e.shiftKey && e.altKey && k === "p") n = "new-group";
       else if (c && e.shiftKey && k === "a") n = "tab-search";
+      else if (c && e.shiftKey && k === "p") n = "palette";
       else if (c && !e.shiftKey && k === "t") n = "new-tab";
       else if (c && e.shiftKey && k === "t") n = "reopen-tab";
       else if (c && (k === "w" || k === "f4")) n = "close-tab";
@@ -517,6 +557,7 @@ export function Shell() {
       else if (c && (k === "+" || k === "=")) n = "zoom-in";
       else if (c && k === "-") n = "zoom-out";
       else if (c && k === "0") n = "zoom-reset";
+      else if (e.altKey && !c && k === "f4") n = "close-window";
       else if (e.altKey && k === "arrowleft") n = "back";
       else if (e.altKey && k === "arrowright") n = "forward";
       else if (k === "f11") n = "fullscreen";
@@ -649,7 +690,7 @@ export function Shell() {
   );
 
   const toolbar = (
-    <div className="toolbar-bg flex h-[50px] shrink-0 items-center gap-1 pl-2" onMouseDown={side ? drag : undefined}>
+    <div className="toolbar-row toolbar-bg flex h-[50px] shrink-0 items-center gap-1 pl-2" onMouseDown={side ? drag : undefined}>
       <button className="ib" title="Back (Alt+←)" disabled={!tab?.canBack} onClick={() => run("back")}>
         <IBack />
       </button>
@@ -664,7 +705,7 @@ export function Shell() {
           <IHome />
         </button>
       )}
-      <div ref={omniBox} className="mx-1.5 min-w-0 flex-1" data-nodrag>
+      <div ref={omniBox} className="omni-slot mx-1.5 min-w-0 flex-1" data-nodrag>
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
       {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />}
@@ -802,14 +843,17 @@ export function Shell() {
   // auto-hide: only a thin edge until the mouse gets there (stays out while a panel or the assistant is open)
   const railOpen = !custom.sidebarAuto || railShown || aiOpen || !!openWeb;
   const page = (
-    <div className={`toolbar-bg relative flex min-h-0 flex-1 gap-2 ${fullscreen ? "" : "pb-2 pl-2"} ${rail ? "pr-0" : "pr-2"} ${showBar || finding ? "pt-0" : "pt-0.5"}`}>
+    <div className={`page-wrap toolbar-bg relative flex min-h-0 flex-1 gap-2 ${fullscreen || flush ? "" : "pb-2 pl-2"} ${rail || flush ? "pr-0" : "pr-2"} ${showBar || finding || flush ? "pt-0" : "pt-0.5"} ${flush ? "flush" : ""}`}>
       {aiOpen && aiCenter && (
         <div aria-hidden className="ai-stage page-frame absolute inset-y-0 left-0 overflow-hidden" style={{ borderRadius: radius, right: rail ? 42 : 8 }}>
           <Sky planets />
         </div>
       )}
-      <div ref={content} id="content" className={`page-frame relative h-full min-w-0 flex-1 overflow-hidden ${aiOpen && aiCenter ? "invisible !w-0 !flex-none" : ""}`} style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
-        {!inTauri && <DevPreview tab={tab} split={inSplit ? split : null} all={allTabs} />}
+      <div className={`flex h-full min-w-0 flex-1 ${devOpen && devDock === "bottom" ? "flex-col" : "flex-row"} ${flush ? "" : "gap-2"} ${aiOpen && aiCenter ? "invisible !w-0 !flex-none" : ""}`}>
+        <div ref={content} id="content" className="page-frame relative min-h-0 min-w-0 flex-1 overflow-hidden" style={{ background: inSplit && inTauri ? "transparent" : "var(--page)", borderRadius: radius }}>
+          {!inTauri && <DevPreview tab={tab} split={inSplit ? split : null} all={allTabs} />}
+        </div>
+        {devOpen && tab && <DevTools tab={tab.id} url={tab.url} dock={devDock} setDock={dockDev} onClose={() => setDevOpen(false)} />}
       </div>
       {aiOpen && (
         <div className={`ai-panel page-frame relative flex h-full w-[360px] shrink-0 flex-col overflow-hidden ${aiLeft ? "-order-1" : ""}`} style={{ background: "var(--page)", borderRadius: radius }}>
@@ -1007,7 +1051,7 @@ export function Shell() {
         <div className="h-2 shrink-0" onMouseEnter={reveal} />
       ) : (
         <div onMouseEnter={compact ? reveal : undefined} onMouseLeave={compact ? conceal : undefined}>
-          <div className="flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
+          <div className="tabrow flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
             {workspaces.length > 1 && wsButton}
             <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
             <button id="tab-search-btn" className="ib mx-1 mt-2.5 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
@@ -1062,7 +1106,7 @@ function ShieldsButton({ tab, on, offSites, count = true, onClick }: { tab: Tab 
   const up = on && !(host && offSites.includes(host));
   const n = tab?.blocked ?? 0;
   return (
-    <button className="ib relative" title={up ? `Shields up · ${n} blocked on this page` : "Shields are down for this site"} onClick={onClick}>
+    <button id="shields-btn" className="ib relative" title={up ? `Shields up · ${n} blocked on this page` : "Shields are down for this site"} onClick={onClick}>
       {up ? <IShield size={19} filled={!!host} style={host ? { color: "var(--accent)" } : undefined} /> : <IShieldOff size={19} className="text-fg/45" />}
       {up && host && n > 0 && count && (
         <span className="badge absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]">{n > 99 ? "99+" : n}</span>

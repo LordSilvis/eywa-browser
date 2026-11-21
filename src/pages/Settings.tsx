@@ -60,7 +60,7 @@ import { ImportFrom } from "./ImportFrom";
 import { SiteSettings } from "./SiteSettings";
 import { PasswordManager } from "./Passwords";
 import { UI_LANGS, uiLang, uiLangName } from "@/lib/i18n";
-import { ACCENTS, customOf, STYLES, type Custom } from "@/lib/custom";
+import { ACCENTS, BROWSER_LOOKS, customOf, STYLES, type BrowserLook, type Custom } from "@/lib/custom";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
@@ -214,6 +214,8 @@ export function SettingsPage() {
     window.scrollTo(0, 0);
   };
   const query = q.trim().toLowerCase();
+  // the page's layout (make it yours → settings page)
+  const lay = customOf(s).settingsLayout ?? "sidebar";
   return (
     <Query.Provider value="">
       <Sec.Provider value={query ? "*" : sec}>
@@ -239,25 +241,38 @@ export function SettingsPage() {
             </label>
             <div className="w-[250px] shrink-0" />
           </header>
-          <div className="flex">
-            <nav className="settings-nav sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 overflow-y-auto px-3 py-4">
-              {SECTIONS.map((x, i) =>
-                x.id === "-" ? (
-                  <div key={i} className="mx-3 my-3 h-px" style={{ background: "var(--line)" }} />
-                ) : (
-                  <button
-                    key={x.id}
-                    onClick={() => go(x.id)}
-                    className={`nav-item row mb-0.5 w-full text-left text-[14px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}
-                  >
-                    {x.id === "about" ? <CometMark size={18} /> : <x.icon size={18} strokeWidth={1.75} />}
-                    <span className="flex-1">{x.name}</span>
-                    {x.id === "extensions" && <L.ExternalLink size={14} className="text-fg/40" />}
-                    {x.id === "about" && version && <span className="text-[11.5px] text-fg/40">v{version}</span>}
+          <div className={lay === "top" ? "flex flex-col" : "flex"}>
+            {lay === "top" ? (
+              // a bar of sections along the top, like a site's tabs
+              <nav className="settings-topnav sticky top-[64px] z-10 flex gap-1 overflow-x-auto border-b px-6 py-2" style={{ borderColor: "var(--line)", background: "var(--strip)" }}>
+                {SECTIONS.filter((x) => x.id !== "-").map((x) => (
+                  <button key={x.id} onClick={() => go(x.id)} className={`nav-item row !w-auto shrink-0 whitespace-nowrap px-3 text-[13px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}>
+                    {x.id === "about" ? <CometMark size={15} /> : <x.icon size={15} strokeWidth={1.75} />}
+                    <span>{x.name}</span>
                   </button>
-                ),
-              )}
-            </nav>
+                ))}
+              </nav>
+            ) : (
+              <nav className={`settings-nav sticky top-[64px] h-[calc(100vh-64px)] shrink-0 overflow-y-auto py-4 ${lay === "icons" ? "w-[68px] px-2" : "w-[270px] px-3"}`}>
+                {SECTIONS.map((x, i) =>
+                  x.id === "-" ? (
+                    <div key={i} className="mx-3 my-3 h-px" style={{ background: "var(--line)" }} />
+                  ) : (
+                    <button
+                      key={x.id}
+                      onClick={() => go(x.id)}
+                      title={lay === "icons" ? x.name : undefined}
+                      className={`nav-item row mb-0.5 w-full text-left text-[14px] ${lay === "icons" ? "justify-center !px-0" : ""} ${!query && sec === x.id ? "sel font-semibold" : ""}`}
+                    >
+                      {x.id === "about" ? <CometMark size={18} /> : <x.icon size={18} strokeWidth={1.75} />}
+                      {lay !== "icons" && <span className="flex-1">{x.name}</span>}
+                      {lay !== "icons" && x.id === "extensions" && <L.ExternalLink size={14} className="text-fg/40" />}
+                      {lay !== "icons" && x.id === "about" && version && <span className="text-[11.5px] text-fg/40">v{version}</span>}
+                    </button>
+                  ),
+                )}
+              </nav>
+            )}
             <main data-searching={query ? "" : undefined} className="min-w-0 flex-1 px-10 pb-24 pt-8">
               <SearchFilter query={query} dep={s} />
               <div id="settings-body" key={query ? "q" : sec} className="settings-body relative mx-auto max-w-[720px]">
@@ -465,6 +480,7 @@ function ImportBookmarks() {
 }
 
 const GROUPS: Theme["group"][] = [
+  "Christmas",
   "Eywa",
   "Retro desktop",
   "Game worlds",
@@ -607,6 +623,14 @@ function Appearance({ s, set }: P) {
               </button>
             ))}
           </div>
+        </Row>
+        <Row icon={<L.Wind size={18} strokeWidth={1.75} />} title="Animations like" sub="How popups, menus and new tabs move. Set by the browser style, change it on its own here.">
+          <Select
+            value={(customOf(s).motion ?? customOf(s).browser ?? "eywa") as BrowserLook}
+            options={BROWSER_LOOKS.map(([id, name]) => ({ id, name }))}
+            onChange={(v) => set({ custom: { ...customOf(s), motion: v } })}
+            width={150}
+          />
         </Row>
       </div>
       </Part>
@@ -1489,6 +1513,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
       ["Go to tab 1 to 8", "Ctrl+1–8"],
       ["Go to the last tab", "Ctrl+9"],
       ["Search tabs", "Ctrl+Shift+A"],
+      ["Command palette", "Ctrl+Shift+P"],
       ["Create new tab group", "Shift+Alt+P"],
     ],
   ],
@@ -1662,17 +1687,18 @@ function Customize({ s, set }: P) {
   return (
     <Part id="customize">
       <H>Browser style</H>
-      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">A whole look in one click. Your theme's colours stay.</p>
-      <div className="mb-2 grid grid-cols-3 gap-3">
+      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">The whole frame like another browser, with its tabs, address bar, page edges and animations. Your theme's colours stay.</p>
+      <div className="mb-2 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {STYLES.map((st) => (
           <button
             key={st.id}
             onClick={() => set({ custom: { ...c, ...st.set, style: st.id }, ...(st.layout ? { tabs: st.layout } : {}) })}
-            className={`rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
+            className={`flex flex-col justify-start rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
             style={c.style === st.id ? { borderColor: "var(--accent)" } : undefined}
           >
-            <span className="flex items-center gap-2 text-[13.5px] font-semibold">
-              <span className="h-3 w-3 rounded-full" style={{ background: st.set.accent ?? "#a5c8ff" }} />
+            <StylePreview id={st.id} accent={st.set.accent ?? "#a5c8ff"} />
+            <span className="mt-2.5 flex items-center gap-2 text-[13.5px] font-semibold" data-no-tr>
+              <StyleIcon id={st.id} accent={st.set.accent ?? "#a5c8ff"} />
               {st.name}
             </span>
             <span className="mt-1 block text-[12px] text-fg/50">{st.hint}</span>
@@ -1717,6 +1743,12 @@ function Customize({ s, set }: P) {
         )}
         <Row icon={<L.Sparkles size={18} strokeWidth={1.75} />} title="Comet look for the bars" sub="Stars and the planets' light behind your tabs and the toolbar.">
           <Switch on={!!c.spaceBar} onChange={(v) => put({ spaceBar: v })} />
+        </Row>
+        <Row icon={<L.LayoutTemplate size={18} strokeWidth={1.75} />} title="Settings page" sub="Sections in a sidebar, in a bar along the top, or as icons only.">
+          <Seg value={c.settingsLayout ?? "sidebar"} options={[["sidebar", "Sidebar"], ["top", "Top bar"], ["icons", "Icons"]]} onChange={(v) => put({ settingsLayout: v as Custom["settingsLayout"] })} />
+        </Row>
+        <Row icon={<L.Rows3 size={18} strokeWidth={1.75} />} title="Address bar list" sub="Brave's rows with the marker on the side, compact rows, or rounded cards.">
+          <Seg value={c.suggestStyle ?? "brave"} options={[["brave", "Rows"], ["compact", "Compact"], ["cards", "Cards"]]} onChange={(v) => put({ suggestStyle: v as Custom["suggestStyle"] })} />
         </Row>
         <Row icon={<L.PanelsTopLeft size={18} strokeWidth={1.75} />} title="Panels and pop-ups" sub="Downloads, extensions and questions like “Add to Eywa?”: the new tab's space, the comet glow, or plain in your theme's own look (gray, Windows XP …).">
           <Seg value={c.panels ?? "auto"} options={[["auto", "With the theme"], ["space", "Space"], ["glow", "Comet glow"], ["theme", "Plain"]]} onChange={(v) => put({ panels: v === "auto" ? undefined : (v as Custom["panels"]) })} />
@@ -1977,4 +2009,74 @@ function AppIcon({ s }: { s: Settings }) {
           </button>
     );
   }
+}
+
+/** a real screenshot of eywa in that style (the little drawing if it can't load) */
+function StylePreview({ id, accent }: { id: BrowserLook; accent: string }) {
+  const [bad, setBad] = useState(false);
+  if (bad) return <BrowserSketch id={id} accent={accent} />;
+  return (
+    <div className="overflow-hidden rounded-lg" style={{ boxShadow: "inset 0 0 0 1px rgb(var(--fg) / 0.08)" }}>
+      <img src={`/previews/style-${id}.jpg`} alt="" className="block aspect-[11/6] w-full object-cover object-left-top" onError={() => setBad(true)} />
+    </div>
+  );
+}
+
+/** the browser's own app icon next to its name (eywa's comet for eywa); its colour as a dot until the icon is there */
+function StyleIcon({ id, accent }: { id: BrowserLook; accent: string }) {
+  const [bad, setBad] = useState(false);
+  if (id === "eywa") return <CometMark size={16} />;
+  if (bad) return <span className="mx-[3px] h-2.5 w-2.5 rounded-full" style={{ background: accent }} />;
+  return <img src={`/browsers/${id}.png`} alt="" className="h-4 w-4 object-contain" onError={() => setBad(true)} />;
+}
+
+/** a little drawing of a browser style: where the tabs go, how the address bar and the page look */
+function BrowserSketch({ id, accent }: { id: BrowserLook; accent: string }) {
+  const side = id === "zen";
+  const flush = id === "brave" || id === "chrome" || id === "firefox";
+  const tabR = id === "comet" ? 99 : id === "chrome" || id === "eywa" ? "4px 4px 0 0" : 3;
+  const omniR = id === "chrome" ? 99 : id === "firefox" ? 2 : id === "brave" ? 3 : 5;
+  const omniW = id === "comet" ? "58%" : id === "firefox" ? "64%" : "100%";
+  const bar = "rgb(var(--fg) / 0.14)";
+  const tabs = (
+    <div className="flex items-end gap-[3px] px-1.5" style={{ height: 12 }}>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="h-[8px] w-[24px]" style={{ borderRadius: tabR, background: i === 0 ? (id === "chrome" || id === "eywa" ? "rgb(var(--fg) / 0.2)" : "rgb(var(--fg) / 0.24)") : bar, marginBottom: id === "chrome" || id === "eywa" ? 0 : 2 }} />
+      ))}
+    </div>
+  );
+  const toolbar = (
+    <div className="flex items-center gap-[3px] px-1.5" style={{ height: 13, background: "rgb(var(--fg) / 0.05)" }}>
+      <span className="h-[4px] w-[4px] rounded-full" style={{ background: bar }} />
+      <span className="h-[4px] w-[4px] rounded-full" style={{ background: bar }} />
+      <span className="mx-auto h-[7px]" style={{ width: omniW, borderRadius: omniR, background: "rgb(var(--fg) / 0.12)" }} />
+      <span className="h-[4px] w-[4px] rounded-full" style={{ background: accent }} />
+    </div>
+  );
+  const page = <div className="min-h-0 flex-1" style={{ margin: flush ? 0 : side ? "2px 3px 3px 2px" : "0 3px 3px", borderRadius: flush ? 0 : id === "comet" || side ? 5 : 3, background: "var(--page)", boxShadow: flush ? "0 -1px 0 rgb(var(--fg) / 0.1)" : "0 0 0 1px rgb(var(--fg) / 0.1)" }} />;
+  return (
+    <div className="flex h-[64px] overflow-hidden rounded-lg" style={{ background: "var(--strip)", boxShadow: "inset 0 0 0 1px rgb(var(--fg) / 0.08)" }} aria-hidden>
+      {side ? (
+        <>
+          <div className="flex w-[28%] flex-col gap-[3px] px-1.5 pt-2">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="h-[6px] rounded-[3px]" style={{ background: i === 0 ? "rgb(var(--fg) / 0.24)" : bar }} />
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex items-center px-1" style={{ height: 11 }}>
+              <span className="h-[6px] w-full" style={{ borderRadius: 3, background: "rgb(var(--fg) / 0.12)" }} />
+            </div>
+            {page}
+          </div>
+        </>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col">
+          {tabs}
+          {toolbar}
+          {page}
+        </div>
+      )}
+    </div>
+  );
 }

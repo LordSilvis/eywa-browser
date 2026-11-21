@@ -12,6 +12,7 @@ import { CustomizeNewTab, openCustomize } from "./NewTabCustomize";
 import { Sky } from "./Welcome";
 import { TorMark } from "@/overlay/Overlay";
 import { ParticleComet } from "@/lib/ParticleComet";
+import { ChristmasGround, ChristmasScene } from "./ChristmasScene";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -37,9 +38,65 @@ export function NewTab() {
   return (
     <>
       <NormalTab />
+      <ChristmasScene />
+      <SnowFall />
       <CustomizeNewTab />
     </>
   );
+}
+
+/** the christmas themes: snow drifting down over the new tab. a light canvas (60 flakes, paused while the tab is
+ *  hidden) so it never slows the browser down */
+function SnowFall() {
+  const theme = useTheme();
+  const wall = useWallpaper();
+  const ref = useRef<HTMLCanvasElement>(null);
+  const on = !!theme.snow && !wall;
+  const light = theme.fg.startsWith("24 ");
+  useEffect(() => {
+    const c = ref.current;
+    const ctx = c?.getContext("2d");
+    if (!on || !c || !ctx || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let w = 0;
+    let h = 0;
+    const size = () => {
+      w = c.width = innerWidth;
+      h = c.height = innerHeight;
+    };
+    size();
+    const flakes = Array.from({ length: 60 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: 0.8 + Math.random() * 2.2, s: 0.25 + Math.random() * 0.7, d: Math.random() * 6.28 }));
+    let raf = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      if (document.hidden || t - last < 33) return;
+      last = t;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = light ? "rgba(150,175,215,0.75)" : "rgba(255,255,255,0.8)";
+      for (const f of flakes) {
+        f.y += f.s;
+        f.d += 0.01;
+        f.x += Math.sin(f.d) * 0.35;
+        if (f.y > h + 4) {
+          f.y = -4;
+          f.x = Math.random() * w;
+        }
+        ctx.globalAlpha = 0.35 + f.r / 4;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, 6.283);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    raf = requestAnimationFrame(tick);
+    addEventListener("resize", size);
+    return () => {
+      cancelAnimationFrame(raf);
+      removeEventListener("resize", size);
+    };
+  }, [on, light]);
+  if (!on) return null;
+  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-[5]" />;
 }
 
 /** true inside the small live previews of the layout picker: nothing there grabs the keyboard */
@@ -152,6 +209,7 @@ function NormalTab({ preview }: { preview?: NtLayout }) {
   return (
     <div className={`relative h-screen overflow-hidden text-fg ${light ? "nt-light" : ""}`} style={light ? undefined : ({ "--fg": "255 255 255" } as React.CSSProperties)}>
       <div className={`absolute inset-0 ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css }} />
+      <ChristmasGround />
       {sky && <Sky planets={false} />}
       {/* darker at the top and bottom so the text stays readable on any picture */}
       {!light && <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.45),transparent_28%,transparent_70%,rgba(0,0,0,0.5))]" />}
@@ -342,6 +400,7 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
   return (
     <div className="relative h-screen overflow-hidden text-fg">
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <ChristmasGround />
       {sky && <Sky />}
       <div className="absolute inset-0 bg-black/25" />
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
@@ -419,6 +478,7 @@ function FocusTab({ sky, engine, bgCss, pixelated }: SkinProps & { pixelated: bo
   return (
     <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <ChristmasGround />
       {sky && <Sky />}
       <div className="absolute inset-0 bg-black/20" />
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
@@ -685,6 +745,7 @@ function SpotlightTab({ sky, sites, engine, bgCss, pixelated, wordmark }: SkinPr
   return (
     <div className="relative h-screen overflow-hidden text-fg">
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <ChristmasGround />
       {sky && <Sky />}
       <div className="relative z-10 flex h-full flex-col items-center px-6 pt-[17vh]">
         {wordmark && (
@@ -737,6 +798,7 @@ function FeedTab({ sky, sites, engine, bgCss, pixelated, feeds, showNews }: Skin
   return (
     <div className="relative h-screen overflow-y-auto text-fg">
       <div className={`fixed inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <ChristmasGround />
       {sky && (
         <div className="fixed inset-0">
           <Sky planets={false} />
@@ -845,6 +907,7 @@ function ClockTab({ sky, sites, engine, bgCss, pixelated, now }: SkinProps & { p
   return (
     <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <ChristmasGround />
       {sky && <Sky />}
       <div className="absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_45%,transparent,rgba(0,0,0,0.45))]" />
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[6vh]">
@@ -876,6 +939,7 @@ function OrbitTab({ sky, sites, engine, bgCss, pixelated }: SkinProps & { pixela
   return (
     <div className="relative h-screen overflow-hidden text-white" style={{ "--fg": "255 255 255" } as React.CSSProperties}>
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      <ChristmasGround />
       {sky && <Sky planets={false} />}
       <div className="relative z-10 grid h-full place-items-center">
         <div className="orbit-wrap relative grid h-[min(78vh,640px)] w-[min(78vh,640px)] place-items-center">

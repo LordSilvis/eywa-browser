@@ -12,7 +12,7 @@ const LOGO_COLORS: Record<string, string> = { chrome: "#4285f4", brave: "#fb542b
 function Badge({ id, name, icon, size = 32 }: { id: string; name: string; icon?: string | null; size?: number }) {
   const key = id.split(":")[0];
   // the logo from the browser's own folder; if it hid it somewhere, the one we keep
-  const kept: Record<string, string> = { firefox: "/browsers/firefox.png", opera: "/browsers/opera.png", operagx: "/browsers/opera.png", brave: "/browsers/brave.png", edge: "/browsers/edge.png" };
+  const kept: Record<string, string> = { chrome: "/browsers/chrome.png", zen: "/browsers/zen.png", firefox: "/browsers/firefox.png", opera: "/browsers/opera.png", operagx: "/browsers/opera.png", brave: "/browsers/brave.png", edge: "/browsers/edge.png" };
   const src = icon ?? kept[key];
   if (src) return <img src={src} alt="" className="shrink-0 object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.35)]" style={{ width: size, height: size }} draggable={false} />;
   return (

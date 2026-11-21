@@ -502,7 +502,11 @@ pub fn search_term(url: &str) -> Option<String> {
     let host = u.host_str()?.trim_start_matches("www.").to_ascii_lowercase();
     let path = u.path();
     let key = match () {
-        _ if (host.starts_with("google.") || host == "bing.com" || host == "search.brave.com" || host == "ecosia.org" || host == "startpage.com" || host == "qwant.com") && path.starts_with("/search") => "q",
+        // web, images, videos, news: every results page of an engine
+        _ if host == "search.brave.com" => "q",
+        _ if host == "bing.com" && (path.starts_with("/search") || path.ends_with("/search")) => "q",
+        _ if (host.starts_with("google.") || host == "ecosia.org" || host == "startpage.com" || host == "qwant.com") && path.starts_with("/search") => "q",
+        _ if (host == "ecosia.org" || host == "qwant.com") && (path.starts_with("/images") || path.starts_with("/videos") || path.starts_with("/news")) => "q",
         _ if host == "eywa.lol" && path.starts_with("/search") => "q",
         _ if host == "duckduckgo.com" || host == "html.duckduckgo.com" => "q",
         _ if host == "search.yahoo.com" => "p",

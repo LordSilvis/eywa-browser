@@ -15,6 +15,7 @@ import { TorPage } from "./TorPage";
 import { PlayerPage } from "./Player";
 import { WhatsNew } from "./WhatsNew";
 import { PdfPage } from "./Pdf";
+import { MediaPage } from "./Media";
 
 export function Pages({ page }: { page: string }) {
   useEffect(() => {
@@ -43,6 +44,8 @@ export function Pages({ page }: { page: string }) {
       return <WhatsNew />;
     case "pdf":
       return <PdfPage />;
+    case "media":
+      return <MediaPage />;
     default:
       return <NewTab />;
   }

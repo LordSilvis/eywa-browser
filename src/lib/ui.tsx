@@ -30,6 +30,28 @@ export function CometMark({ size = 18, className = "" }: { size?: number; classN
       <path d="M2 49 L35.8 17.6 L38 19.8 Z" fill="url(#eywa-tail)" opacity="0.75" />
       <circle cx="42" cy="20" r="14" fill="url(#eywa-glow)" />
       <path d="M42 5 C43.3 16.2 45.8 18.7 57 20 C45.8 21.3 43.3 23.8 42 35 C40.7 23.8 38.2 21.3 27 20 C38.2 18.7 40.7 16.2 42 5 Z" fill="url(#eywa-star)" />
+      {/* christmas themes: lights along the tail and a santa hat on the star (shown by css while data-xmas is set) */}
+      <g className="xmas-only">
+        <path d="M6 57.5 Q10 54 9.5 53.2 Q13 48.6 15.5 46 Q19 42 21.5 38.8 Q25 34.8 27.5 31.6 Q31 27.6 33.2 24.8" fill="none" stroke="#2b3a2f" strokeWidth="0.9" />
+        {(
+          [
+            [9.5, 53.2, "#ff5a5f"],
+            [15.5, 46, "#ffd166"],
+            [21.5, 38.8, "#4ade80"],
+            [27.5, 31.6, "#7cc4ff"],
+            [33.2, 24.8, "#ff5a5f"],
+          ] as const
+        ).map(([x, y, c], i) => (
+          <g key={i} className="xmas-bulb" style={{ animationDelay: `${i * 0.37}s` }}>
+            <circle cx={x} cy={y} r="3.6" fill={c} opacity="0.28" />
+            <ellipse cx={x} cy={y + 0.4} rx="1.7" ry="2.3" fill={c} transform={`rotate(-40 ${x} ${y})`} />
+          </g>
+        ))}
+        <path d="M33.5 12 C35 4.5 40.5 0.6 48 1.2 C53 1.6 56.6 4.6 57.8 9.4 L52 10.2 C51.2 7.6 49.6 6.6 48.2 7 C49.8 8.4 50.4 9.6 50.6 11 Z" fill="#e23447" />
+        <path d="M40 5.5 C43 2.6 47 2 50.5 2.8" fill="none" stroke="#ff8a8a" strokeWidth="1.2" strokeLinecap="round" opacity="0.7" />
+        <circle cx="57.6" cy="10.2" r="3.3" fill="#f7fbff" />
+        <rect x="31.6" y="9.6" width="21" height="5.4" rx="2.7" fill="#f7fbff" transform="rotate(-7 42 12.3)" />
+      </g>
     </svg>
   );
 }

@@ -26,11 +26,15 @@ pub fn set_color_scheme(_wv: &Webview, _mode: String) {}
 pub fn devtools_call(_wv: &Webview, _method: &str, _params: String, done: impl FnOnce(Result<String, String>) + Send + 'static) {
     done(Err("only on windows".into()));
 }
+/// eywa's devtools: hear one kind of page event (Network.requestWillBeSent …), as json
+#[cfg(not(windows))]
+pub fn devtools_listen(_wv: &Webview, _event: &str, _cb: impl Fn(String) + Send + 'static) {}
 #[cfg(not(windows))]
 pub fn suspend(_wv: &Webview, done: impl FnOnce(bool) + Send + 'static) {
     done(false);
 }
 #[cfg(not(windows))]
+#[allow(dead_code)]
 pub fn dock_devtools(_main: &tauri::Window) {}
 #[cfg(not(windows))]
 pub fn send_keys(_wv: &Webview, _mods: &[&str], _key: char) {}
@@ -38,6 +42,9 @@ pub fn send_keys(_wv: &Webview, _mods: &[&str], _key: char) {}
 pub fn tab_memory(_wv: &Webview, done: impl FnOnce(Option<u64>) + Send + 'static) {
     done(None);
 }
+/// a sign-in window (google, discord …): it closes itself when the site says so (window.close() after signing in)
+#[cfg(not(windows))]
+pub fn hook_popup(_w: &tauri::WebviewWindow) {}
 #[cfg(not(windows))]
 pub fn round_corners(_wv: &Webview, _radius: f64) {}
 /// put a webview above its siblings (the popup layer must cover the tab)
@@ -133,8 +140,11 @@ mod imp {
             (false, true, true, 0x4E) => "new-tor",
             (false, true, true, 0x50) => "new-group",
             (true, true, false, 0x41) => "tab-search",
+            (true, true, false, 0x50) => "palette",
             (true, true, false, 0x54) => "reopen-tab",
             (true, false, false, 0x57) | (true, false, false, 0x73) => "close-tab",
+            // alt+f4 while a page has the keyboard: webview2 keeps it in the page and the window stayed open
+            (false, false, true, 0x73) => "close-window",
             (true, false, false, 0x4C) | (false, false, true, 0x44) => "focus-address",
             (true, false, false, 0x52) | (false, false, false, 0x74) => "reload",
             (true, true, false, 0x52) | (true, false, false, 0x74) => "hard-reload",
@@ -167,6 +177,28 @@ mod imp {
             (true, false, false, 0x42) => "toggle-sidebar",
             _ => return None,
         })
+    }
+
+    /// a sign-in window (google, discord …): edge leaves it open when the site calls window.close() after
+    /// signing in, eywa closes it
+    pub fn hook_popup(w: &tauri::WebviewWindow) {
+        let win = w.clone();
+        let _ = w.with_webview(move |pv| unsafe {
+            let Some(core) = core_of(&pv) else { return };
+            let mut token = 0i64;
+            let win = win.clone();
+            let _ = core.add_WindowCloseRequested(
+                &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+                    // not from inside webview2's own event
+                    let w = win.clone();
+                    std::thread::spawn(move || {
+                        let _ = w.close();
+                    });
+                    Ok(())
+                })),
+                &mut token,
+            );
+        });
     }
 
     pub fn hook_tab(app: &AppHandle, wv: &Webview, b: Arc<Browser>) {
@@ -479,6 +511,8 @@ mod imp {
             }
             // ── no edge look: settings ──
             if let Ok(st) = core.Settings() {
+                // edge's devtools off (f12, "inspect"): eywa has its own (they talk to the page the same way)
+                let _ = st.SetAreDevToolsEnabled(false);
                 // edge's own shortcuts (its find bar, save page …) off: ours handle the keys. copy / paste keep working
                 if let Ok(s3) = st.cast::<ICoreWebView2Settings3>() {
                     let _ = s3.SetAreBrowserAcceleratorKeysEnabled(false);
@@ -549,6 +583,8 @@ mod imp {
                             crate::pk_message(&app, &b, id, &src, &m);
                         } else if m.len() < 4000 && m.contains("\"__eywa\":\"popup\"") {
                             crate::popup_message(&app, &b, id, &src, &m);
+                        } else if m.len() < 200 && m.contains("\"__eywa\":\"adwall\"") {
+                            crate::adwall_message(&app, &b, id, &src);
                         }
                         Ok(())
                     })),
@@ -1160,6 +1196,27 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         }
     }
 
+    /// eywa's devtools: hear one kind of page event (Network.requestWillBeSent …), its params as json
+    pub fn devtools_listen(wv: &Webview, event: &str, cb: impl Fn(String) + Send + 'static) {
+        let event = event.to_string();
+        let _ = wv.with_webview(move |pv| unsafe {
+            let Some(core) = core_of(&pv) else { return };
+            let Ok(rx) = core.GetDevToolsProtocolEventReceiver(&HSTRING::from(event)) else { return };
+            let mut token = 0i64;
+            let _ = rx.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut j = PWSTR::null();
+                    if args.ParameterObjectAsJson(&mut j).is_ok() {
+                        cb(take_pwstr(j));
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+        });
+    }
+
     /// the memory of the process that draws this tab: find the renderer whose frames include the tab's main
     /// frame, then ask windows how much private memory that process holds
     pub fn tab_memory(wv: &Webview, done: impl FnOnce(Option<u64>) + Send + 'static) {
@@ -1266,6 +1323,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
     /// copy / cut / paste / select all inside the page: the same as pressing ctrl+c … there
     /// devtools open in their own window (WebView2 has no docked devtools). this puts that window on the right side
     /// of eywa, below the toolbar, and ties it to eywa (stays on top of it, minimizes with it): it sits like docked ones
+    #[allow(dead_code)]
     pub fn dock_devtools(main: &tauri::Window) {
         use windows::Win32::Foundation::{HWND, LPARAM, RECT};
         use windows::Win32::UI::WindowsAndMessaging::*;

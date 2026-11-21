@@ -65,6 +65,13 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
     switch (cmd) {
       case "state":
         return snap();
+      case "nav":
+        if (a.action === "devtools") setTimeout(() => fakeEmit("devtools-toggle", { tab: a.id }), 0);
+        return null;
+      case "cdp_listen":
+        return null;
+      case "cdp":
+        return fakeCdp(String(a.method), (a.params ?? {}) as Record<string, unknown>);
       case "group_new": {
         const g = { id: nextGroup++, name: "", color: ["teal", "blue", "violet", "pink", "orange"][groups.length % 5], collapsed: false };
         groups.push(g);
@@ -283,7 +290,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.10.13", os: "windows" };
+        return { version: "0.10.22", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":
@@ -302,4 +309,53 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
     }
   })();
   return r as T;
+}
+
+/** a tiny page for eywa's devtools outside the app */
+let fakeNode = 1;
+const el = (name: string, attrs: string[] = [], children: unknown[] = []) => ({ nodeId: fakeNode++, nodeType: 1, nodeName: name.toUpperCase(), localName: name, attributes: attrs, children });
+const txt = (t: string) => ({ nodeId: fakeNode++, nodeType: 3, nodeName: "#text", nodeValue: t });
+function fakeCdp(method: string, p: Record<string, unknown>): unknown {
+  switch (method) {
+    case "DOM.getDocument":
+      fakeNode = 1;
+      return {
+        root: {
+          nodeId: fakeNode++,
+          nodeType: 9,
+          nodeName: "#document",
+          children: [
+            { nodeId: fakeNode++, nodeType: 10, nodeName: "html" },
+            el("html", ["lang", "en"], [
+              el("head", [], [el("meta", ["charset", "utf-8"]), el("title", [], [txt("GitHub · Build and ship software")]), el("link", ["rel", "stylesheet", "href", "/assets/app.css"])]),
+              el("body", ["class", "logged-out env-production"], [
+                el("header", ["class", "header", "role", "banner"], [el("nav", ["aria-label", "Global"], [el("a", ["href", "/", "class", "logo"], [txt("Home")]), el("a", ["href", "/features"], [txt("Features")])])]),
+                el("main", ["id", "main"], [el("h1", ["class", "hero-title"], [txt("Build and ship software on a single platform")]), el("p", ["class", "lead"], [txt("Join the world's most widely adopted developer platform.")]), el("div", ["class", "cta"], [el("input", ["type", "email", "placeholder", "Email address"]), el("button", ["class", "btn btn-primary"], [txt("Sign up")])])]),
+                el("footer", ["class", "footer"], [txt("© 2026")]),
+                el("script", ["src", "/assets/app.js"]),
+              ]),
+            ]),
+          ],
+        },
+      };
+    case "CSS.getComputedStyleForNode":
+      return { computedStyle: [["display", "block"], ["position", "relative"], ["width", "640px"], ["height", "52px"], ["margin-top", "0px"], ["padding-top", "8px"], ["color", "rgb(240, 246, 252)"], ["background-color", "rgba(0, 0, 0, 0)"], ["font-family", "Inter, sans-serif"], ["font-size", "44px"], ["font-weight", "700"], ["line-height", "52px"]].map(([name, value]) => ({ name, value })) };
+    case "DOM.getBoxModel":
+      return { model: { width: 640, height: 52 } };
+    case "Runtime.evaluate": {
+      const e = String(p.expression ?? "");
+      if (e.includes("localStorage")) return { result: { type: "string", value: JSON.stringify([["theme", "dark"], ["visited", "true"]]) } };
+      if (e.includes("sessionStorage")) return { result: { type: "string", value: "[]" } };
+      try {
+        const v = Function(`"use strict";return (${e})`)();
+        return { result: { type: typeof v, value: v, description: String(v) } };
+      } catch (err) {
+        return { result: { type: "undefined" }, exceptionDetails: { text: "Uncaught", exception: { type: "object", description: String(err) } } };
+      }
+    }
+    case "Network.getCookies":
+      return { cookies: [{ name: "_gh_sess", value: "c2Vzc2lvbi1hYmM", domain: "github.com", path: "/", expires: -1, httpOnly: true, secure: true, size: 24 }, { name: "logged_in", value: "no", domain: ".github.com", path: "/", expires: 1830000000, httpOnly: true, secure: true, size: 11 }] };
+    default:
+      return {};
+  }
 }

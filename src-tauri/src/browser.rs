@@ -117,7 +117,7 @@ pub struct Browser {
     pub dl_recent: Mutex<HashMap<u32, std::time::Instant>>,
 }
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf", "media"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")
@@ -156,6 +156,8 @@ fn display_url(url: &Url) -> String {
     match internal_page(url) {
         // the pdf viewer shows the file's own address (bookmarks, history and copying get the real one)
         Some(p) if p == "pdf" => pdf_src(url).unwrap_or_else(|| "eywa://pdf".into()),
+        // the media player too
+        Some(p) if p == "media" => pdf_src(url).unwrap_or_else(|| "eywa://media".into()),
         Some(p) => format!("eywa://{p}"),
         None => url.to_string(),
     }
@@ -177,6 +179,18 @@ pub fn pdf_viewer_for(u: &Url) -> Option<String> {
     }
     Some(pdf_viewer_url(u.as_str()))
 }
+/// a link to a song or a video file (.ogg, .mp3, .mp4 …, by its name): eywa's player opens it, not edge's black page
+pub fn media_viewer_for(u: &Url) -> Option<String> {
+    if !matches!(u.scheme(), "http" | "https" | "file") || u.fragment().is_some_and(|f| f.contains("eywa-raw")) {
+        return None;
+    }
+    let path = u.path().to_ascii_lowercase();
+    const EXT: &[&str] = &[".mp3", ".ogg", ".oga", ".opus", ".wav", ".flac", ".m4a", ".aac", ".weba", ".mp4", ".m4v", ".webm", ".mov", ".ogv"];
+    EXT.iter().any(|e| path.ends_with(e)).then(|| media_viewer_url(u.as_str()))
+}
+pub fn media_viewer_url(src: &str) -> String {
+    format!("eywa://media?src={}", url::form_urlencoded::byte_serialize(src.as_bytes()).collect::<String>())
+}
 pub fn pdf_viewer_url(src: &str) -> String {
     format!("eywa://pdf?src={}", url::form_urlencoded::byte_serialize(src.as_bytes()).collect::<String>())
 }
@@ -185,7 +199,7 @@ pub fn pdf_viewer_url(src: &str) -> String {
 pub fn eywa_page(u: &Url) -> String {
     let page = clean_page(format!("{}{}", u.host_str().unwrap_or("newtab"), u.path()).trim_end_matches('/'));
     // one site's settings keep which site (eywa://settings/site?host=example.com), the pdf viewer which file
-    if page == "settings/site" || page == "pdf" {
+    if page == "settings/site" || page == "pdf" || page == "media" {
         if let Some(q) = u.query().filter(|q| q.len() < 4000 && q.chars().all(|c| c.is_ascii_alphanumeric() || ".=&%:-_!~*'()".contains(c))) {
             return format!("{page}?{q}");
         }
@@ -484,8 +498,25 @@ impl Browser {
                         return false;
                     }
                 }
-                // a pdf: eywa's own viewer instead of edge's
-                if let Some(viewer) = pdf_viewer_for(u) {
+                // a song or video in a tab a page just opened for it (discord's download button and the like): that's a
+                // download. it goes into downloads (or windows' save box, if that's on) and the tab closes again
+                if media_viewer_for(u).is_some() && (crate::opened_by_page_fresh(id) || crate::NEW_TAB_REFERER.lock().contains_key(u.as_str())) && !me_nav.inner.lock().tabs.iter().any(|t| t.id == id && t.can_back) {
+                    let (me, app, target) = (me_nav.clone(), app_nav.clone(), u.clone());
+                    crate::just_opened_by_page(id);
+                    tauri::async_runtime::spawn(async move {
+                        crate::download_direct(app.clone(), me.clone(), target).await;
+                    });
+                    let (me, app) = (me_nav.clone(), app_nav.clone());
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                        if me.inner.lock().tabs.len() > 1 {
+                            me.close(&app, id);
+                        }
+                    });
+                    return false;
+                }
+                // a pdf, a song or a video file: eywa's own viewer / player instead of edge's
+                if let Some(viewer) = pdf_viewer_for(u).or_else(|| media_viewer_for(u)) {
                     let (me, app) = (me_nav.clone(), app_nav.clone());
                     tauri::async_runtime::spawn(async move {
                         let _ = me.go(&app, Some(id), &viewer);
@@ -536,11 +567,12 @@ impl Browser {
                 // the page. everything else becomes a tab, also when the site asked for a sized window
                 // (trading sites' "send trade" & co open sized windows that otherwise never showed up)
                 // pop-ups blocked for this site (settings → site → pop-ups and new windows)
+                // (pop-ups a site opens on its own are asked about / blocked in the page's script, see POPUP_JS: what
+                // gets here comes from your click, a link with target=_blank or a button, and opens like in chrome,
+                // also on sites whose pop-ups you blocked)
                 let opener = me_new.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
-                if let Some(site) = shields::site_of(&opener) {
-                    if me_new.store.settings.lock().permissions.get(&format!("{site}|popups")) == Some(&false) {
-                        return NewWindowResponse::Deny;
-                    }
+                if u.as_str() == "about:blank" && features.size().is_none() {
+                    return NewWindowResponse::Deny;
                 }
                 if features.size().is_some() && is_sign_in_popup(&u) {
                     // in its own small eywa window (windows' frame, dark, eywa's icon), not edge's popup with its address bar
@@ -550,12 +582,16 @@ impl Browser {
                         .window_features(features)
                         .title(format!("{host} · Eywa"))
                         .theme(Some(tauri::Theme::Dark))
+                        .initialization_script(SIGN_IN_JS)
                         .on_document_title_changed(move |w, t| {
                             let _ = w.set_title(&if t.trim().is_empty() { format!("{host} · Eywa") } else { format!("{} · Eywa", t.trim()) });
                         })
                         .build();
                     return match built {
-                        Ok(window) => NewWindowResponse::Create { window },
+                        Ok(window) => {
+                            crate::win::hook_popup(&window);
+                            NewWindowResponse::Create { window }
+                        }
                         Err(_) => NewWindowResponse::Allow,
                     };
                 }
@@ -565,7 +601,9 @@ impl Browser {
                 std::thread::spawn(move || {
                     let private = me.is_private(id);
                     let tor = me.inner.lock().tabs.iter().any(|t| t.id == id && t.tor);
-                    let _ = me.open_full(&app, u, true, private, tor);
+                    if let Ok(t) = me.open_full(&app, u, true, private, tor) {
+                        crate::opened_by_page(t);
+                    }
                 });
                 NewWindowResponse::Deny
             })
@@ -576,6 +614,15 @@ impl Browser {
                         me_dl.dl_recent.lock().insert(id, std::time::Instant::now());
                         me_dl.update(id, |t| t.loading = false);
                         me_dl.changed(&app_dl);
+                        // a tab a page opened only to start this download ("download the app" buttons): it goes away
+                        // again once the download runs, like in chrome. not when a page was shown in it first (it has a title then)
+                        if crate::just_opened_by_page(id) && { let g = me_dl.inner.lock(); g.tabs.len() > 1 && g.tabs.iter().any(|t| t.id == id && !t.can_back && t.title.is_empty()) } {
+                            let (b, a) = (me_dl.clone(), app_dl.clone());
+                            std::thread::spawn(move || {
+                                std::thread::sleep(std::time::Duration::from_millis(400));
+                                b.close(&a, id);
+                            });
+                        }
                         // an extension from the chrome web store / edge add-ons ("Add to Chrome"): install it instead
                         if let Some(ext_id) = crx_id(url.as_str()) {
                             let (a, b) = (app_dl.clone(), me_dl.clone());
@@ -864,7 +911,7 @@ pub fn app_base(_app: &AppHandle) -> Url {
     Url::parse(s).unwrap()
 }
 
-fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
+pub fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
     let clean: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
     let clean = if clean.trim().is_empty() { "download".to_string() } else { clean };
     let mut p = dir.join(&clean);
@@ -1013,6 +1060,16 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
                 }
             }
             // a pdf whose address doesn't end in .pdf (download links, "?file=…"): eywa's viewer too
+            // a song or video that opened as a file without its name in the address: eywa's player
+            if v["p"].as_str().is_some_and(|p| p.starts_with("audio/") || p.starts_with("video/")) {
+                let here = me2.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
+                if here.starts_with("http") && !here.contains("eywa-raw") {
+                    let (me, app) = (me2.clone(), app2.clone());
+                    tauri::async_runtime::spawn(async move {
+                        let _ = me.go(&app, Some(id), &media_viewer_url(&here));
+                    });
+                }
+            }
             if v["p"].as_str() == Some("application/pdf") {
                 let here = me2.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
                 if here.starts_with("http") && !here.contains("eywa-raw") {
@@ -1068,6 +1125,10 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
 static POPUP_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// a window.open that is a sign-in / payment confirmation, which needs to stay a real popup
+/// sign-in windows: no edge passkey box under the login field (it can't take eywa's look there). signing in with a
+/// passkey still works through the site's own button and windows hello
+const SIGN_IN_JS: &str = r#"(function(){var C=navigator.credentials;if(!C||!window.PublicKeyCredential||window.__eywaPkOff)return;window.__eywaPkOff=1;var G=C.get.bind(C);C.get=function(o){if(o&&o.mediation==='conditional'){return new Promise(function(res,rej){if(o.signal)o.signal.addEventListener('abort',function(){rej(new DOMException('The operation was aborted.','AbortError'))})})}return G(o)};try{PublicKeyCredential.isConditionalMediationAvailable=function(){return Promise.resolve(false)}}catch(e){}})();"#;
+
 pub fn is_sign_in_popup(u: &Url) -> bool {
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
     let path = u.path().to_ascii_lowercase();

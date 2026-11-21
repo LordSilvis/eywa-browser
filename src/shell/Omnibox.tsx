@@ -65,10 +65,15 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     }
   }, [tab?.id]);
 
+  const selRef = useRef(0);
+  selRef.current = sel;
   const show = (list: Item[], s: number) => {
     if (!box.current || !list.length) return hide();
     open.current = true;
-    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current }, box.current, box.current.offsetWidth, Math.min(list.length, 10) * 46 + 18, "left");
+    // row height of the list's style (make it yours → address bar list)
+    const style = customOf(settings).suggestStyle ?? "brave";
+    const rowH = style === "compact" ? 36 : style === "cards" ? 50 : 46;
+    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current, style }, box.current, box.current.offsetWidth, Math.min(list.length, 10) * rowH + (style === "cards" ? 14 : 18), "left");
   };
 
   const hide = () => {
@@ -154,6 +159,11 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     () =>
       on<{ type: string; index: number }>("overlay-msg", (m) => {
         if (m.type === "pick" && items[m.index]) choose(items[m.index]);
+        // the mouse over a row picks it (enter then goes there), like brave; it stays when the mouse leaves
+        if (m.type === "hover" && items[m.index] && m.index !== selRef.current) {
+          setSel(m.index);
+          show(items, m.index);
+        }
       }),
     [items, settings],
   );

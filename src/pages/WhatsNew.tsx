@@ -27,6 +27,18 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
+    id: "popfix",
+    card: "Pop-ups & downloads",
+    title: ["New tabs and", "downloads work again"],
+    text: "Buttons that open a new tab after your click open it again, also when the page waits a moment before it does. Pop-ups a page opens on its own ask again: block, allow once or always allow. And a tab a page opens just for a download (Discord's download button) now stays until the file is saved, then closes, so the download doesn't stop halfway anymore.",
+    steps: ["Click something that opens a new tab: it opens.", "A page opens a pop-up by itself: Eywa asks under the address bar.", "Download from Discord: the file lands in Downloads."],
+    tip: "Changed your mind about a site? Its pop-up setting is in the site settings.",
+    try: { label: "Site settings", run: go("eywa://settings/privacy") },
+    tint: ["#0b2a3a", "#05080e"],
+    shot: "/whatsnew/popups.jpg",
+    focus: "20% 20%",
+  },
+  {
     id: "redcursor",
     card: "Red & the cursor",
     title: ["Red themes", "and a comet cursor"],

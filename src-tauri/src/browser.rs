@@ -616,12 +616,9 @@ impl Browser {
                         me_dl.changed(&app_dl);
                         // a tab a page opened only to start this download ("download the app" buttons): it goes away
                         // again once the download runs, like in chrome. not when a page was shown in it first (it has a title then)
+                        // (not closed right away: that stopped the download with it. it goes once the download is done)
                         if crate::just_opened_by_page(id) && { let g = me_dl.inner.lock(); g.tabs.len() > 1 && g.tabs.iter().any(|t| t.id == id && !t.can_back && t.title.is_empty()) } {
-                            let (b, a) = (me_dl.clone(), app_dl.clone());
-                            std::thread::spawn(move || {
-                                std::thread::sleep(std::time::Duration::from_millis(400));
-                                b.close(&a, id);
-                            });
+                            crate::CLOSE_AFTER_DL.lock().insert(id);
                         }
                         // an extension from the chrome web store / edge add-ons ("Add to Chrome"): install it instead
                         if let Some(ext_id) = crx_id(url.as_str()) {
@@ -674,6 +671,16 @@ impl Browser {
                             }
                         }
                         me_dl.emit_all(&app_dl, "downloads", me_dl.download_log.lock().clone());
+                        // the tab a page opened only for this download goes away now
+                        if crate::CLOSE_AFTER_DL.lock().remove(&id) {
+                            let (b, a) = (me_dl.clone(), app_dl.clone());
+                            std::thread::spawn(move || {
+                                std::thread::sleep(std::time::Duration::from_millis(300));
+                                if b.inner.lock().tabs.len() > 1 {
+                                    b.close(&a, id);
+                                }
+                            });
+                        }
                     }
                     _ => {}
                 }

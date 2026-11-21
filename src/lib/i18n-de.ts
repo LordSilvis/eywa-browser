@@ -1132,6 +1132,14 @@ export const DE: Record<string, string> = {
   "Clicks with": "Klickt mit",
   "Pointer": "Zeiger",
   "Xmas": "X-Mas",
+  "Pop-ups & downloads": "Pop-ups & Downloads",
+  "New tabs and": "Neue Tabs und",
+  "downloads work again": "Downloads gehen wieder",
+  "Buttons that open a new tab after your click open it again, also when the page waits a moment before it does. Pop-ups a page opens on its own ask again: block, allow once or always allow. And a tab a page opens just for a download (Discord's download button) now stays until the file is saved, then closes, so the download doesn't stop halfway anymore.": "Buttons, die nach deinem Klick einen neuen Tab öffnen, öffnen ihn wieder, auch wenn die Seite kurz wartet. Pop-ups, die eine Seite von selbst öffnet, fragen wieder: blockieren, einmal erlauben oder immer erlauben. Und ein Tab, den eine Seite nur für einen Download öffnet (Discords Download-Button), bleibt jetzt, bis die Datei gespeichert ist, und schließt sich dann, so bricht der Download nicht mehr mittendrin ab.",
+  "Click something that opens a new tab: it opens.": "Klick auf etwas, das einen neuen Tab öffnet: er geht auf.",
+  "A page opens a pop-up by itself: Eywa asks under the address bar.": "Eine Seite öffnet von selbst ein Pop-up: Eywa fragt unter der Adressleiste.",
+  "Download from Discord: the file lands in Downloads.": "Lade etwas von Discord: die Datei landet in Downloads.",
+  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Doch anders entschieden? Die Pop-up-Einstellung einer Seite steht in den Seiteneinstellungen.",
 };
 
 /** text with something in it (a site, a name): english pattern → german. $1, $2 = the parts */

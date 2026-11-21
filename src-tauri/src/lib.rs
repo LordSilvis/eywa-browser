@@ -193,7 +193,8 @@ function W(){return window.chrome&&chrome.webview}
 function abs(x){try{return new URL(String(x),location.href).href}catch(e){return String(x)}}
 function send(x,user){try{W().postMessage(JSON.stringify({__eywa:'popup',url:abs(x),user:!!user}))}catch(e){}}
 function stub(user,f){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){if(!x||String(x)==='about:blank'||w.closed)return;if(W()&&!(f&&/width|height/i.test(String(f))))send(x,user);else o.call(window,abs(x),'_blank',f||'')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});return w}
-window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
+var last=0;['pointerdown','pointerup','click','keydown','touchend'].forEach(function(ev){window.addEventListener(ev,function(e){if(e.isTrusted)last=Date.now()},true)});
+window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive||ua.hasBeenActive&&Date.now()-last<5000;else act=Date.now()-last<5000;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
 
 /// finds a site's "please turn off your ad blocker" box: a big box on top of the page (fixed / absolute or a
 /// dialog) whose text says so. looks four times in the first 16 seconds, when the page is idle, and only at the
@@ -1114,6 +1115,7 @@ async fn is_pinned(wv: Webview) -> R<bool> {
 }
 
 /// a site icon shrunk to 32 px (png). tab icons travel with every tab update to the frame, so they must stay tiny
+#[cfg(windows)]
 pub fn small_icon(bytes: &[u8]) -> Option<Vec<u8>> {
     let img = image::load_from_memory(bytes).ok()?;
     let img = if img.width() > 32 || img.height() > 32 { img.resize(32, 32, image::imageops::FilterType::Triangle) } else { img };
@@ -1878,6 +1880,10 @@ pub async fn download_direct(app: AppHandle, b: std::sync::Arc<Browser>, u: Url)
 pub fn just_opened_by_page(tab: u32) -> bool {
     OPENED_BY_PAGE.lock().remove(&tab).is_some_and(|t| t.elapsed().as_secs() < 30)
 }
+
+/// tabs a page opened only for a download: they close once the download is done (closing them right away
+/// stopped the download, the webview it belongs to was gone)
+pub static CLOSE_AFTER_DL: Lazy<Mutex<std::collections::HashSet<u32>>> = Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
 
 /// pop-ups waiting for an answer: id → (tab, address, site)
 static POPUPS: Lazy<Mutex<std::collections::HashMap<u64, (u32, String, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));

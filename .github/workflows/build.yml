@@ -185,11 +185,13 @@ jobs:
           else
             echo '{"bundle":{"createUpdaterArtifacts":false}}' > src-tauri/tauri.release.json
           fi
-          npx tauri build --bundles appimage,deb --config src-tauri/tauri.release.json || npx tauri build --bundles deb --config src-tauri/tauri.release.json
+          # appimage runs on any distro (and updates itself), .deb for ubuntu / debian / mint / pop!_os, .rpm for fedora / opensuse / rhel
+          npx tauri build --bundles appimage,deb,rpm --config src-tauri/tauri.release.json || npx tauri build --bundles deb,rpm --config src-tauri/tauri.release.json
           mkdir -p out
           cp src-tauri/target/release/bundle/appimage/*.AppImage out/ 2>/dev/null || true
           cp src-tauri/target/release/bundle/appimage/*.AppImage.sig out/ 2>/dev/null || true
           cp src-tauri/target/release/bundle/deb/*.deb out/ 2>/dev/null || true
+          cp src-tauri/target/release/bundle/rpm/*.rpm out/ 2>/dev/null || true
           ls -la out
       - uses: actions/upload-artifact@v7
         with:

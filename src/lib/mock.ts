@@ -3,6 +3,7 @@
 import type { Bookmark, Extension, HistoryItem, Settings, Tab } from "./api";
 import { fakeEmit } from "./api";
 import ICONS from "./mock-icons.json";
+import { STYLES } from "./custom";
 /** dev preview only: the sites' icons, so screenshots show them like the real browser does */
 const mockIcon = (host: string): string | undefined => (ICONS as Record<string, string>)[host.replace(/^www\./, "")] ?? (host.startsWith("eywa") ? "/eywa.png" : undefined);
 
@@ -12,6 +13,14 @@ function qs(k: string) {
   return new URLSearchParams(location.search).get(k);
 }
 const settings: Settings = { search: "google", shields: true, shields_off: [], sidebar_collapsed: false, show_bookmarks_bar: true, restore_session: true, block_trackers: true, theme: qs("theme") ?? "comet", tabs: (qs("tabs") as Settings["tabs"]) ?? "top", show_stats: qs("stats") !== "0", show_home: false, memory_saver: true, site_theme: "auto", block_cookie_banners: true, compact: qs("compact") === "1", permissions: { "youtube.com|camera": false }, workspaces: [{ id: 1, name: "Home", icon: "house" }, { id: 2, name: "School", icon: "book" }, { id: 3, name: "Games", icon: "game" }], panels: ["https://discord.com/app", "https://open.spotify.com"], show_sidebar: true, welcomed: qs("welcomed") !== "0", clear_on_exit: false, animations: "lively", strip_tracking: true, search_suggestions: true, gpc: true, third_party_cookies: "private", focus_ring: false, swipe_nav: true, copy_toast: true, hw_accel: true, languages: ["de-DE", "de", "en"], translate: true, translate_to: "de", custom: {} };
+// screenshots of a browser style: ?style=brave (its frame, the colours come from ?theme=)
+{
+  const st = STYLES.find((x) => x.id === qs("style"));
+  if (st) {
+    settings.custom = { ...st.set, accent: null, style: st.id };
+    if (st.layout && !qs("tabs")) settings.tabs = st.layout;
+  }
+}
 const mk = (id: number, url: string, title: string, extra: Partial<Tab> = {}): Tab => ({ id, url, title, favicon: (() => { try { return mockIcon(new URL(url).hostname) ?? null; } catch { return null; } })(), loading: false, canBack: id % 2 === 0, canForward: false, blocked: 0, zoom: 1, pinned: false, audible: false, muted: false, private: false, asleep: false, workspace: 1, ...extra });
 const tabs: Tab[] = [
   mk(1, "https://eywa.lol/", "eywa.lol", { pinned: true }),
@@ -290,7 +299,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "update_check":
         return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
       case "app_info":
-        return { version: "0.10.24", os: "windows" };
+        return { version: "0.10.25", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

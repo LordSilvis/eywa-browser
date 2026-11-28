@@ -343,7 +343,8 @@ impl Store {
         let db = self.db.lock();
         let like = format!("%{}%", q.replace('%', "").replace('_', ""));
         let Ok(mut st) = db.prepare(
-            "SELECT MIN(id), url, MAX(title), MAX(at), COUNT(*) c FROM history WHERE (url LIKE ?1 OR title LIKE ?1) GROUP BY url ORDER BY (url LIKE ?3) DESC, c DESC, MAX(at) DESC LIMIT ?2",
+            // only the last 40 000 visits: a big imported history made this slow on every key
+            "SELECT MIN(id), url, MAX(title), MAX(at), COUNT(*) c FROM history WHERE id > (SELECT IFNULL(MAX(id), 0) - 40000 FROM history) AND (url LIKE ?1 OR title LIKE ?1) GROUP BY url ORDER BY (url LIKE ?3) DESC, c DESC, MAX(at) DESC LIMIT ?2",
         ) else {
             return vec![];
         };
@@ -361,21 +362,27 @@ impl Store {
         if lower.is_empty() {
             return vec![];
         }
-        let db = self.db.lock();
-        let Ok(mut st) = db.prepare("SELECT url, at FROM history WHERE url LIKE '%q=%' OR url LIKE '%query=%' OR url LIKE '%search_query=%' OR url LIKE '%p=%' OR url LIKE '%text=%' ORDER BY at DESC LIMIT 3000") else {
-            return vec![];
-        };
-        let rows: Vec<(String, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map(|it| it.flatten().collect()).unwrap_or_default();
+        // the search words in your history are read once and kept for a minute, not on every key you type
+        static TERMS: once_cell::sync::Lazy<parking_lot::Mutex<(Option<std::time::Instant>, Vec<(String, i64)>)>> = once_cell::sync::Lazy::new(|| parking_lot::Mutex::new((None, vec![])));
+        let fresh = TERMS.lock().0.map(|t| t.elapsed() < std::time::Duration::from_secs(60)).unwrap_or(false);
+        if !fresh {
+            let db = self.db.lock();
+            let Ok(mut st) = db.prepare("SELECT url, at FROM history WHERE url LIKE '%q=%' OR url LIKE '%query=%' OR url LIKE '%search_query=%' OR url LIKE '%p=%' OR url LIKE '%text=%' ORDER BY at DESC LIMIT 3000") else {
+                return vec![];
+            };
+            let rows: Vec<(String, i64)> = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map(|it| it.flatten().collect()).unwrap_or_default();
+            let terms: Vec<(String, i64)> = rows.into_iter().filter_map(|(u, at)| search_term(&u).map(|t| (t, at))).collect();
+            *TERMS.lock() = (Some(std::time::Instant::now()), terms);
+        }
         let mut seen: std::collections::HashMap<String, (String, usize, i64)> = std::collections::HashMap::new();
-        for (u, at) in rows {
-            let Some(term) = search_term(&u) else { continue };
+        for (term, at) in TERMS.lock().1.iter() {
             let key = term.to_lowercase();
             if !key.starts_with(&lower) && !key.split_whitespace().any(|w| w.starts_with(&lower)) {
                 continue;
             }
-            let e = seen.entry(key).or_insert((term, 0, at));
+            let e = seen.entry(key).or_insert((term.clone(), 0, *at));
             e.1 += 1;
-            e.2 = e.2.max(at);
+            e.2 = e.2.max(*at);
         }
         let mut v: Vec<(String, usize, i64)> = seen.into_values().collect();
         v.sort_by(|a, b| b.1.cmp(&a.1).then(b.2.cmp(&a.2)));

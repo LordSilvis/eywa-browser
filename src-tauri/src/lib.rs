@@ -126,7 +126,9 @@ pub fn page_init_js(s: &store::Settings) -> String {
     if s.custom["dnt"].as_bool() == Some(true) {
         js.push_str("try{Object.defineProperty(Navigator.prototype,'doNotTrack',{get:()=>'1',configurable:true})}catch(e){};");
     }
-    js.push_str("document.addEventListener('contextmenu',function(e){try{var s='';var l=document.elementsFromPoint(e.clientX,e.clientY);for(var i=0;i<l.length&&i<12;i++){var el=l[i];if(el.tagName==='IMG'&&(el.currentSrc||el.src)){s=el.currentSrc||el.src;break}}window.__eywaCtxImg=s.length<4e6?s:''}catch(_){}},true);");
+    // the picture under the mouse, also when it isn't a plain <img> on top: a picture under a see-through layer,
+    // inside a link or a web component (shadow dom), an <svg> <image>, a video's poster, or a css background picture
+    js.push_str("document.addEventListener('contextmenu',function(e){try{var s='',x=e.clientX,y=e.clientY;var pick=function(el){if(!el||!el.tagName)return '';var t=el.tagName;if(t==='IMG')return el.currentSrc||el.src||'';if(t==='image'||t==='IMAGE'){var h=el.href&&el.href.baseVal||el.getAttribute('href')||el.getAttribute('xlink:href')||'';try{return h?new URL(h,location.href).href:''}catch(_){return ''}}if(t==='VIDEO'&&el.poster)return el.poster;if(t==='PICTURE'){var im=el.querySelector('img');return im?(im.currentSrc||im.src||''):''}var b=getComputedStyle(el).backgroundImage;if(b&&b!=='none'){var m=/url\\(\\s*['\"]?([^'\")]+)['\"]?\\s*\\)/.exec(b);if(m&&!/^data:image\\/svg/.test(m[1])){var r=el.getBoundingClientRect();if(r.width>=24&&r.height>=24){try{return new URL(m[1],location.href).href}catch(_){}}}}return ''};var look=function(root,d){var l=root.elementsFromPoint(x,y);for(var i=0;i<l.length&&i<40&&!s;i++){var el=l[i];if(el===document.body||el===document.documentElement)break;s=pick(el);if(!s&&el.shadowRoot&&d<4&&el.shadowRoot.elementsFromPoint)look(el.shadowRoot,d+1)}};look(document,0);window.__eywaCtxImg=s.length<4e6?s:''}catch(_){window.__eywaCtxImg=''}},true);");
     if s.focus_ring {
         js.push_str("(function(){var s=document.createElement('style');s.textContent=':focus{outline:2px solid #4c9dff!important;outline-offset:2px!important;border-radius:2px}';(document.head||document.documentElement).appendChild(s);document.addEventListener('DOMContentLoaded',function(){document.head&&document.head.appendChild(s)})})();");
     }
@@ -1294,12 +1296,19 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
     }
     *PANEL.lock() = panel.clone();
     let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "pwfill" | "pkfill"));
-    {
+    // the same place as now (the address bar's list on every key): nothing to move, only the new content.
+    // moving the layer re-lays out every webview, which made typing in the address bar lag
+    let moved = {
         let mut g = b.inner.lock();
+        let r = &g.overlay_rect;
+        let same = g.overlay && (r.x - x).abs() < 0.5 && (r.y - y).abs() < 0.5 && (r.w - w).abs() < 0.5 && (r.h - h).abs() < 0.5;
         g.overlay = true;
         g.overlay_rect = Bounds { x, y, w, h };
+        !same
+    };
+    if moved {
+        b.apply_layout(&app);
     }
-    b.apply_layout(&app);
     b.emit_all(&app, "panel", panel);
     // menus take the keyboard (esc closes, a click elsewhere closes). suggestions leave it in the address bar
     if takes_focus {
@@ -1369,50 +1378,63 @@ async fn suggest(wv: Webview, b: B<'_>, q: String) -> R<Value> {
     if q.is_empty() {
         return Ok(json!({ "local": [], "search": [] }));
     }
-    let lower = q.to_lowercase();
-    let mut local: Vec<Value> = vec![];
-    for bm in b.store.bookmarks() {
-        if local.len() >= 3 {
-            break;
-        }
-        if bm.url.to_lowercase().contains(&lower) || bm.title.to_lowercase().contains(&lower) {
-            local.push(json!({ "url": bm.url, "title": bm.title, "kind": "bookmark" }));
-        }
-    }
-    // what you searched before, like other browsers (a clock in the list)
-    let past = b.store.past_searches(&q, 3);
-    for h in b.store.history_often(&q, 8) {
-        if local.len() >= 6 {
-            break;
-        }
-        if local.iter().any(|x| x["url"] == h.url.as_str()) {
-            continue;
-        }
-        local.push(json!({ "url": h.url, "title": h.title, "kind": "history" }));
-    }
-    // search suggestions (duckduckgo's public endpoint, nothing but the typed text is sent)
-    let mut search: Vec<String> = vec![];
-    let wanted = b.store.settings.lock().search_suggestions;
-    if wanted && q.len() < 120 && !q.contains("://") {
-        let url = format!("https://duckduckgo.com/ac/?q={}&type=list", urlencode(&q));
-        if let Ok(r) = HTTP.get(url).send().await {
-            if let Ok(v) = r.json::<Value>().await {
-                if let Some(arr) = v.get(1).and_then(|a| a.as_array()) {
-                    search = arr.iter().filter_map(|s| s.as_str().map(String::from)).filter(|s| s.to_lowercase() != lower && !past.iter().any(|p| p.to_lowercase() == s.to_lowercase())).take(6).collect();
-                }
+    // your bookmarks, past searches and history: the database work runs off the async threads (it used to block
+    // them on every key you typed, so everything else waited too), and the web suggestions come separately
+    // (suggest_web), so the list shows your own things right away instead of waiting for the network
+    let store = b.store.clone();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        let lower = q.to_lowercase();
+        let mut local: Vec<Value> = vec![];
+        for bm in store.bookmarks() {
+            if local.len() >= 3 {
+                break;
+            }
+            if bm.url.to_lowercase().contains(&lower) || bm.title.to_lowercase().contains(&lower) {
+                local.push(json!({ "url": bm.url, "title": bm.title, "kind": "bookmark" }));
             }
         }
-    }
-    // each site's icon, if Eywa has seen it before
-    let hosts: Vec<String> = local.iter().filter_map(|x| x["url"].as_str().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(String::from))).collect();
-    let icons = b.store.icons(&hosts);
-    for x in local.iter_mut() {
-        let host = x["url"].as_str().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
-        if let Some(i) = icons.get(&host) {
-            x["icon"] = json!(i);
+        // what you searched before, like other browsers (a clock in the list)
+        let past = store.past_searches(&q, 3);
+        for h in store.history_often(&q, 8) {
+            if local.len() >= 6 {
+                break;
+            }
+            if local.iter().any(|x| x["url"] == h.url.as_str()) {
+                continue;
+            }
+            local.push(json!({ "url": h.url, "title": h.title, "kind": "history" }));
         }
+        // each site's icon, if Eywa has seen it before
+        let hosts: Vec<String> = local.iter().filter_map(|x| x["url"].as_str().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(String::from))).collect();
+        let icons = store.icons(&hosts);
+        for x in local.iter_mut() {
+            let host = x["url"].as_str().and_then(|u| url::Url::parse(u).ok()).and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+            if let Some(i) = icons.get(&host) {
+                x["icon"] = json!(i);
+            }
+        }
+        json!({ "local": local, "search": [], "past": past })
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+/// search suggestions while you type (duckduckgo's public endpoint, nothing but the typed text is sent). on its
+/// own so a slow answer never holds up the rest of the list
+#[tauri::command]
+async fn suggest_web(wv: Webview, b: B<'_>, q: String) -> R<Vec<String>> {
+    guard(&wv)?;
+    let q = q.trim().to_string();
+    let wanted = b.store.settings.lock().search_suggestions;
+    if !wanted || q.is_empty() || q.len() >= 120 || q.contains("://") {
+        return Ok(vec![]);
     }
-    Ok(json!({ "local": local, "search": search, "past": past }))
+    let lower = q.to_lowercase();
+    let url = format!("https://duckduckgo.com/ac/?q={}&type=list", urlencode(&q));
+    let r = tokio::time::timeout(Duration::from_millis(2500), async { HTTP.get(url).send().await?.json::<Value>().await }).await;
+    let Ok(Ok(v)) = r else { return Ok(vec![]) };
+    Ok(v.get(1).and_then(|a| a.as_array()).map(|arr| arr.iter().filter_map(|s| s.as_str().map(String::from)).filter(|s| s.to_lowercase() != lower).take(6).collect()).unwrap_or_default())
 }
 
 /// the icon windows shows for a file (explorer's, like brave's download list), as a data: url. none: the list
@@ -2742,7 +2764,7 @@ async fn ext_set(wv: Webview, app: AppHandle, b: B<'_>, id: String, on: Option<b
         win::ext_set(&t, name, on, move |ok| {
             let _ = tx.send(ok);
         });
-        let _ = rx.recv_timeout(Duration::from_secs(10));
+        let _ = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10))).await;
     }
     match on {
         Some(v) => {
@@ -2774,7 +2796,7 @@ async fn clear_data(wv: Webview, app: AppHandle, b: B<'_>, cookies: bool, cache:
     win::clear_data(&t, cookies, cache, move |ok| {
         let _ = tx.send(ok);
     });
-    Ok(rx.recv_timeout(Duration::from_secs(30)).unwrap_or(false))
+    Ok(tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(30)).unwrap_or(false)).await.unwrap_or(false))
 }
 
 /// windows doesn't let apps make themselves the default browser: this opens the right page in windows settings
@@ -3081,7 +3103,8 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
     win::ext_list(&t, move |l| {
         let _ = tx.send(l);
     });
-    let live = rx.recv_timeout(Duration::from_secs(10)).unwrap_or_default();
+    // waiting for webview2 happens off the async threads (it used to hold one of them for up to 10 s)
+    let live = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(10)).unwrap_or_default()).await.unwrap_or_default();
     // WebView2 may name it in another language: match loosely, and if it really isn't there, load it now
     let norm = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
     let (want, first) = (norm(&e.name), norm(e.name.split([' ', '-', ':', '|']).next().unwrap_or("")));
@@ -3098,7 +3121,7 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
             win::ext_add(&t, folder, move |r| {
                 let _ = tx.send(r);
             });
-            rx.recv_timeout(Duration::from_secs(15)).map_err(|_| "the extension didn't load in time, try again".to_string())??
+            tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(15))).await.map_err(|e| e.to_string())?.map_err(|_| "the extension didn't load in time, try again".to_string())??
         }
     };
     let url = Url::parse(&format!("chrome-extension://{wid}/{rel}")).map_err(|e| e.to_string())?;
@@ -3132,8 +3155,24 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
             p
         }
     };
+    // the menu it was picked from closes now and the page under it gets the focus back, which closes an open
+    // popup (win.rs, GotFocus): not this one, it just opened. and it takes the focus once that has settled
+    *EXT_SHOWN.lock() = Some(std::time::Instant::now());
+    {
+        let p2 = p.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            let _ = p2.set_focus();
+        });
+    }
     fit_ext_popup(p, x, y);
     Ok(())
+}
+
+/// when the extension popup was opened (a focus change right after that doesn't close it)
+static EXT_SHOWN: Lazy<Mutex<Option<std::time::Instant>>> = Lazy::new(|| Mutex::new(None));
+pub fn ext_popup_just_opened() -> bool {
+    EXT_SHOWN.lock().map(|t| t.elapsed() < Duration::from_millis(900)).unwrap_or(false)
 }
 
 /// the size an extension popup's page wants: its content laid out at its natural width
@@ -3411,15 +3450,21 @@ pub fn run() {
                 }
             });
 
-            // blocked-counters are sent in batches, a few times a second
+            // changes to the tab list that came in a burst go out together every 50 ms; the session is written,
+            // blocked-counters counted and the ambient colour read every 400 / 800 ms
             let b = browser.clone();
             let h = handle.clone();
             std::thread::spawn(move || {
                 let mut n = 0u32;
+                let mut tick = 0u32;
                 let mut last = b.store.stats.lock().blocked;
                 loop {
-                    std::thread::sleep(Duration::from_millis(400));
+                    std::thread::sleep(Duration::from_millis(50));
                     b.flush_dirty(&h);
+                    tick += 1;
+                    if tick % 8 != 0 {
+                        continue;
+                    }
                     b.flush_session();
                     n += 1;
                     // ambient mode: the frame takes the colour of the video in the active tab
@@ -3632,6 +3677,7 @@ pub fn run() {
             overlay_close,
             overlay_msg,
             suggest,
+            suggest_web,
             site_icons,
             settings_get,
             settings_set,

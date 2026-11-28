@@ -99,21 +99,37 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     show(list, 0);
     setItems(list);
     setSel(0);
-    try {
-      const s = await invoke<Suggestions>("suggest", { q });
-      if (my !== seq.current) return;
-      list = [
+    // your own things first (fast), the search engine's suggestions join when they come
+    const build = (s: Suggestions, web: string[]) =>
+      [
         ...head,
         first,
         // what you searched before (a clock, like other browsers), then the sites you open most
         ...(src.history === false ? [] : (s.past ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase()).map((x): Item => ({ kind: "past", label: x, input: x }))),
         ...s.local.filter((l) => (l.kind === "history" ? src.history !== false : src.bookmarks !== false)).map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
-        ...s.search.filter((x) => x !== q).map((x): Item => ({ kind: "search", label: x, input: x })),
+        ...web.filter((x) => x !== q && !(s.past ?? []).some((p) => p.toLowerCase() === x.toLowerCase())).map((x): Item => ({ kind: "search", label: x, input: x })),
       ]
         .slice(0, 9 - ask.length)
         .concat(ask);
-      setItems(list);
-      show(list, 0);
+    const same = (a: Item[], b: Item[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.label === b[i].label && x.input === b[i].input);
+    try {
+      const webP = invoke<string[]>("suggest_web", { q }).catch(() => [] as string[]);
+      const s = await invoke<Suggestions>("suggest", { q });
+      if (my !== seq.current) return;
+      const mine = build(s, []);
+      if (!same(mine, list)) {
+        list = mine;
+        setItems(list);
+        show(list, 0);
+      }
+      const web = await webP;
+      if (my !== seq.current || !web.length) return;
+      const all = build(s, web);
+      if (!same(all, list)) {
+        list = all;
+        setItems(list);
+        show(list, 0);
+      }
     } catch {
       /* suggestions are optional */
     }

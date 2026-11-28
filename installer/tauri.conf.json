@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Eywa Installer",
   "mainBinaryName": "eywa-installer",
-  "version": "0.10.24",
+  "version": "0.10.25",
   "identifier": "lol.eywa.installer",
   "build": {
     "frontendDist": "./ui"

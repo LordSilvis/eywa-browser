@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 import { CheckCircle, CircleNotch } from "@phosphor-icons/react";
 import { invoke } from "@/lib/api";
+import type { BrowserLook } from "@/lib/custom";
+import { styleFor } from "@/lib/looklike";
 
 export type Source = { id: string; browser: string; profile: string; bookmarks: boolean; history: boolean; extensions: number; icon?: string | null };
 type Result = { bookmarks: number; history: number; extensions: number };
@@ -26,13 +28,14 @@ function plural(n: number, one: string, many: string) {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
-export function ImportFrom({ compact, big, onDone }: { compact?: boolean; big?: boolean; onDone?: (r: Result) => void }) {
+export function ImportFrom({ compact, big, onDone, onLook }: { compact?: boolean; big?: boolean; onDone?: (r: Result) => void; onLook?: (id: BrowserLook) => void }) {
   const [list, setList] = useState<Source[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [what, setWhat] = useState({ bookmarks: true, history: true, extensions: true });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Record<string, Result>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [looked, setLooked] = useState<string | null>(null);
 
   useEffect(() => {
     invoke<Source[]>("import_sources")
@@ -124,6 +127,24 @@ export function ImportFrom({ compact, big, onDone }: { compact?: boolean; big?: 
         <p className="mt-3 text-[12.5px] text-fg/60">
           Done: {plural(result.bookmarks, "bookmark", "bookmarks")}, {plural(result.history, "page", "pages")} of history{result.extensions ? `, ${plural(result.extensions, "extension", "extensions")}` : ""}. Things you already had were skipped.
         </p>
+      )}
+      {/* after the import: the frame and colours of the browser you came from, in one click */}
+      {result && onLook && src && styleFor(src.id) && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: "rgb(var(--fg) / 0.04)" }}>
+          <Badge id={src.id} name={src.browser} icon={src.icon} size={22} />
+          <span className="min-w-0 flex-1 text-[12.5px] text-fg/65">{looked === src.id ? "Done. Change it any time in Settings → Customize." : `Miss ${src.browser.replace(/^(Google|Microsoft) /, "")}? Eywa can look and feel like it: its tabs, address bar and colours.`}</span>
+          {looked !== src.id && (
+            <button
+              className="btn"
+              onClick={() => {
+                onLook(styleFor(src.id)!);
+                setLooked(src.id);
+              }}
+            >
+              Make it feel like {src.browser.replace(/^(Google|Microsoft) /, "")}
+            </button>
+          )}
+        </div>
       )}
       {err && <p className="mt-3 text-[12.5px] text-red-400">{err}</p>}
       <p className="mt-3 text-[11.5px] text-fg/40">Passwords aren't imported. Close the other browser first if the history doesn't come over.</p>

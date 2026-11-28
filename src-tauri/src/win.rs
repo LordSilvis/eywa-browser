@@ -951,9 +951,12 @@ mod imp {
                 let b = b.clone();
                 let _ = controller.add_GotFocus(
                     &FocusChangedEventHandler::create(Box::new(move |_, _| {
-                        // a click into a page closes an open extension popup
-                        if let Some(p) = app.get_webview("extpopup") {
-                            let _ = p.hide();
+                        // a click into a page closes an open extension popup (not one that is just opening: the
+                        // menu it came from closing hands the focus to the page for a moment)
+                        if !crate::ext_popup_just_opened() {
+                            if let Some(p) = app.get_webview("extpopup") {
+                                let _ = p.hide();
+                            }
                         }
                         // … and a glance card (the frame hides its bar)
                         if let Some(g) = app.get_webview("glance") {

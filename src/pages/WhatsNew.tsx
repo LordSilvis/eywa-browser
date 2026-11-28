@@ -27,6 +27,18 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
+    id: "oldbrowser",
+    card: "Like your old browser",
+    title: ["Feels like the browser", "you came from"],
+    text: "Coming from Brave, Chrome, Firefox, Zen or Comet? Their colours are now themes, dark and light, and picking a browser style brings its colours along. The Brave style looks much more like Brave now: flat tabs with lines between them and the address bar as a dark box in the middle. After importing your bookmarks, Eywa offers to look like the browser you came from in one click. Right-click on pictures finds more of them too (pictures behind see-through layers or set as a background), and Linux gets an .rpm for Fedora and openSUSE.",
+    steps: ["Settings → Themes: “Like your old browser”.", "Or Settings → Make it yours: pick a browser style.", "Importing from Brave & co: “Make it feel like Brave”."],
+    tip: "Change the colours any time, the style stays.",
+    try: { label: "Themes", run: go("eywa://settings/appearance") },
+    tint: ["#2a1410", "#0b0a0c"],
+    shot: "/whatsnew/oldbrowser.jpg",
+    focus: "40% 30%",
+  },
+  {
     id: "popfix",
     card: "Pop-ups & downloads",
     title: ["New tabs and", "downloads work again"],

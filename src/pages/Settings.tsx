@@ -57,6 +57,7 @@ import { LANGUAGES, langName } from "@/lib/pagemenu";
 import { CometMark, Switch } from "@/lib/ui";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
+import { lookLike } from "@/lib/looklike";
 import { SiteSettings } from "./SiteSettings";
 import { PasswordManager } from "./Passwords";
 import { UI_LANGS, uiLang, uiLangName } from "@/lib/i18n";
@@ -376,6 +377,7 @@ function Row({
 /** "import from another browser": a row that opens up */
 function ImportRow() {
   const [open, setOpen] = useState(false);
+  const [s, set] = useSettings();
   return (
     <div>
       <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => setOpen(!open)}>
@@ -384,7 +386,7 @@ function ImportRow() {
       </button>
       {open && (
         <div className="px-4 pb-4">
-          <ImportFrom />
+          <ImportFrom onLook={(id) => { const p = s && lookLike(s, id); if (p) set(p); }} />
         </div>
       )}
     </div>
@@ -482,6 +484,7 @@ function ImportBookmarks() {
 const GROUPS: Theme["group"][] = [
   "Christmas",
   "Eywa",
+  "Like your old browser",
   "Retro desktop",
   "Game worlds",
   "Plain",
@@ -814,6 +817,8 @@ function ThemeCard({
             style={{ color: "var(--accent)" }}
           />
         )}
+        {/* "like your old browser": that browser's own logo next to the name */}
+        {!on && t.group === "Like your old browser" && <img src={`/browsers/${t.id.split("-")[0]}.png`} alt="" draggable={false} className="h-[15px] w-[15px] object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />}
         {t.name}
       </p>
     </button>
@@ -1687,12 +1692,16 @@ function Customize({ s, set }: P) {
   return (
     <Part id="customize">
       <H>Browser style</H>
-      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">The whole frame like another browser, with its tabs, address bar, page edges and animations. Your theme's colours stay.</p>
+      <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">The whole frame like another browser, with its tabs, address bar, page edges, animations and colours. Pick other colours any time under Theme.</p>
       <div className="mb-2 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {STYLES.map((st) => (
           <button
             key={st.id}
-            onClick={() => set({ custom: { ...c, ...st.set, style: st.id }, ...(st.layout ? { tabs: st.layout } : {}) })}
+            onClick={() => {
+              // its colours come along: the dark or light version, whichever your theme is now
+              const p = lookLike(s, st.id);
+              if (p) set(p);
+            }}
             className={`flex flex-col justify-start rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
             style={c.style === st.id ? { borderColor: "var(--accent)" } : undefined}
           >
@@ -2011,7 +2020,7 @@ function AppIcon({ s }: { s: Settings }) {
             }}
           >
             <img src={`/appicons/${id}.png`} alt="" className={`h-14 w-14 ${busy === id ? "animate-pulse" : ""}`} draggable={false} />
-            <span className="text-[11.5px] text-fg/70">{name}</span>
+            <span className="appicon-name text-[11.5px] text-fg/70">{name}</span>
             {cur === id && (
               <span className="appicon-check">
                 <L.Check size={11} strokeWidth={3} />

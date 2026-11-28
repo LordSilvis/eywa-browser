@@ -1120,5 +1120,17 @@
   "Click something that opens a new tab: it opens.": "Yeni sekme açan bir şeye tıkla: açılır.",
   "A page opens a pop-up by itself: Eywa asks under the address bar.": "Bir sayfa kendi kendine açılır pencere açar: Eywa adres çubuğunun altında sorar.",
   "Download from Discord: the file lands in Downloads.": "Discord'dan indir: dosya İndirilenler'e gelir.",
-  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Bir site hakkında fikrini mi değiştirdin? Açılır pencere ayarı site ayarlarında."
+  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Bir site hakkında fikrini mi değiştirdin? Açılır pencere ayarı site ayarlarında.",
+  "Like your old browser": "Eski tarayıcın gibi",
+  "The whole frame like another browser, with its tabs, address bar, page edges, animations and colours. Pick other colours any time under Theme.": "Tüm çerçeve başka bir tarayıcı gibi: sekmeleri, adres çubuğu, sayfa kenarları, animasyonları ve renkleri. Başka renkleri istediğin zaman Tema'dan seç.",
+  "Flat tabs with lines between them, the address bar a dark box in the middle, the page right under it. Orange.": "Aralarında çizgi olan düz sekmeler, ortada koyu bir kutu olarak adres çubuğu, sayfa hemen altında. Turuncu.",
+  "Done. Change it any time in Settings → Customize.": "Tamam. İstediğin zaman Ayarlar → Özelleştir'den değiştirebilirsin.",
+  "Feels like the browser": "Geldiğin tarayıcı",
+  "you came from": "gibi hissettiriyor",
+  "Coming from Brave, Chrome, Firefox, Zen or Comet? Their colours are now themes, dark and light, and picking a browser style brings its colours along. The Brave style looks much more like Brave now: flat tabs with lines between them and the address bar as a dark box in the middle. After importing your bookmarks, Eywa offers to look like the browser you came from in one click. Right-click on pictures finds more of them too (pictures behind see-through layers or set as a background), and Linux gets an .rpm for Fedora and openSUSE.": "Brave, Chrome, Firefox, Zen ya da Comet'ten mi geliyorsun? Onların renkleri artık koyu ve açık tema olarak var ve bir tarayıcı stili seçince renkleri de geliyor. Brave stili artık Brave'e çok daha çok benziyor: aralarında çizgi olan düz sekmeler ve ortada koyu bir kutu olarak adres çubuğu. Yer imlerini içe aktardıktan sonra Eywa, tek tıkla eski tarayıcın gibi görünmeyi öneriyor. Sağ tık artık daha fazla resim buluyor (saydam katmanların arkasındakiler ya da arka plan olanlar) ve Linux, Fedora ve openSUSE için bir .rpm alıyor.",
+  "Settings → Themes: “Like your old browser”.": "Ayarlar → Temalar: “Eski tarayıcın gibi”.",
+  "Or Settings → Make it yours: pick a browser style.": "Ya da Ayarlar → Özelleştir: bir tarayıcı stili seç.",
+  "Importing from Brave & co: “Make it feel like Brave”.": "Brave ve diğerlerinden içe aktarırken: “Brave gibi yap”.",
+  "Change the colours any time, the style stays.": "Renkleri istediğin zaman değiştir, stil kalır.",
+  "Themes": "Temalar"
 }

@@ -5523,17 +5523,24 @@ html:not([data-skin])[data-browser="chrome"] .omni {
   height: 36px;
   border-radius: 18px;
 }
-/* brave: floating tabs, a rounded-square address bar with a little edge */
+/* brave: flat tabs with thin lines between them, the active one grows out of the toolbar; the address bar a
+   darker rounded box in the middle (not the whole width), no border until you click in */
 html:not([data-skin])[data-browser="brave"] .tabrow {
-  height: 42px;
+  height: 40px;
 }
 html:not([data-skin])[data-browser="brave"] .toolbar-row {
   height: 46px;
 }
+html:not([data-skin])[data-browser="brave"] .omni-slot {
+  max-width: min(1080px, 62%);
+  margin-left: auto;
+  margin-right: auto;
+}
 html:not([data-skin])[data-browser="brave"] .omni {
-  height: 36px;
-  border-radius: 9px;
-  border-color: rgb(var(--fg) / 0.08);
+  height: 34px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: var(--field);
 }
 html:not([data-skin])[data-browser="brave"] .omni.focus {
   border-color: var(--accent);
@@ -6281,3 +6288,5 @@ html[data-skin] .dt {
 .cur-stage img { width: 36px; height: 36px; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55)); }
 .cur-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; }
 .cur-tile.on .cur-name, .cur-tile:hover .cur-name { color: #fff; }
+/* long names (Weihnachtskomet …) break inside the tile instead of running out of it */
+.appicon-name { display: block; max-width: 100%; text-align: center; line-height: 1.2; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: anywhere; }

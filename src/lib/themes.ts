@@ -8,7 +8,7 @@ import { applyCustom, customOf } from "./custom";
 export type Theme = {
   id: string;
   name: string;
-  group: "Christmas" | "Eywa" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  group: "Christmas" | "Eywa" | "Like your old browser" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -51,6 +51,16 @@ export const THEMES: Theme[] = [
   { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
   { id: "comet", name: "Comet", group: "Eywa", newtab: "launch", sky: true, strip: "#121415", toolbar: "#1b1e20", field: "#24282a", page: "#101213", panel: "#1d2123", accent: "#22b8cf", art: "radial-gradient(60% 45% at 50% 0%,rgba(34,184,207,.16),transparent 70%),radial-gradient(50% 40% at 90% 100%,rgba(140,90,255,.14),transparent 70%),radial-gradient(40% 35% at 0% 80%,rgba(45,134,196,.14),transparent 70%),#0d0f11", ...dark },
   { id: "nova", name: "Nova", group: "Eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
+  // the colours of the browsers people come from (with the matching browser style it feels like home, without their logos)
+  { id: "brave-dark", name: "Brave dark", group: "Like your old browser", strip: "#1f1f23", toolbar: "#39393b", field: "#1c1c1d", page: "#1f1f23", panel: "#2c2c2f", accent: "#fb542b", art: "radial-gradient(70% 55% at 50% 0%,rgba(251,84,43,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,70,255,.14),transparent 70%),#1e1f25", ...dark },
+  { id: "brave-light", name: "Brave light", group: "Like your old browser", strip: "#e7e8ee", toolbar: "#ffffff", field: "#f0f1f5", page: "#f6f7fa", panel: "#ffffff", accent: "#fb542b", art: "radial-gradient(70% 55% at 50% 0%,rgba(251,84,43,.10),transparent 70%),#f6f7fa", ...light },
+  { id: "chrome-dark", name: "Chrome dark", group: "Like your old browser", strip: "#1f1f1f", toolbar: "#333537", field: "#282a2c", page: "#202124", panel: "#2d2f31", accent: "#8ab4f8", art: "#202124", ...dark },
+  { id: "chrome-light", name: "Chrome light", group: "Like your old browser", strip: "#dde3ea", toolbar: "#ffffff", field: "#eef1f4", page: "#ffffff", panel: "#ffffff", accent: "#0b57d0", art: "#ffffff", ...light },
+  { id: "firefox-dark", name: "Firefox dark", group: "Like your old browser", strip: "#1c1b22", toolbar: "#2b2a33", field: "#1c1b22", page: "#2b2a33", panel: "#42414d", accent: "#00ddff", art: "radial-gradient(70% 55% at 50% 0%,rgba(0,221,255,.08),transparent 70%),#2b2a33", ...dark },
+  { id: "firefox-light", name: "Firefox light", group: "Like your old browser", strip: "#f0f0f4", toolbar: "#f9f9fb", field: "#ffffff", page: "#f9f9fb", panel: "#ffffff", accent: "#0061e0", art: "#f9f9fb", ...light },
+  { id: "zen-dark", name: "Zen dark", group: "Like your old browser", strip: "#1b1b1b", toolbar: "#1b1b1b", field: "#2a2a2a", page: "#1f1f1f", panel: "#262626", accent: "#f6b0a0", art: "radial-gradient(80% 60% at 30% 0%,rgba(246,176,160,.14),transparent 70%),#1b1b1b", ...dark },
+  { id: "zen-light", name: "Zen light", group: "Like your old browser", strip: "#f2ede6", toolbar: "#f2ede6", field: "#ffffff", page: "#fbf8f4", panel: "#ffffff", accent: "#de7f68", art: "radial-gradient(80% 60% at 30% 0%,rgba(222,127,104,.12),transparent 70%),#f2ede6", ...light },
+  { id: "comet-light", name: "Comet light", group: "Like your old browser", strip: "#f1f2ef", toolbar: "#fcfcf9", field: "#ffffff", page: "#fcfcf9", panel: "#ffffff", accent: "#20808d", art: "radial-gradient(60% 45% at 50% 0%,rgba(32,128,141,.10),transparent 70%),#fcfcf9", ...light },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
   { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
   { id: "paper", name: "Paper", group: "Plain", strip: "#e4e6ea", toolbar: "#fbfbfc", field: "#eef0f3", page: "#f6f7f9", panel: "#ffffff", accent: "#3b6fd8", art: "linear-gradient(180deg,#f6f7f9,#e8ebf0)", ...light },

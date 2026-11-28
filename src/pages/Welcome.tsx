@@ -6,6 +6,7 @@ import { useSettings } from "@/lib/hooks";
 import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { background, themeById, THEMES, useTheme } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
+import { lookLike } from "@/lib/looklike";
 import { CometMark, Favicon, Switch } from "@/lib/ui";
 
 const PICKS = ["comet", "nova", "eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
@@ -80,7 +81,7 @@ export function Welcome() {
           </p>
 
           <div className="welcome-rise welcome-card mt-8 w-full rounded-[24px] p-5 text-left" style={{ animationDelay: "0.16s" }}>
-            {step === 1 && <ImportFrom big onDone={() => setImported(true)} />}
+            {step === 1 && <ImportFrom big onDone={() => setImported(true)} onLook={(id) => { const p = lookLike(s, id); if (p) set(p); }} />}
 
             {step === 2 && (
               <div className="flex gap-6">

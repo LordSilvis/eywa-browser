@@ -1120,5 +1120,17 @@
   "Click something that opens a new tab: it opens.": "Kliknij coś, co otwiera nową kartę: otwiera się.",
   "A page opens a pop-up by itself: Eywa asks under the address bar.": "Strona sama otwiera wyskakujące okno: Eywa pyta pod paskiem adresu.",
   "Download from Discord: the file lands in Downloads.": "Pobierz coś z Discorda: plik trafia do Pobranych.",
-  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Zmieniłeś zdanie co do strony? Ustawienie wyskakujących okien jest w ustawieniach strony."
+  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Zmieniłeś zdanie co do strony? Ustawienie wyskakujących okien jest w ustawieniach strony.",
+  "Like your old browser": "Jak twoja stara przeglądarka",
+  "The whole frame like another browser, with its tabs, address bar, page edges, animations and colours. Pick other colours any time under Theme.": "Cała ramka jak w innej przeglądarce: karty, pasek adresu, krawędzie strony, animacje i kolory. Inne kolory wybierzesz w każdej chwili w Motywie.",
+  "Flat tabs with lines between them, the address bar a dark box in the middle, the page right under it. Orange.": "Płaskie karty z liniami między nimi, pasek adresu jako ciemne pole na środku, strona tuż pod nim. Pomarańczowy.",
+  "Done. Change it any time in Settings → Customize.": "Gotowe. Zmienisz to w każdej chwili w Ustawienia → Dostosuj.",
+  "Feels like the browser": "Jak przeglądarka,",
+  "you came from": "z której przychodzisz",
+  "Coming from Brave, Chrome, Firefox, Zen or Comet? Their colours are now themes, dark and light, and picking a browser style brings its colours along. The Brave style looks much more like Brave now: flat tabs with lines between them and the address bar as a dark box in the middle. After importing your bookmarks, Eywa offers to look like the browser you came from in one click. Right-click on pictures finds more of them too (pictures behind see-through layers or set as a background), and Linux gets an .rpm for Fedora and openSUSE.": "Przychodzisz z Brave, Chrome, Firefoxa, Zena albo Comet? Ich kolory są teraz motywami, ciemnym i jasnym, a wybór stylu przeglądarki przynosi jej kolory. Styl Brave wygląda teraz dużo bardziej jak Brave: płaskie karty z liniami między nimi i pasek adresu jako ciemne pole na środku. Po imporcie zakładek Eywa proponuje jednym kliknięciem wyglądać jak twoja stara przeglądarka. Prawy przycisk znajduje też więcej obrazów (za przezroczystymi warstwami lub jako tło), a Linux dostaje .rpm dla Fedory i openSUSE.",
+  "Settings → Themes: “Like your old browser”.": "Ustawienia → Motywy: „Jak twoja stara przeglądarka”.",
+  "Or Settings → Make it yours: pick a browser style.": "Albo Ustawienia → Dostosuj: wybierz styl przeglądarki.",
+  "Importing from Brave & co: “Make it feel like Brave”.": "Przy imporcie z Brave i innych: „Zrób jak w Brave”.",
+  "Change the colours any time, the style stays.": "Kolory zmienisz w każdej chwili, styl zostaje.",
+  "Themes": "Motywy"
 }

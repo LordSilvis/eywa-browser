@@ -1120,5 +1120,17 @@
   "Click something that opens a new tab: it opens.": "Clicca qualcosa che apre una nuova scheda: si apre.",
   "A page opens a pop-up by itself: Eywa asks under the address bar.": "Una pagina apre un pop-up da sola: Eywa chiede sotto la barra degli indirizzi.",
   "Download from Discord: the file lands in Downloads.": "Scarica da Discord: il file finisce in Download.",
-  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Hai cambiato idea su un sito? L’impostazione dei pop-up è nelle impostazioni del sito."
+  "Changed your mind about a site? Its pop-up setting is in the site settings.": "Hai cambiato idea su un sito? L’impostazione dei pop-up è nelle impostazioni del sito.",
+  "Like your old browser": "Come il tuo vecchio browser",
+  "The whole frame like another browser, with its tabs, address bar, page edges, animations and colours. Pick other colours any time under Theme.": "Tutta la cornice come un altro browser, con schede, barra degli indirizzi, bordi, animazioni e colori. Scegli altri colori quando vuoi in Tema.",
+  "Flat tabs with lines between them, the address bar a dark box in the middle, the page right under it. Orange.": "Schede piatte con linee tra loro, la barra degli indirizzi come un riquadro scuro al centro, la pagina subito sotto. Arancione.",
+  "Done. Change it any time in Settings → Customize.": "Fatto. Puoi cambiarlo quando vuoi in Impostazioni → Personalizza.",
+  "Feels like the browser": "Come il browser",
+  "you came from": "da cui arrivi",
+  "Coming from Brave, Chrome, Firefox, Zen or Comet? Their colours are now themes, dark and light, and picking a browser style brings its colours along. The Brave style looks much more like Brave now: flat tabs with lines between them and the address bar as a dark box in the middle. After importing your bookmarks, Eywa offers to look like the browser you came from in one click. Right-click on pictures finds more of them too (pictures behind see-through layers or set as a background), and Linux gets an .rpm for Fedora and openSUSE.": "Arrivi da Brave, Chrome, Firefox, Zen o Comet? I loro colori ora sono temi, scuro e chiaro, e scegliendo uno stile di browser arrivano anche i colori. Lo stile Brave ora somiglia molto di più a Brave: schede piatte con linee tra loro e la barra degli indirizzi come riquadro scuro al centro. Dopo aver importato i preferiti, Eywa ti propone di somigliare al tuo vecchio browser con un clic. Il clic destro trova anche più immagini (dietro livelli trasparenti o come sfondo), e Linux ha un .rpm per Fedora e openSUSE.",
+  "Settings → Themes: “Like your old browser”.": "Impostazioni → Temi: «Come il tuo vecchio browser».",
+  "Or Settings → Make it yours: pick a browser style.": "Oppure Impostazioni → Personalizza: scegli uno stile di browser.",
+  "Importing from Brave & co: “Make it feel like Brave”.": "Importando da Brave & co.: «Rendilo come Brave».",
+  "Change the colours any time, the style stays.": "Cambia i colori quando vuoi, lo stile resta.",
+  "Themes": "Temi"
 }

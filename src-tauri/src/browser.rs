@@ -117,6 +117,9 @@ pub struct Browser {
     pub dl_recent: Mutex<HashMap<u32, std::time::Instant>>,
 }
 
+/// the last tab list sent to the frame (to skip sending the same one again) and when
+static LAST_SENT: once_cell::sync::Lazy<Mutex<(String, Option<std::time::Instant>)>> = once_cell::sync::Lazy::new(|| Mutex::new((String::new(), None)));
+
 pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf", "media"];
 
 pub fn label(id: u32) -> String {
@@ -262,12 +265,32 @@ impl Browser {
         serde_json::json!({ "tabs": g.tabs, "active": g.active, "fullscreen": g.fullscreen, "split": g.split, "workspace": g.workspace, "groups": g.groups })
     }
 
-    /// tell the ui (and the popup layer) something changed. blocked-counters change a lot, those are batched
+    /// tell the ui (and the popup layer) something changed. a page loading sends a burst of changes (title, icon,
+    /// address, loading …): the first goes out at once, the rest of the burst together ~50 ms later (the flusher
+    /// thread in lib.rs), and a list that didn't really change isn't sent at all. every send re-draws the whole
+    /// frame, so this is what keeps eywa smooth with many tabs
     pub fn changed(&self, app: &AppHandle) {
+        self.session_dirty.store(true, Ordering::Relaxed);
+        let recent = LAST_SENT.lock().1.map(|t| t.elapsed() < std::time::Duration::from_millis(45)).unwrap_or(false);
+        if recent {
+            self.dirty.store(true, Ordering::Relaxed);
+            return;
+        }
+        self.send_snapshot(app);
+    }
+    fn send_snapshot(&self, app: &AppHandle) {
         let snap = self.snapshot();
+        let text = snap.to_string();
+        {
+            let mut last = LAST_SENT.lock();
+            last.1 = Some(std::time::Instant::now());
+            if last.0 == text {
+                return;
+            }
+            last.0 = text;
+        }
         let _ = app.emit_to(EventTarget::webview("ui"), "tabs", snap.clone());
         let _ = app.emit_to(EventTarget::webview("overlay"), "tabs", snap);
-        self.session_dirty.store(true, Ordering::Relaxed);
     }
     /// write session.json if the tabs changed since last time
     pub fn flush_session(&self) {
@@ -289,11 +312,10 @@ impl Browser {
     }
     pub fn flush_dirty(&self, app: &AppHandle) {
         if self.dirty.swap(false, Ordering::Relaxed) {
-            let snap = self.snapshot();
-            let _ = app.emit_to(EventTarget::webview("ui"), "tabs", snap.clone());
-            let _ = app.emit_to(EventTarget::webview("overlay"), "tabs", snap);
+            self.send_snapshot(app);
         }
     }
+
 
     pub fn save_session(&self) {
         let g = self.inner.lock();

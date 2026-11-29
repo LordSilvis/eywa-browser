@@ -491,6 +491,7 @@ const GROUPS: Theme["group"][] = [
   "Colour",
   "Block worlds",
   "Brick worlds",
+  "Effects",
 ];
 
 function Appearance({ s, set }: P) {

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tail" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#a5c8ff" stop-opacity="0"/>
+      <stop offset="0.7" stop-color="#a5c8ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#dfeaff" stop-opacity="0.95"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#cfe0ff" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#a5c8ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="star" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#cfe0ff"/>
+    </linearGradient>
+  </defs>
+  <!-- the tail: a soft tapered streak into the star, two thin ones beside it -->
+  <path d="M5 59 L39 17.5 L45 23 Z" fill="url(#tail)"/>
+  <path d="M15 61 L44.5 25.5 L46 27 Z" fill="url(#tail)" opacity="0.55"/>
+  <path d="M3 49 L36.5 18 L38 19.5 Z" fill="url(#tail)" opacity="0.55"/>
+  <circle cx="42" cy="20" r="15" fill="url(#glow)"/>
+  <!-- the head: a four pointed star -->
+  <path d="M42 6 C43.2 16.5 45.5 18.8 56 20 C45.5 21.2 43.2 23.5 42 34 C40.8 23.5 38.5 21.2 28 20 C38.5 18.8 40.8 16.5 42 6 Z" fill="url(#star)"/>
+</svg>

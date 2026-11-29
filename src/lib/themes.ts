@@ -8,7 +8,7 @@ import { applyCustom, customOf } from "./custom";
 export type Theme = {
   id: string;
   name: string;
-  group: "Christmas" | "Eywa" | "Like your old browser" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds";
+  group: "Christmas" | "Eywa" | "Like your old browser" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds" | "Effects";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -93,6 +93,14 @@ export const THEMES: Theme[] = [
   { id: "lavender", name: "Lavender", group: "Colour", strip: "#e6e0f3", toolbar: "#f6f3fc", field: "#ece6f7", page: "#f4f0fb", panel: "#ffffff", accent: "#7a5af5", art: "radial-gradient(60% 50% at 20% 15%,#e2d8ff,transparent 70%),radial-gradient(55% 50% at 85% 80%,#f3e8ff,transparent 70%),#f4f0fb", ...light },
   { id: "mint", name: "Mint", group: "Colour", strip: "#08140f", toolbar: "#10211a", field: "#0a1812", page: "#08130e", panel: "#16281f", accent: "#4fe3a8", art: "radial-gradient(70% 55% at 50% 0%,rgba(79,227,168,.2),transparent 70%),#07110c", ...dark },
   { id: "cherry", name: "Cherry", group: "Colour", strip: "#1a080b", toolbar: "#270d12", field: "#1e090d", page: "#160709", panel: "#301118", accent: "#ff5c7a", art: "radial-gradient(60% 50% at 80% 10%,rgba(255,92,122,.25),transparent 70%),linear-gradient(180deg,#260b11,#120507)", ...dark },
+  // the ERROR bot's /image effects, on eywa's comet sky (asked for after seeing them in the changelog)
+  { id: "fx-deepfry", name: "Deep fried", group: "Effects", newtab: "launch", strip: "#000318", toolbar: "#00083a", field: "#000526", page: "#00020f", panel: "#001055", accent: "#00e1ff", art: "/wallpapers/fx-deepfry.jpg", ...dark },
+  { id: "fx-sepia", name: "Sepia", group: "Effects", newtab: "launch", strip: "#17120b", toolbar: "#241c12", field: "#1b150d", page: "#120e09", panel: "#2c2216", accent: "#e9c48a", art: "/wallpapers/fx-sepia.jpg", ...dark },
+  { id: "fx-invert", name: "Inverted", group: "Effects", newtab: "launch", strip: "#ece2d0", toolbar: "#fbf6ec", field: "#f2e9da", page: "#fbf5ea", panel: "#ffffff", accent: "#a8641c", art: "/wallpapers/fx-invert.jpg", ...light },
+  { id: "fx-pixel", name: "Pixel sky", group: "Effects", newtab: "clock", pixel: true, strip: "#0a0f18", toolbar: "#141c2a", field: "#0d1320", page: "#090d15", panel: "#182234", accent: "#9cc2ff", art: "/wallpapers/fx-pixel.jpg", ...dark },
+  { id: "fx-jpeg", name: "Needs more JPEG", group: "Effects", newtab: "launch", strip: "#0d0d10", toolbar: "#1b1a22", field: "#121117", page: "#0b0b0d", panel: "#221f2c", accent: "#b49cff", art: "/wallpapers/fx-jpeg.jpg", ...dark },
+  { id: "fx-noir", name: "Noir", group: "Effects", newtab: "launch", strip: "#0a0a0a", toolbar: "#161616", field: "#0f0f0f", page: "#090909", panel: "#1c1c1c", accent: "#e8e8e8", art: "/wallpapers/fx-noir.jpg", ...dark },
+  { id: "fx-dream", name: "Dream", group: "Effects", newtab: "focus", strip: "#070c16", toolbar: "#0f1726", field: "#0b111d", page: "#070b14", panel: "#16203a", accent: "#8fb8ff", art: "/wallpapers/fx-dream.jpg", ...dark },
   { id: "retro", name: "Retro gray", group: "Brick worlds", strip: "#202124", toolbar: "#34363b", field: "#26282c", page: "#1f2023", panel: "#383a40", accent: "#e0e0e0", art: "retroGray", pixel: true, ...dark },
 ];
 
@@ -129,6 +137,8 @@ export function background(t: Theme, wallpaper: string | null): { css: string; p
   // the two retro desktops get their real wallpapers (seven's without the logo in the middle)
   if (t.art === "hills") return { css: `url("/wallpapers/xp.jpg") center / cover no-repeat`, pixelated: false };
   if (t.art === "aero") return { css: `url("/wallpapers/seven.jpg") center / cover no-repeat`, pixelated: false };
+  // the effect themes: a picture in public/wallpapers (the pixel one stays crisp)
+  if (t.art.startsWith("/wallpapers/")) return { css: `url("${t.art}") center 35% / cover no-repeat`, pixelated: t.art.includes("pixel") };
   const sc = scene(t.art);
   if (sc) return { css: `url("${sc}") center / cover no-repeat`, pixelated: false };
   const a = art(t.art);

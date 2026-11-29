@@ -100,6 +100,7 @@ pub fn page_init_js(s: &store::Settings) -> String {
     js.push_str(&EQ_JS.replace("__CFG__", &eq_config(&s.custom).to_string()));
     // pop-ups a page opens by itself (no click or key press right before): held back, eywa asks first
     js.push_str(POPUP_JS);
+    js.push_str(DL_JS);
     // the eywa cursor (make it yours): the comet as the pointer on websites too. no !important, so text fields keep
     // their text cursor and sites that draw their own keep theirs
     if s.custom["cursor"].as_bool() == Some(true) {
@@ -185,6 +186,13 @@ function all(){if(!cfg.on)return;document.querySelectorAll('video,audio').forEac
 window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(ctx&&ctx.state!=='running')ctx.resume();all()};
 ['play','playing'].forEach(function(ev){document.addEventListener(ev,function(e){if(e.target instanceof HTMLMediaElement)chain(e.target)},true)});
 ['pointerdown','keydown'].forEach(function(ev){window.addEventListener(ev,function(){if(ctx&&ctx.state!=='running')ctx.resume();setTimeout(all,0)},true)})})();"#;
+
+// download buttons that point at a file on another site and open a new tab (discord's download button, a lot of
+// "download" links on file hosts): edge ignores the download for those and shows the file in a tab instead (an image,
+// a pdf, a txt…). on a click eywa downloads the file itself, no tab. only for links that say they're a download
+// (a download attribute, or "download" in their label / title, in the usual languages) and open somewhere else
+const DL_JS: &str = r#"(function(){if(window.__eywaDl)return;window.__eywaDl=1;var L=/download|herunterladen|t[eé]l[eé]charger|descargar|baixar|scarica|pobierz|indir|downloaden|ladda ner|скачать|ダウンロード/i;
+document.addEventListener('click',function(e){try{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var u=new URL(a.href,location.href);if(u.protocol!=='https:'&&u.protocol!=='http:')return;if(u.origin===location.origin)return;var t=(a.getAttribute('target')||'').toLowerCase();var dl=a.hasAttribute('download');var lab=(a.getAttribute('aria-label')||'')+' '+(a.getAttribute('title')||'');if(!dl&&!L.test(lab))return;if(!dl&&t!=='_blank')return;if(!(window.chrome&&chrome.webview))return;e.preventDefault();e.stopImmediatePropagation();chrome.webview.postMessage(JSON.stringify({__eywa:'dl',url:u.href,name:dl?(a.getAttribute('download')||''):''}))}catch(_){}},true)})();"#;
 
 const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPop=1;var o=window.open;
 // eywa opens new windows as tabs, so the page gets no window back. many pages go on with it (w.focus(), w.location=…)
@@ -1843,7 +1851,11 @@ pub fn opened_by_page_fresh(tab: u32) -> bool {
 /// a file eywa downloads itself (a song or video a page opened a tab for): into Downloads, or where you pick when
 /// "ask where to save" is on. it shows in the downloads list with its progress like any other download
 pub async fn download_direct(app: AppHandle, b: std::sync::Arc<Browser>, u: Url) {
-    let name = u.path_segments().and_then(|mut s| s.next_back()).map(|n| url::form_urlencoded::parse(n.as_bytes()).map(|(k, v)| if v.is_empty() { k.into_owned() } else { format!("{k}={v}") }).collect::<String>()).filter(|n| !n.is_empty()).unwrap_or_else(|| "download".into());
+    download_named(app, b, u, None).await
+}
+/// the same, with the name the page gave the file (a link's download="…")
+pub async fn download_named(app: AppHandle, b: std::sync::Arc<Browser>, u: Url, given: Option<String>) {
+    let name = given.unwrap_or_else(|| u.path_segments().and_then(|mut s| s.next_back()).map(|n| url::form_urlencoded::parse(n.as_bytes()).map(|(k, v)| if v.is_empty() { k.into_owned() } else { format!("{k}={v}") }).collect::<String>()).filter(|n| !n.is_empty()).unwrap_or_else(|| "download".into()));
     let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) || c.is_control() { '_' } else { c }).collect();
     let mut path = browser::unique_path(&b.downloads, &name);
     #[cfg(windows)]
@@ -1911,6 +1923,29 @@ pub static CLOSE_AFTER_DL: Lazy<Mutex<std::collections::HashSet<u32>>> = Lazy::n
 static POPUPS: Lazy<Mutex<std::collections::HashMap<u64, (u32, String, String)>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
 
 /// a page tried to open a pop-up on its own: allowed sites get it, blocked ones don't, the rest get asked
+/// a download button that would have opened the file in a new tab (DL_JS): eywa downloads it, no tab
+pub fn dl_message(app: &AppHandle, b: &std::sync::Arc<Browser>, msg: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
+    if v["__eywa"] != "dl" {
+        return;
+    }
+    let Some(target) = v["url"].as_str().and_then(|u| Url::parse(u).ok()).filter(|u| matches!(u.scheme(), "http" | "https")) else { return };
+    // at most one every half second (a double click is one download)
+    static LAST: Lazy<Mutex<Option<(String, std::time::Instant)>>> = Lazy::new(|| Mutex::new(None));
+    {
+        let mut l = LAST.lock();
+        if l.as_ref().is_some_and(|(u, t)| u == target.as_str() && t.elapsed().as_millis() < 500) {
+            return;
+        }
+        *l = Some((target.to_string(), std::time::Instant::now()));
+    }
+    let name = v["name"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s.len() < 200);
+    let (b, app) = (b.clone(), app.clone());
+    tauri::async_runtime::spawn(async move {
+        download_named(app, b, target, name).await;
+    });
+}
+
 pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, source: &str, msg: &str) {
     let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
     if v["__eywa"] != "popup" {

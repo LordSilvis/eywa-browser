@@ -590,6 +590,8 @@ mod imp {
                             crate::pk_message(&app, &b, id, &src, &m);
                         } else if m.len() < 4000 && m.contains("\"__eywa\":\"popup\"") {
                             crate::popup_message(&app, &b, id, &src, &m);
+                        } else if m.len() < 4000 && m.contains("\"__eywa\":\"dl\"") {
+                            crate::dl_message(&app, &b, &m);
                         } else if m.len() < 200 && m.contains("\"__eywa\":\"adwall\"") {
                             crate::adwall_message(&app, &b, id, &src);
                         }

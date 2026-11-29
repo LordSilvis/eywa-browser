@@ -786,7 +786,7 @@ dependencies = [
 
 [[package]]
 name = "eywa-installer"
-version = "0.10.25"
+version = "0.10.26"
 dependencies = [
  "dirs",
  "serde_json",

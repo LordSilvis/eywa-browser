@@ -27,6 +27,18 @@ const go = (input: string) => () => invoke("go", { input });
 
 const FEATURES: Feature[] = [
   {
+    id: "fxthemes",
+    card: "Effect themes",
+    title: ["Deep fried, pixel,", "sepia and more"],
+    text: "Seven new themes made from the ERROR bot's picture effects, all on Eywa's comet sky: Deep fried, Sepia, Inverted (a light one), Pixel sky, Needs more JPEG, Noir and Dream. Each one colours the whole browser to match and comes with its own new tab.",
+    steps: ["Settings → Themes.", "Scroll down to “Effects”.", "Pick one, the new tab changes right away."],
+    tip: "Like the picture but not the layout? Change the new tab under “Customize this page”.",
+    try: { label: "Themes", run: go("eywa://settings/appearance") },
+    tint: ["#00083a", "#05060c"],
+    shot: "/whatsnew/fxthemes.jpg",
+    focus: "30% 30%",
+  },
+  {
     id: "oldbrowser",
     card: "Like your old browser",
     title: ["Feels like the browser", "you came from"],

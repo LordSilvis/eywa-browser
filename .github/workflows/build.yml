@@ -1,9 +1,11 @@
 # builds eywa for windows on github's windows machines: 64-bit (x64), ARM (arm64, snapdragon laptops) and 32-bit (x86),
 # and for linux (AppImage + .deb).
 #
-# every push to main: the setups are attached to the run (Actions → the run → Artifacts → eywa-x64 / -arm64 / -x86).
-# when the version in src-tauri/tauri.conf.json is new (no tag v<version> yet), it also publishes a release
-# v<version>. eywa.lol hands that release to everyone's eywa as an update (each pc gets its own arch).
+# it only builds when the version in src-tauri/tauri.conf.json is new (no tag v<version> yet): then it publishes a
+# release v<version>, and eywa.lol hands that to everyone's eywa as an update (each pc gets its own arch).
+# a push without a new version costs a few seconds (the check), not an hour of windows minutes.
+# to build anyway (to test): Actions → build → Run workflow, tick "build even without a new version".
+# a newer push stops a build that's still running. the setups stay on the run for 3 days (Artifacts).
 #
 # repo secrets (Settings → Secrets and variables → Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           the text of eywa-updater.key (made with `npx tauri signer generate`)
@@ -16,9 +18,43 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force:
+        description: "build even without a new version"
+        type: boolean
+        default: false
+
+# a new push cancels the build that's still running (no paying for both)
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  # is the version new? the only thing that runs on every push (a few seconds of linux)
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: c
+        shell: bash
+        run: |
+          ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          if [ "${{ inputs.force }}" = "true" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; echo "forced"; exit 0; fi
+          if git rev-parse -q --verify "refs/tags/v$ver" >/dev/null; then
+            echo "v$ver is out already: nothing to build"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new version v$ver: building"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -151,10 +187,14 @@ jobs:
           name: eywa-${{ matrix.arch }}
           path: out/*
           if-no-files-found: error
+          # the release keeps the files; the run's copy only for a few days (it counts against the storage)
+          retention-days: 3
 
   # linux (64-bit): an AppImage (runs on any distro, updates itself) and a .deb. still early: no extensions
   # and no ad blocking on linux yet (those use parts of windows' engine), the rest works the same
   linux:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -198,12 +238,13 @@ jobs:
           name: eywa-linux
           path: out/*
           if-no-files-found: warn
+          retention-days: 3
 
   # one release with everything, once every build is done. only when the version is new and everything is signed.
   # a failed linux build doesn't hold windows back
   release:
-    needs: [windows, linux]
-    if: ${{ !cancelled() && needs.windows.result == 'success' }}
+    needs: [check, windows, linux]
+    if: ${{ !cancelled() && needs.check.outputs.build == 'true' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

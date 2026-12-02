@@ -9,7 +9,7 @@ import { useImgOk } from "./hooks";
 /** eywa's logo: the four-pointed star with its tail (the same as eywa.lol's), no background */
 export function CometMark({ size = 18, className = "" }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" className={className} aria-hidden>
+    <svg width={size} height={size} viewBox="0 0 64 64" className={`eywa-comet ${className}`} aria-hidden>
       <defs>
         <linearGradient id="eywa-tail" x1="0" y1="1" x2="1" y2="0">
           <stop offset="0" stopColor="#7fa8f0" stopOpacity="0.1" />
@@ -110,6 +110,28 @@ function hostOf(url: string) {
 
 /** a site's icon: the one the page gave us, else the one Eywa kept from a visit, else the site's
  * favicon.ico, else a globe */
+/** is this icon nearly all white? (then it gets "fav-white" and light themes invert it) */
+function markWhite(img: HTMLImageElement) {
+  try {
+    const c = document.createElement("canvas");
+    c.width = c.height = 12;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return;
+    g.drawImage(img, 0, 0, 12, 12);
+    const d = g.getImageData(0, 0, 12, 12).data;
+    let seen = 0;
+    let light = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 60) continue;
+      seen++;
+      if ((d[i] + d[i + 1] + d[i + 2]) / 3 > 185) light++;
+    }
+    img.classList.toggle("fav-white", seen > 8 && light / seen > 0.8);
+  } catch {
+    /* a picture from another site we may not read: leave it */
+  }
+}
+
 export function Favicon({ url, src, size = 16 }: { url: string; src?: string | null; size?: number }) {
   const host = hostOf(url);
   const [stored, setStored] = useState<string | null | undefined>(() => (src ? null : kept.get(host)));
@@ -131,7 +153,8 @@ export function Favicon({ url, src, size = 16 }: { url: string; src?: string | n
   }
   // no icon anywhere: the plain globe, like every browser
   if (!ok) return <Globe size={size} strokeWidth={1.8} className="shrink-0 text-fg/55" />;
-  return <img src={first!} width={size} height={size} onError={fail} className="rounded-[4px]" style={{ width: size, height: size }} alt="" draggable={false} />;
+  // a white icon (github, wikipedia …) on a light theme would vanish: it's marked and turned dark by css
+  return <img src={first!} width={size} height={size} onError={fail} onLoad={(e) => markWhite(e.currentTarget)} className="rounded-[4px]" style={{ width: size, height: size }} alt="" draggable={false} />;
 }
 
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {

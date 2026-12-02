@@ -109,7 +109,7 @@ export function Overlay() {
     // a page's question (alert / permission) has to be answered, it doesn't close on its own
     // "add this extension?" and "this site wants a pop-up" wait too: the store page or a download taking the focus
     // back closed them, and that counted as "no"
-    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar" || p.kind === "extconfirm" || p.kind === "popupask" || p.kind === "adwall") return;
+    if (!inTauri || !p || p.kind === "suggest" || p.kind === "dialog" || p.kind === "permission" || p.kind === "external" || p.kind === "auth" || p.kind === "sitenote" || p.kind === "winnote" || p.kind === "pwsave" || p.kind === "pwfill" || p.kind === "pkfill" || p.kind === "glancebar" || p.kind === "extconfirm" || p.kind === "popupask" || p.kind === "adwall") return;
     const f = () => close();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("blur", f);
@@ -179,6 +179,10 @@ export function Overlay() {
         return p.pkfill ? <PkFill f={p.pkfill} /> : null;
       case "sitenote":
         return p.sitenote ? <SiteNote n={p.sitenote} /> : null;
+      case "winnote": {
+        const tt = (p as unknown as { winnote?: ToastData }).winnote;
+        return tt ? <WinToast t={tt} /> : null;
+      }
       case "external":
         return p.external ? <External x={p.external} /> : null;
       case "popupask":
@@ -2003,24 +2007,107 @@ function SiteNote({ n }: { n: { id: number; tab: number; site: string; title: st
     };
   }, []);
   return (
-    <div className="note-card ext-launch relative flex h-full cursor-pointer items-start gap-3 overflow-hidden px-4 py-3.5" onClick={() => finish(true)}>
-      <SiteOrb site={n.site} icon={n.icon} url={n.url} size={40} badge={<L.Bell size={10} />} />
-      <div className="relative min-w-0 flex-1">
-        <p className="truncate text-[13.5px] font-semibold text-white">{n.title || n.site}</p>
-        {n.body && <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-white/65">{n.body}</p>}
-        <p className="mt-1 text-[11px] text-white/40">{n.site}</p>
+    <div className="note-card win-toast relative flex h-full cursor-pointer flex-col overflow-hidden" onClick={() => finish(true)}>
+      <div className="win-toast-head">
+        <SiteOrb site={n.site} icon={n.icon} url={n.url} size={16} />
+        <span className="min-w-0 flex-1 truncate">{n.site}</span>
+        <button className="win-toast-x" title="Close" onClick={(e) => { e.stopPropagation(); finish(false); }}>
+          <L.X size={14} />
+        </button>
       </div>
-      <button
-        className="cdlg-x !static !h-7 !w-7"
-        title="Close"
-        onClick={(e) => {
-          e.stopPropagation();
-          finish(false);
-        }}
-      >
-        <L.X size={13} />
-      </button>
+      <div className="min-w-0 px-4 pb-3.5">
+        <p className="truncate text-[14px] font-semibold">{n.title || n.site}</p>
+        {n.body && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug opacity-75">{n.body}</p>}
+      </div>
       <span className="note-time" />
+    </div>
+  );
+}
+
+/** a notification like windows 11 draws its own (the app's icon and name on top, ⋯ and ×, the title, the text, a
+ *  picture, buttons). eywa's own news: be the default browser, a download is ready, an update is in */
+export type ToastData = { id: string; title: string; body?: string; hero?: "default" | "download" | "update" | null; file?: string | null; actions?: { label: string; cmd: string; args?: Record<string, unknown>; primary?: boolean; remember?: string }[]; ttl?: number; remember?: string };
+function WinToast({ t }: { t: ToastData }) {
+  const done = useRef(false);
+  const finish = () => {
+    if (done.current) return;
+    done.current = true;
+    if (t.remember) {
+      try {
+        localStorage.setItem(t.remember, String(Date.now()));
+      } catch {
+        /* fine */
+      }
+    }
+    close();
+  };
+  useEffect(() => {
+    const x = setTimeout(finish, t.ttl ?? 9000);
+    return () => clearTimeout(x);
+  }, []);
+  return (
+    <div className="note-card win-toast relative flex h-full flex-col overflow-hidden">
+      <div className="win-toast-head">
+        <CometMark size={15} />
+        <span className="min-w-0 flex-1 truncate">Eywa</span>
+        <button className="win-toast-x" title="More">
+          <L.Ellipsis size={15} />
+        </button>
+        <button className="win-toast-x" title="Close" onClick={finish}>
+          <L.X size={14} />
+        </button>
+      </div>
+      <div className="min-w-0 px-4">
+        <p className="text-[14px] font-semibold leading-snug">{t.title}</p>
+        {t.body && <p className="mt-0.5 text-[13px] leading-snug opacity-75">{t.body}</p>}
+      </div>
+      {t.hero && <ToastHero kind={t.hero} file={t.file} />}
+      {t.actions?.length ? (
+        <div className="mt-auto flex gap-2 px-4 pb-4 pt-3">
+          {t.actions.map((a) => (
+            <button
+              key={a.label}
+              className={a.primary ? "win-toast-btn win-toast-btn-main" : "win-toast-btn"}
+              onClick={() => {
+                if (a.cmd) invoke(a.cmd, a.args ?? {}).catch(() => {});
+                finish();
+              }}
+            >
+              {a.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="pb-4" />
+      )}
+      <span className="note-time" style={{ animationDuration: `${t.ttl ?? 9000}ms` }} />
+    </div>
+  );
+}
+/** the picture in the middle of a notification: a little eywa window with the comet (like firefox's fox one) */
+function ToastHero({ kind, file }: { kind: "default" | "download" | "update"; file?: string | null }) {
+  return (
+    <div className="win-toast-hero mx-4 mt-3">
+      <div className="win-toast-hero-win">
+        <div className="flex items-center gap-1.5 px-2.5 py-1.5">
+          <span className="h-1.5 w-6 rounded-full bg-current opacity-25" />
+          <L.ChevronRight size={10} className="opacity-40" />
+          <span className="h-1.5 w-10 rounded-full bg-current opacity-25" />
+          <L.ChevronRight size={10} className="opacity-40" />
+          <span className="text-[11px] font-semibold">{kind === "default" ? "Eywa" : kind === "update" ? "Up to date" : "Downloads"}</span>
+          <span className="ml-auto"><CometMark size={16} /></span>
+        </div>
+        <div className="flex gap-2 px-2.5 pb-2.5">
+          <div className="w-1/4 space-y-1.5 pt-1">
+            {[0, 1, 2, 3].map((i) => <span key={i} className="block h-1 rounded-full bg-current opacity-15" style={{ width: `${90 - i * 12}%` }} />)}
+          </div>
+          <div className="flex flex-1 items-center gap-2 rounded-md px-2.5 py-2" style={{ background: "rgb(var(--fg) / 0.06)" }}>
+            {kind === "download" ? <FileIcon name={file ?? "file"} size={22} /> : kind === "update" ? <L.CircleCheck size={18} style={{ color: "var(--accent)" }} /> : <L.Link size={16} style={{ color: "var(--accent)" }} />}
+            <span className="min-w-0 flex-1 truncate text-[11.5px] opacity-80">{kind === "download" ? file : kind === "update" ? "New version installed" : "Open links with Eywa"}</span>
+            <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: "var(--accent)", color: "var(--page)" }}>{kind === "download" ? "Open" : "On"}</span>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

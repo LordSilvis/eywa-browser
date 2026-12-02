@@ -14,7 +14,9 @@ type Doc = Awaited<ReturnType<Lib["getDocument"]>["promise"]>;
 
 function srcFromHash() {
   const q = location.hash.split("?")[1] ?? "";
-  return new URLSearchParams(q).get("src") ?? "";
+  const src = new URLSearchParams(q).get("src") ?? "";
+  // only real web / file addresses: never javascript:, data: … (this page can talk to the browser)
+  return /^(https?|file):/i.test(src) ? src : "";
 }
 function fileName(src: string) {
   try {
@@ -122,7 +124,9 @@ export function PdfPage() {
   const search = (q: string, again = false, back = false) => {
     busRef.current?.dispatch("find", { source: null, type: again ? "again" : "", query: q, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious: back, matchDiacritics: false });
   };
-  const raw = () => invoke("go", { input: `${src.split("#")[0]}#eywa-raw` }).catch(() => (location.href = src));
+  const raw = () => invoke("go", { input: `${src.split("#")[0]}#eywa-raw` }).catch(() => {
+    if (/^https?:/i.test(src)) location.href = src;
+  });
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {

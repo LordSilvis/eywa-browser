@@ -402,7 +402,7 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
       <ChristmasGround />
       {sky && <Sky />}
-      <div className="absolute inset-0 bg-black/25" />
+      <div className="launch-dim absolute inset-0" />
       <div className="relative z-10 flex h-full flex-col items-center justify-center px-6 pb-[12vh]">
         <div className="welcome-rise mb-8 flex items-center gap-3">
           <CometMark size={40} />
@@ -501,7 +501,7 @@ function BlockTab({ sites, stats, engine, bgCss, version }: SkinProps) {
   return (
     <div className="relative h-screen overflow-hidden bg-black font-pixel text-white" style={{ fontFamily: "'Pixelify Sans', monospace" }}>
       <div className="block-pano pixelated absolute inset-[-4%]" style={{ background: bgCss }} />
-      <div className="absolute inset-0 bg-black/25" />
+      <div className="launch-dim absolute inset-0" />
       <div className="relative z-10 flex h-full flex-col items-center pt-[11vh]">
         <div className="relative">
           <h1 className="block-logo select-none text-[104px] font-semibold leading-none tracking-[0.04em]">EYWA</h1>

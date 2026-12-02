@@ -46,6 +46,17 @@ function note(text: string) {
   openPanel({ kind: "note", text }, new DOMRect(Math.max(8, window.innerWidth / 2 - w / 2), 44, w, 0), w, 120, "left");
 }
 
+/** a notification in the bottom right corner, drawn like windows 11's own (see WinToast in the overlay) */
+type ToastAction = { label: string; cmd: string; args?: Record<string, unknown>; primary?: boolean };
+export function toast(t: { id: string; title: string; body?: string; hero?: "default" | "download" | "update" | null; file?: string | null; actions?: ToastAction[]; ttl?: number; remember?: string }) {
+  const page = document.getElementById("content")?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+  const w = 364;
+  const h = 82 + (t.body ? 20 : 0) + (t.hero ? 100 : 0) + (t.actions?.length ? 48 : 0);
+  openPanel({ kind: "winnote", winnote: t }, new DOMRect(page.right - w - 14, page.bottom - h - 14, 0, 0), w, h, "left");
+}
+
+if (import.meta.env.DEV && typeof window !== "undefined") (window as unknown as { __toast: typeof toast }).__toast = toast;
+
 export function Shell() {
   const st = useTabs();
   const { tabs: allTabs, active, fullscreen, split } = st;
@@ -179,7 +190,19 @@ export function Shell() {
             pw
               ? undefined
               : invoke<boolean>("is_default").then(async (d) => {
-                  setAskDefault(!d);
+                  if (!d)
+                    toast({
+                      id: "default",
+                      title: "Open your links with Eywa",
+                      body: "Make Eywa your default browser in a click.",
+                      hero: "default",
+                      remember: "eywa.default-asked",
+                      ttl: 20000,
+                      actions: [
+                        { label: "Make default", cmd: "make_default", primary: true },
+                        { label: "Not now", cmd: "" },
+                      ],
+                    });
                   // already the default: maybe offer the taskbar (once)
                   let asked = false;
                   try {
@@ -280,8 +303,19 @@ export function Shell() {
     return on<{ version: string; ready?: boolean }>("update", setUpdate);
   }, []);
   useEffect(() => {
-    invoke<Download[]>("downloads").then(setDownloads).catch(() => {});
-    return on<Download[]>("downloads", setDownloads);
+    // a download that just finished gets a notification with "open" and "show in folder"
+    const seen = new Map<number, Download["state"]>();
+    const take = (list: Download[], first = false) => {
+      for (const d of list) {
+        const before = seen.get(d.id);
+        if (!first && before === "running" && d.state === "done")
+          toast({ id: `dl-${d.id}`, title: "Download finished", body: d.name, hero: "download", file: d.name, actions: [{ label: "Open", cmd: "download_open", args: { path: d.path, reveal: false }, primary: true }, { label: "Show in folder", cmd: "download_open", args: { path: d.path, reveal: true } }] });
+        seen.set(d.id, d.state);
+      }
+      setDownloads(list);
+    };
+    invoke<Download[]>("downloads").then((l) => take(l, true)).catch(() => {});
+    return on<Download[]>("downloads", (l) => take(l));
   }, []);
   useEffect(() => {
     invoke<Extension[]>("ext_list").then(setExts).catch(() => {});

@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle, CircleNotch } from "@phosphor-icons/react";
 import { invoke } from "@/lib/api";
-import type { BrowserLook } from "@/lib/custom";
+import type { StyleId } from "@/lib/custom";
 import { styleFor } from "@/lib/looklike";
 
 export type Source = { id: string; browser: string; profile: string; bookmarks: boolean; history: boolean; extensions: number; icon?: string | null };
@@ -28,7 +28,7 @@ function plural(n: number, one: string, many: string) {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
 }
 
-export function ImportFrom({ compact, big, onDone, onLook }: { compact?: boolean; big?: boolean; onDone?: (r: Result) => void; onLook?: (id: BrowserLook) => void }) {
+export function ImportFrom({ compact, big, onDone, onLook }: { compact?: boolean; big?: boolean; onDone?: (r: Result) => void; onLook?: (id: StyleId) => void }) {
   const [list, setList] = useState<Source[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [what, setWhat] = useState({ bookmarks: true, history: true, extensions: true });

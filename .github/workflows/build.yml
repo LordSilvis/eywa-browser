@@ -190,12 +190,21 @@ jobs:
           # the release keeps the files; the run's copy only for a few days (it counts against the storage)
           retention-days: 3
 
-  # linux (64-bit): an AppImage (runs on any distro, updates itself) and a .deb. still early: no extensions
+  # linux: an AppImage (runs on any distro, updates itself), .deb, .rpm and a plain .tar.gz. still early: no extensions
   # and no ad blocking on linux yet (those use parts of windows' engine), the rest works the same
+  # two machines: normal pcs (x64) and arm ones (raspberry pi 5, snapdragon laptops, asahi macs). arm may fail
+  # without stopping the rest
   linux:
     needs: check
     if: needs.check.outputs.build == 'true'
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, arch: x64 }
+          - { os: ubuntu-22.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.arch == 'arm64' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -205,7 +214,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: linux
+          key: linux-${{ matrix.arch }}
           workspaces: src-tauri
       - name: system packages
         run: |
@@ -232,10 +241,12 @@ jobs:
           cp src-tauri/target/release/bundle/appimage/*.AppImage.sig out/ 2>/dev/null || true
           cp src-tauri/target/release/bundle/deb/*.deb out/ 2>/dev/null || true
           cp src-tauri/target/release/bundle/rpm/*.rpm out/ 2>/dev/null || true
+          # a plain archive too: for arch, nobara, nixos, gentoo … (needs webkit2gtk-4.1 from the system). unpack, run ./eywa
+          tar -czf "out/eywa-linux-${{ matrix.arch }}.tar.gz" -C src-tauri/target/release eywa
           ls -la out
       - uses: actions/upload-artifact@v7
         with:
-          name: eywa-linux
+          name: eywa-linux-${{ matrix.arch }}
           path: out/*
           if-no-files-found: warn
           retention-days: 3

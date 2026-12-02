@@ -10,6 +10,11 @@ import { invoke, on, type Settings } from "./lib/api";
 import { startTranslating, uiLang } from "./lib/i18n";
 import { customOf } from "./lib/custom";
 
+// lag: the frame's endless little animations (light lines, comets, pulsing bits) stop while eywa is minimised or
+// hidden behind other windows (not on blur: clicking into a page blurs the frame, and a tab opening mid-way would
+// freeze). html.eywa-idle in index.css
+document.addEventListener("visibilitychange", () => document.documentElement.classList.toggle("eywa-idle", document.hidden));
+
 /** the link preview bubble rust shows bottom-left of the page */
 function StatusBubble() {
   const [t, setT] = useState("");

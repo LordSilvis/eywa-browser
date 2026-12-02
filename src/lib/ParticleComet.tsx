@@ -71,7 +71,14 @@ export function ParticleComet({ size = 380, color = "255,255,255" }: { size?: nu
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const t0 = performance.now();
     let raf = 0;
+    let last = 0;
     const draw = (now: number) => {
+      // 30 fps is plenty for drifting dust, and nothing at all while the window is hidden
+      if (document.hidden || now - last < 33) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      last = now;
       const t = now - t0;
       g.clearRect(0, 0, size, size);
       for (const p of pts) {

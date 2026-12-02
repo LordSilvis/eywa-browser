@@ -10,7 +10,9 @@ import { CometMark } from "@/lib/ui";
 
 function srcFromHash() {
   const q = location.hash.split("?")[1] ?? "";
-  return new URLSearchParams(q).get("src") ?? "";
+  const src = new URLSearchParams(q).get("src") ?? "";
+  // only real web / file addresses: never javascript:, data: … (this page can talk to the browser)
+  return /^(https?|file):/i.test(src) ? src : "";
 }
 function fileName(src: string) {
   try {

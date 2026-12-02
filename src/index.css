@@ -5711,6 +5711,82 @@ html[data-anim="lively"][data-motion="zen"] .page-frame {
     border-radius 0.3s,
     box-shadow 0.3s;
 }
+/* arc: everything springs, a little overshoot, side tabs bounce in */
+@keyframes m-arc-pop {
+  0% { opacity: 0; transform: translateY(-6px) scale(0.92); }
+  60% { opacity: 1; transform: translateY(1px) scale(1.025); }
+  100% { opacity: 1; transform: none; }
+}
+html[data-anim="lively"][data-motion="arc"] .pop,
+html[data-anim="lively"][data-motion="arc"] .menu-fly {
+  animation: m-arc-pop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both !important;
+}
+html[data-anim="lively"][data-motion="arc"] .htab.opening {
+  animation: m-tab-spring 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+html[data-anim="lively"][data-motion="arc"] .tab.tab-enter {
+  animation: m-side-slide 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+html[data-anim="lively"][data-motion="arc"] .page-frame {
+  transition: border-radius 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.35s;
+}
+/* opera gx: snappy, a quick wipe from the left with a red flash on the edge */
+@keyframes m-opera-pop {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); box-shadow: -2px 0 0 #fa1e4e; }
+  70% { opacity: 1; clip-path: inset(0 0 0 0); box-shadow: -2px 0 0 #fa1e4e; }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); box-shadow: none; }
+}
+@keyframes m-opera-tab {
+  from { max-width: 0; min-width: 0; padding-left: 0; padding-right: 0; opacity: 0; }
+}
+html[data-anim="lively"][data-motion="opera"] .pop,
+html[data-anim="lively"][data-motion="opera"] .menu-fly {
+  animation: m-opera-pop 0.16s steps(6, end) both !important;
+}
+html[data-anim="lively"][data-motion="opera"] .htab.opening {
+  animation: m-opera-tab 0.12s linear both;
+}
+html[data-anim="lively"][data-motion="opera"] .htab.closing {
+  animation-duration: 0.1s;
+}
+/* vivaldi: calm fades, a touch of scale */
+@keyframes m-vivaldi-pop {
+  from { opacity: 0; transform: scale(0.97); }
+}
+html[data-anim="lively"][data-motion="vivaldi"] .pop,
+html[data-anim="lively"][data-motion="vivaldi"] .menu-fly {
+  animation: m-vivaldi-pop 0.2s ease-out both !important;
+}
+html[data-anim="lively"][data-motion="vivaldi"] .htab.opening {
+  animation: m-tab-grow 0.24s ease-out both;
+}
+/* edge: the fluent slide-up-and-fade */
+@keyframes m-edge-pop {
+  from { opacity: 0; transform: translateY(10px); }
+}
+html[data-anim="lively"][data-motion="edge"] .pop,
+html[data-anim="lively"][data-motion="edge"] .menu-fly {
+  animation: m-edge-pop 0.18s cubic-bezier(0.1, 0.9, 0.2, 1) both !important;
+}
+html[data-anim="lively"][data-motion="edge"] .htab.opening {
+  animation: m-tab-grow 0.2s cubic-bezier(0.1, 0.9, 0.2, 1) both;
+}
+/* safari: menus blur in, tabs ease open */
+@keyframes m-safari-pop {
+  from { opacity: 0; transform: scale(0.98); filter: blur(6px); }
+}
+html[data-anim="lively"][data-motion="safari"] .pop,
+html[data-anim="lively"][data-motion="safari"] .menu-fly {
+  animation: m-safari-pop 0.26s cubic-bezier(0.25, 0.1, 0.25, 1) both !important;
+}
+html[data-anim="lively"][data-motion="safari"] .htab.opening {
+  animation: m-tab-grow 0.28s cubic-bezier(0.25, 0.1, 0.25, 1) both;
+}
+/* subtle animations: same timing, no overshoot / blur / wipe */
+html[data-anim="subtle"][data-motion="arc"] .pop,
+html[data-anim="subtle"][data-motion="safari"] .pop {
+  animation-duration: 0.14s !important;
+}
 /* popups that measure themselves still wait until they're their height */
 html[data-anim="lively"] .pop.pop-fit {
   animation-delay: 70ms !important;
@@ -6290,3 +6366,116 @@ html[data-skin] .dt {
 .cur-tile.on .cur-name, .cur-tile:hover .cur-name { color: #fff; }
 /* long names (Weihnachtskomet …) break inside the tile instead of running out of it */
 .appicon-name { display: block; max-width: 100%; text-align: center; line-height: 1.2; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: anywhere; }
+
+/* eywa isn't the active window: loops pause (they pick up where they were when you come back) */
+html.eywa-idle *,
+html.eywa-idle *::before,
+html.eywa-idle *::after {
+  animation-play-state: paused !important;
+}
+
+/* ───── menus like each browser's own (the ⋮ menu, right-click menus, popups). only on the normal skin ───── */
+/* chrome / vivaldi: material: 8px corners, flat rows, a grey hover, no slide */
+html:not([data-skin])[data-motion="chrome"] .pop,
+html:not([data-skin])[data-motion="vivaldi"] .pop { border-radius: 8px; box-shadow: 0 2px 6px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.35); }
+html:not([data-skin])[data-motion="chrome"] .menu-row,
+html:not([data-skin])[data-motion="vivaldi"] .menu-row { border-radius: 0; height: 32px; }
+html:not([data-skin])[data-motion="chrome"] .menu-row:hover:not(:disabled),
+html:not([data-skin])[data-motion="vivaldi"] .menu-row:hover:not(:disabled) { background: rgb(var(--fg) / 0.08); padding-left: 12px; }
+html:not([data-skin])[data-motion="chrome"] .menu-row:hover .menu-ic,
+html:not([data-skin])[data-motion="vivaldi"] .menu-row:hover .menu-ic { color: rgb(var(--fg) / 0.85); transform: none; }
+html:not([data-skin])[data-motion="vivaldi"] .pop { border-radius: 6px; border-top: 2px solid var(--accent); }
+/* edge: fluent: frosted, 8px, rows with 4px corners and a little bar on the left when hovered */
+html:not([data-skin])[data-motion="edge"] .pop { border-radius: 8px; background: color-mix(in srgb, var(--panel) 86%, transparent); backdrop-filter: blur(30px) saturate(1.4); }
+html:not([data-skin])[data-motion="edge"] .menu-row { border-radius: 4px; height: 32px; position: relative; }
+html:not([data-skin])[data-motion="edge"] .menu-row:hover:not(:disabled) { background: rgb(var(--fg) / 0.07); padding-left: 12px; }
+html:not([data-skin])[data-motion="edge"] .menu-row:hover:not(:disabled)::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--accent); }
+html:not([data-skin])[data-motion="edge"] .menu-row:hover .menu-ic { transform: none; }
+/* brave (and duckduckgo): leo: 12px corners, roomy rows, soft hover, icons stay grey */
+html:not([data-skin])[data-motion="brave"] .pop { border-radius: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.25), 0 1px 0 rgb(var(--fg) / 0.05) inset; }
+html:not([data-skin])[data-motion="brave"] .menu-row { border-radius: 8px; height: 36px; }
+html:not([data-skin])[data-motion="brave"] .menu-row:hover:not(:disabled) { background: rgb(var(--fg) / 0.07); padding-left: 12px; }
+html:not([data-skin])[data-motion="brave"] .menu-row:hover .menu-ic { color: rgb(var(--fg) / 0.9); transform: none; }
+/* opera gx: sharp, dark, a neon line on the left of the row you're on */
+html:not([data-skin])[data-motion="opera"] .pop { border-radius: 2px; border-color: color-mix(in srgb, var(--accent) 35%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 15%, transparent), 0 10px 30px rgb(0 0 0 / 0.6), 0 0 26px -10px var(--accent); }
+html:not([data-skin])[data-motion="opera"] .menu-row { border-radius: 0; height: 32px; position: relative; }
+html:not([data-skin])[data-motion="opera"] .menu-row:hover:not(:disabled) { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), transparent 80%); padding-left: 14px; }
+html:not([data-skin])[data-motion="opera"] .menu-row:hover:not(:disabled)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+/* safari: macos: frosted, 10px, short rows, the row you're on filled blue with white text */
+html:not([data-skin])[data-motion="safari"] .pop { border-radius: 10px; background: color-mix(in srgb, var(--panel) 78%, transparent); backdrop-filter: blur(40px) saturate(1.8); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.35); }
+html:not([data-skin])[data-motion="safari"] .menu-row { border-radius: 5px; height: 26px; font-size: 13px; }
+html:not([data-skin])[data-motion="safari"] .menu-row:hover:not(:disabled) { background: var(--accent); color: #fff; padding-left: 10px; }
+html:not([data-skin])[data-motion="safari"] .menu-row:hover .menu-ic,
+html:not([data-skin])[data-motion="safari"] .menu-row:hover .menu-kbd { color: #fff; transform: none; background: transparent; box-shadow: none; }
+/* firefox family (firefox, tor, librewolf): 8px, 32px rows with 4px corners, grey hover */
+html:not([data-skin])[data-motion="firefox"] .pop { border-radius: 8px; }
+html:not([data-skin])[data-motion="firefox"] .menu-row { border-radius: 4px; height: 32px; }
+html:not([data-skin])[data-motion="firefox"] .menu-row:hover:not(:disabled) { background: rgb(var(--fg) / 0.1); padding-left: 12px; }
+html:not([data-skin])[data-motion="firefox"] .menu-row:hover .menu-ic { color: rgb(var(--fg) / 0.85); transform: none; }
+/* arc: big soft corners, frosted, rows spring a little */
+html:not([data-skin])[data-motion="arc"] .pop { border-radius: 14px; background: color-mix(in srgb, var(--panel) 82%, transparent); backdrop-filter: blur(24px) saturate(1.5); }
+html:not([data-skin])[data-motion="arc"] .menu-row { border-radius: 9px; }
+
+/* ───── notifications like windows 11's own: dark acrylic card, app line on top, ⋯ and ×, buttons at the bottom ───── */
+.win-toast {
+  color: rgb(var(--fg));
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(30px) saturate(1.5);
+  border: 1px solid rgb(var(--fg) / 0.1);
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(0 0 0 / 0.25);
+  font-family: "Segoe UI Variable Text", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+}
+.win-toast-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 8px 14px;
+  font-size: 12px;
+  color: rgb(var(--fg) / 0.85);
+}
+.win-toast-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  border-radius: 4px;
+  color: rgb(var(--fg) / 0.7);
+}
+.win-toast-x:hover { background: rgb(var(--fg) / 0.08); color: rgb(var(--fg)); }
+.win-toast-hero-win {
+  overflow: hidden;
+  border-radius: 6px;
+  color: rgb(var(--fg));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, var(--page)), var(--page) 70%);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.08);
+}
+.win-toast-btn {
+  flex: 1;
+  height: 32px;
+  border-radius: 4px;
+  font-size: 13px;
+  background: rgb(var(--fg) / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.08), inset 0 -1px 0 rgb(var(--fg) / 0.06);
+}
+.win-toast-btn:hover { background: rgb(var(--fg) / 0.12); }
+.win-toast-btn-main { background: var(--accent); color: var(--page); font-weight: 600; box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.2); }
+.win-toast-btn-main:hover { background: color-mix(in srgb, var(--accent) 88%, #fff); }
+
+/* themes with one picture across the whole top (firefox dusk / dawn): strip and toolbar share it, the toolbar a
+   touch lighter; it stays put (fixed) so both parts line up */
+html[data-frameart]:not([data-skin]) .strip-bg { background: var(--frame-art) fixed; }
+html[data-frameart]:not([data-skin]) .toolbar-bg { background: linear-gradient(rgb(255 255 255 / 0.035), rgb(255 255 255 / 0.035)), var(--frame-art) fixed; }
+html[data-frameart]:not([data-skin]) .htab.on { background: rgb(var(--fg) / 0.1); }
+html[data-frameart]:not([data-skin]) .htab.on::before,
+html[data-frameart]:not([data-skin]) .htab.on::after { display: none; }
+
+/* ───── light themes: nothing white-on-white ───── */
+:root[style*="color-scheme: light"] .fav-white { filter: drop-shadow(0 0 0.6px rgb(20 40 90 / 0.9)) brightness(0.55) saturate(1.6); }
+:root[style*="color-scheme: light"] .eywa-comet { filter: drop-shadow(0 0 0.6px rgb(20 50 120 / 0.9)) drop-shadow(0 1px 1.5px rgb(20 50 120 / 0.35)) saturate(1.8) brightness(0.82); }
+.launch-dim { background: rgb(0 0 0 / 0.25); }
+:root[style*="color-scheme: light"] .launch-dim { background: rgb(255 255 255 / 0.2); }
+/* red & white: the red strip has white text, but the white toolbar and everything under it dark again */
+:root[data-theme="redwhite"] .strip-bg .toolbar-bg,
+:root[data-theme="redwhite"] .strip-bg .bookmarks-bar,
+:root[data-theme="redwhite"] .strip-bg .page-wrap { --fg: 24 26 32; }

@@ -1047,7 +1047,7 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
     let me2 = me.clone();
     let app2 = app.clone();
     let _ = wv.eval_with_callback(
-        r#"JSON.stringify({f:(function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');return l?l.href:(location.protocol.indexOf('http')===0?location.origin+'/favicon.ico':'')})(),b:!!(window.navigation&&navigation.canGoBack),n:!!(window.navigation&&navigation.canGoForward),a:Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.muted}),t:(function(){var m=document.querySelector('meta[name="theme-color"]');if(m&&m.content)return m.content;var e=document.body||document.documentElement;var c=getComputedStyle(e).backgroundColor;if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')c=getComputedStyle(document.documentElement).backgroundColor;return c})(),p:document.contentType,l:(document.documentElement.lang||'').slice(0,12)})"#,
+        r#"JSON.stringify({f:(function(){var l=document.querySelector('link[rel~="icon"],link[rel="shortcut icon"],link[rel="apple-touch-icon"]');return l?l.href:(location.protocol.indexOf('http')===0?location.origin+'/favicon.ico':'')})(),b:!!(window.navigation&&navigation.canGoBack)||(history.length>1&&!(window.navigation&&navigation.canGoForward)),n:!!(window.navigation&&navigation.canGoForward),a:Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.muted}),t:(function(){var m=document.querySelector('meta[name="theme-color"]');if(m&&m.content)return m.content;var e=document.body||document.documentElement;var c=getComputedStyle(e).backgroundColor;if(!c||c==='rgba(0, 0, 0, 0)'||c==='transparent')c=getComputedStyle(document.documentElement).backgroundColor;return c})(),p:document.contentType,l:(document.documentElement.lang||'').slice(0,12)})"#,
         move |res| {
             let v: serde_json::Value = serde_json::from_str(&res).ok().and_then(|s: String| serde_json::from_str(&s).ok()).or_else(|| serde_json::from_str(&res).ok()).unwrap_or_default();
             me2.update(id, |t| {
@@ -1055,8 +1055,12 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
                 if !t.favicon.as_deref().is_some_and(|f| f.starts_with("data:")) {
                     t.favicon = v["f"].as_str().filter(|s| !s.is_empty()).map(|s| s.to_string());
                 }
-                t.can_back = v["b"].as_bool().unwrap_or(false);
-                t.can_forward = v["n"].as_bool().unwrap_or(false);
+                // windows tells us itself (HistoryChanged in win.rs, it knows about other sites too). the page's own
+                // navigation api only sees its own site: from eywa.lol search to a result, "back" looked impossible
+                if !cfg!(windows) {
+                    t.can_back = v["b"].as_bool().unwrap_or(false);
+                    t.can_forward = v["n"].as_bool().unwrap_or(false);
+                }
                 t.audible = v["a"].as_bool().unwrap_or(false);
                 t.tint = v["t"].as_str().filter(|c| c.len() < 60 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || " #(),.%".contains(ch))).map(|c| c.to_string());
             });

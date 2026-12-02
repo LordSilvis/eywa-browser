@@ -61,7 +61,9 @@ import { lookLike } from "@/lib/looklike";
 import { SiteSettings } from "./SiteSettings";
 import { PasswordManager } from "./Passwords";
 import { UI_LANGS, uiLang, uiLangName } from "@/lib/i18n";
-import { ACCENTS, BROWSER_LOOKS, customOf, STYLES, type BrowserLook, type Custom } from "@/lib/custom";
+import { ACCENTS, MOTION_LOOKS, customOf, STYLES, type MotionLook, type StyleId, type Custom } from "@/lib/custom";
+import { SiArc, SiVivaldi, SiOperagx, SiSafari, SiDuckduckgo, SiTorbrowser, SiLibrewolf } from "react-icons/si";
+import { FaEdge } from "react-icons/fa6";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
@@ -630,8 +632,8 @@ function Appearance({ s, set }: P) {
         </Row>
         <Row icon={<L.Wind size={18} strokeWidth={1.75} />} title="Animations like" sub="How popups, menus and new tabs move. Set by the browser style, change it on its own here.">
           <Select
-            value={(customOf(s).motion ?? customOf(s).browser ?? "eywa") as BrowserLook}
-            options={BROWSER_LOOKS.map(([id, name]) => ({ id, name }))}
+            value={(customOf(s).motion ?? customOf(s).browser ?? "eywa") as MotionLook}
+            options={MOTION_LOOKS.map(([id, name]) => ({ id, name }))}
             onChange={(v) => set({ custom: { ...customOf(s), motion: v } })}
             width={150}
           />
@@ -2033,7 +2035,7 @@ function AppIcon({ s }: { s: Settings }) {
 }
 
 /** a real screenshot of eywa in that style (the little drawing if it can't load) */
-function StylePreview({ id, accent }: { id: BrowserLook; accent: string }) {
+function StylePreview({ id, accent }: { id: StyleId; accent: string }) {
   const [bad, setBad] = useState(false);
   if (bad) return <BrowserSketch id={id} accent={accent} />;
   return (
@@ -2044,20 +2046,23 @@ function StylePreview({ id, accent }: { id: BrowserLook; accent: string }) {
 }
 
 /** the browser's own app icon next to its name (eywa's comet for eywa); its colour as a dot until the icon is there */
-function StyleIcon({ id, accent }: { id: BrowserLook; accent: string }) {
+function StyleIcon({ id, accent }: { id: StyleId; accent: string }) {
   const [bad, setBad] = useState(false);
   if (id === "eywa") return <CometMark size={16} />;
-  if (bad) return <span className="mx-[3px] h-2.5 w-2.5 rounded-full" style={{ background: accent }} />;
+  // the newer ones: their logo in their colour, with a soft glow
+  const Brand = { arc: SiArc, opera: SiOperagx, vivaldi: SiVivaldi, edge: FaEdge, safari: SiSafari, duckduckgo: SiDuckduckgo, tor: SiTorbrowser, librewolf: SiLibrewolf }[id as string];
+  if (Brand) return <Brand size={15} style={{ color: accent, filter: `drop-shadow(0 0 5px ${accent})` }} />;
+  if (bad) return <CometMark size={16} />;
   return <img src={`/browsers/${id}.png`} alt="" className="h-4 w-4 object-contain" onError={() => setBad(true)} />;
 }
 
 /** a little drawing of a browser style: where the tabs go, how the address bar and the page look */
-function BrowserSketch({ id, accent }: { id: BrowserLook; accent: string }) {
-  const side = id === "zen";
-  const flush = id === "brave" || id === "chrome" || id === "firefox";
-  const tabR = id === "comet" ? 99 : id === "chrome" || id === "eywa" ? "4px 4px 0 0" : 3;
-  const omniR = id === "chrome" ? 99 : id === "firefox" ? 2 : id === "brave" ? 3 : 5;
-  const omniW = id === "comet" ? "58%" : id === "firefox" ? "64%" : "100%";
+function BrowserSketch({ id, accent }: { id: StyleId; accent: string }) {
+  const side = id === "zen" || id === "arc";
+  const flush = id === "brave" || id === "chrome" || id === "firefox" || id === "edge" || id === "opera" || id === "vivaldi";
+  const tabR = id === "comet" || id === "safari" ? 99 : id === "chrome" || id === "eywa" || id === "edge" || id === "vivaldi" ? "4px 4px 0 0" : id === "opera" ? 0 : 3;
+  const omniR = id === "chrome" || id === "edge" ? 99 : id === "firefox" || id === "opera" ? 2 : id === "brave" ? 3 : 5;
+  const omniW = id === "comet" || id === "safari" ? "58%" : id === "firefox" ? "64%" : "100%";
   const bar = "rgb(var(--fg) / 0.14)";
   const tabs = (
     <div className="flex items-end gap-[3px] px-1.5" style={{ height: 12 }}>

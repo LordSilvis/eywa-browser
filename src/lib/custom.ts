@@ -71,10 +71,28 @@ export type Custom = {
   /** the whole frame like another browser: tabs, address bar, page edges (css: html[data-browser]) */
   browser?: BrowserLook;
   /** how things move: popups, menus, tabs opening and closing (css: html[data-motion]) */
-  motion?: BrowserLook;
+  motion?: MotionLook;
 };
 
 export type BrowserLook = "eywa" | "comet" | "brave" | "zen" | "chrome" | "firefox";
+/** whole styles (and how things move) also come like arc, opera gx, vivaldi, edge and safari. their frames use the
+ *  closest one of the six above (arc → zen's side tabs, edge / vivaldi → chrome, opera → brave, safari → comet) */
+export type StyleId = BrowserLook | "arc" | "opera" | "vivaldi" | "edge" | "safari" | "duckduckgo" | "tor" | "librewolf";
+/** the newest styles move (and get their icons) like their family: duckduckgo like brave, tor + librewolf like firefox */
+export type MotionLook = Exclude<StyleId, "duckduckgo" | "tor" | "librewolf">;
+export const MOTION_LOOKS: [MotionLook, string][] = [
+  ["eywa", "Eywa"],
+  ["comet", "Comet"],
+  ["brave", "Brave"],
+  ["zen", "Zen"],
+  ["chrome", "Chrome"],
+  ["firefox", "Firefox"],
+  ["arc", "Arc"],
+  ["opera", "Opera GX"],
+  ["vivaldi", "Vivaldi"],
+  ["edge", "Edge"],
+  ["safari", "Safari"],
+];
 export const BROWSER_LOOKS: [BrowserLook, string][] = [
   ["eywa", "Eywa"],
   ["comet", "Comet"],
@@ -89,13 +107,21 @@ export const FLUSH: BrowserLook[] = ["brave", "chrome", "firefox"];
 export const CORNER_PX = { sharp: 0, soft: 10, round: 16 } as const;
 
 /** a whole look in one click (the shape; colours stay the theme's unless it sets an accent) */
-export const STYLES: { id: BrowserLook; name: string; hint: string; set: Partial<Custom>; layout?: Settings["tabs"]; themes?: { dark: string; light: string } }[] = [
+export const STYLES: { id: StyleId; name: string; hint: string; set: Partial<Custom>; layout?: Settings["tabs"]; themes?: { dark: string; light: string } }[] = [
   { id: "eywa", name: "Eywa", hint: "The comet sky: the page as a soft card, classic tabs, sky blue.", set: { accent: null, corners: "soft", density: "normal", tabStyle: "chrome", browser: "eywa", motion: "eywa", suggestStyle: "brave" }, layout: "top" },
   { id: "comet", name: "Comet", hint: "Round pill tabs, a big centred address bar, the page as a round card. Teal.", set: { accent: "#20b8cd", corners: "round", density: "normal", tabStyle: "pills", browser: "comet", motion: "comet", suggestStyle: "cards", panels: "space" }, layout: "top", themes: { dark: "comet", light: "comet-light" } },
   { id: "brave", name: "Brave", hint: "Flat tabs with lines between them, the address bar a dark box in the middle, the page right under it. Orange.", set: { accent: "#fb542b", corners: "soft", density: "normal", tabStyle: "chrome", browser: "brave", motion: "brave", suggestStyle: "brave" }, layout: "top", themes: { dark: "brave-dark", light: "brave-light" } },
   { id: "zen", name: "Zen", hint: "Tabs down the side, slim and calm, the page floating with room around it.", set: { accent: "#f6b0a0", corners: "round", density: "compact", tabStyle: "pills", browser: "zen", motion: "zen", suggestStyle: "compact" }, layout: "side", themes: { dark: "zen-dark", light: "zen-light" } },
   { id: "chrome", name: "Chrome", hint: "Tabs that grow out of the toolbar, a round address bar, the page flush.", set: { accent: "#8ab4f8", corners: "soft", density: "normal", tabStyle: "chrome", browser: "chrome", motion: "chrome", suggestStyle: "compact" }, layout: "top", themes: { dark: "chrome-dark", light: "chrome-light" } },
   { id: "firefox", name: "Firefox", hint: "Tabs floating on the bar, a slim square address bar, the page flush.", set: { accent: "#00ddff", corners: "soft", density: "normal", tabStyle: "floating", browser: "firefox", motion: "firefox", suggestStyle: "compact" }, layout: "top", themes: { dark: "firefox-dark", light: "firefox-light" } },
+  { id: "arc", name: "Arc", hint: "Tabs down the side in soft colour, the page a floating card, everything springs a little.", set: { accent: "#ff6b8a", corners: "round", density: "normal", tabStyle: "pills", browser: "zen", motion: "arc", suggestStyle: "cards", panels: "space" }, layout: "side", themes: { dark: "arc-dark", light: "arc-light" } },
+  { id: "opera", name: "Opera GX", hint: "Dark and sharp with a neon red edge, tabs that snap open.", set: { accent: "#fa1e4e", corners: "sharp", density: "compact", tabStyle: "chrome", browser: "brave", motion: "opera", suggestStyle: "compact" }, layout: "top", themes: { dark: "opera-gx", light: "opera-light" } },
+  { id: "vivaldi", name: "Vivaldi", hint: "Tabs and toolbar in one colour, a roomy address bar, smooth fades.", set: { accent: "#ef3939", corners: "soft", density: "normal", tabStyle: "chrome", browser: "chrome", motion: "vivaldi", suggestStyle: "brave" }, layout: "top", themes: { dark: "vivaldi-dark", light: "vivaldi-light" } },
+  { id: "edge", name: "Edge", hint: "Rounded tabs, a pill address bar, the fluent slide-and-fade.", set: { accent: "#3a96dd", corners: "soft", density: "normal", tabStyle: "chrome", browser: "chrome", motion: "edge", suggestStyle: "compact" }, layout: "top", themes: { dark: "edge-dark", light: "edge-light" } },
+  { id: "safari", name: "Safari", hint: "Calm and light, a centred address bar, menus that blur in.", set: { accent: "#0a84ff", corners: "round", density: "compact", tabStyle: "pills", browser: "comet", motion: "safari", suggestStyle: "cards" }, layout: "top", themes: { dark: "safari-dark", light: "safari-light" } },
+  { id: "duckduckgo", name: "DuckDuckGo", hint: "Friendly and round, a big soft address bar, the page flush, duck orange.", set: { accent: "#de5833", corners: "round", density: "normal", tabStyle: "chrome", browser: "chrome", motion: "brave", suggestStyle: "cards" }, layout: "top", themes: { dark: "ddg-dark", light: "ddg-light" } },
+  { id: "tor", name: "Tor Browser", hint: "Firefox's frame in Tor's deep purple, the onion green as the light.", set: { accent: "#7dda58", corners: "soft", density: "normal", tabStyle: "floating", browser: "firefox", motion: "firefox", suggestStyle: "compact" }, layout: "top", themes: { dark: "tor-dark", light: "tor-light" } },
+  { id: "librewolf", name: "LibreWolf", hint: "A calm Firefox in cool blue, square and quiet.", set: { accent: "#00acff", corners: "sharp", density: "compact", tabStyle: "floating", browser: "firefox", motion: "firefox", suggestStyle: "compact" }, layout: "top", themes: { dark: "librewolf-dark", light: "librewolf-light" } },
 ];
 
 export const ACCENTS = ["#a5c8ff", "#8ab4f8", "#22b8cf", "#5ef0b4", "#9bd77a", "#f5cd30", "#ff9a6a", "#ff7a50", "#f47d5c", "#ff6b9a", "#c9a2ff", "#e0e0e0"];

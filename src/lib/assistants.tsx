@@ -1,5 +1,6 @@
 // the chatbots the sidebar assistant can be, and their marks (also in the address bar's "ask" row)
-import { SiGooglegemini, SiOpenai, SiPerplexity } from "react-icons/si";
+import { SiGooglegemini, SiPerplexity } from "react-icons/si";
+import { RiOpenaiFill as SiOpenai } from "react-icons/ri";
 import type { IconType } from "react-icons";
 import { Favicon } from "./ui";
 

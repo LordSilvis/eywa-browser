@@ -1303,7 +1303,7 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
         o.insert("__seq".into(), seq);
     }
     *PANEL.lock() = panel.clone();
-    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "pwfill" | "pkfill"));
+    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "winnote" | "pwfill" | "pkfill"));
     // the same place as now (the address bar's list on every key): nothing to move, only the new content.
     // moving the layer re-lays out every webview, which made typing in the address bar lag
     let moved = {
@@ -3291,7 +3291,37 @@ fn urls_from_args(args: &[String]) -> Vec<Url> {
         .collect()
 }
 
+/// linux: webkitgtk's newer gpu path (dma-buf) shows a white / black window or crashes on a lot of setups, mostly
+/// fedora-based ones like nobara and on nvidia cards. these switches turn it off before the engine starts. anything the
+/// person set themselves (env vars) wins. EYWA_GPU=1 keeps webkit's defaults for people where it works
+#[cfg(target_os = "linux")]
+fn linux_render_fixes() {
+    if std::env::var("EYWA_GPU").map(|v| v == "1").unwrap_or(false) {
+        return;
+    }
+    let set = |k: &str, v: &str| {
+        if std::env::var_os(k).is_none() {
+            // SAFETY: called first thing in run(), before any other thread exists
+            unsafe { std::env::set_var(k, v) };
+        }
+    };
+    set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    // nvidia: explicit sync on wayland breaks webkit windows (flicker / freezes)
+    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
+    if nvidia {
+        set("__NV_DISABLE_EXPLICIT_SYNC", "1");
+        set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    }
+    // the appimage brings its own libraries: tell gtk to prefer x11 under wayland only when the session can do it
+    // (XWayland). fixes empty windows on some wayland compositors, keeps pure wayland where there is no x11
+    if std::env::var_os("APPIMAGE").is_some() && std::env::var_os("DISPLAY").is_some() {
+        set("GDK_BACKEND", "x11");
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    linux_render_fixes();
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--uninstall") {
         let rest = &args[i + 1..];

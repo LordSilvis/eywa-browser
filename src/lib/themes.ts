@@ -32,6 +32,8 @@ export type Theme = {
   /** texture for the tab strip / toolbar (block skin) */
   stripTile?: string;
   toolbarTile?: string;
+  /** one picture painted across the whole top (tab strip + toolbar), like firefox's colourful themes */
+  frameArt?: string;
 };
 
 const dark = { fg: "236 238 242" };
@@ -58,9 +60,27 @@ export const THEMES: Theme[] = [
   { id: "chrome-light", name: "Chrome light", group: "Like your old browser", strip: "#dde3ea", toolbar: "#ffffff", field: "#eef1f4", page: "#ffffff", panel: "#ffffff", accent: "#0b57d0", art: "#ffffff", ...light },
   { id: "firefox-dark", name: "Firefox dark", group: "Like your old browser", strip: "#1c1b22", toolbar: "#2b2a33", field: "#1c1b22", page: "#2b2a33", panel: "#42414d", accent: "#00ddff", art: "radial-gradient(70% 55% at 50% 0%,rgba(0,221,255,.08),transparent 70%),#2b2a33", ...dark },
   { id: "firefox-light", name: "Firefox light", group: "Like your old browser", strip: "#f0f0f4", toolbar: "#f9f9fb", field: "#ffffff", page: "#f9f9fb", panel: "#ffffff", accent: "#0061e0", art: "#f9f9fb", ...light },
+  { id: "firefox-dusk", name: "Firefox dusk", group: "Like your old browser", strip: "#29213d", toolbar: "#2e2540", field: "#1c1b22", page: "#1c1b22", panel: "#2b2a33", accent: "#b9a2ff", frameArt: "linear-gradient(90deg,#251f3d 0%,#2f2547 38%,#3a2442 68%,#4a2631 100%)", art: "radial-gradient(70% 55% at 50% 0%,rgba(185,162,255,.14),transparent 70%),#1c1b22", ...dark },
+  { id: "firefox-dawn", name: "Firefox dawn", group: "Like your old browser", strip: "#efe6fb", toolbar: "#f7f1ff", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#7542e5", frameArt: "linear-gradient(90deg,#e9defd 0%,#f3dcf2 55%,#fde2d8 100%)", art: "radial-gradient(70% 55% at 50% 0%,rgba(117,66,229,.10),transparent 70%),#ffffff", ...light },
   { id: "zen-dark", name: "Zen dark", group: "Like your old browser", strip: "#1b1b1b", toolbar: "#1b1b1b", field: "#2a2a2a", page: "#1f1f1f", panel: "#262626", accent: "#f6b0a0", art: "radial-gradient(80% 60% at 30% 0%,rgba(246,176,160,.14),transparent 70%),#1b1b1b", ...dark },
   { id: "zen-light", name: "Zen light", group: "Like your old browser", strip: "#f2ede6", toolbar: "#f2ede6", field: "#ffffff", page: "#fbf8f4", panel: "#ffffff", accent: "#de7f68", art: "radial-gradient(80% 60% at 30% 0%,rgba(222,127,104,.12),transparent 70%),#f2ede6", ...light },
   { id: "comet-light", name: "Comet light", group: "Like your old browser", strip: "#f1f2ef", toolbar: "#fcfcf9", field: "#ffffff", page: "#fcfcf9", panel: "#ffffff", accent: "#20808d", art: "radial-gradient(60% 45% at 50% 0%,rgba(32,128,141,.10),transparent 70%),#fcfcf9", ...light },
+  { id: "arc-dark", name: "Arc dark", group: "Like your old browser", strip: "#1d1a2b", toolbar: "#1d1a2b", field: "#2a2640", page: "#16141f", panel: "#262236", accent: "#ff6b8a", art: "radial-gradient(70% 60% at 20% 0%,rgba(255,107,138,.20),transparent 70%),radial-gradient(60% 50% at 90% 100%,rgba(120,90,255,.18),transparent 70%),#1d1a2b", ...dark },
+  { id: "arc-light", name: "Arc light", group: "Like your old browser", strip: "#e9e3f7", toolbar: "#e9e3f7", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#e5486b", art: "radial-gradient(70% 60% at 20% 0%,rgba(229,72,107,.14),transparent 70%),#e9e3f7", ...light },
+  { id: "opera-gx", name: "Opera GX", group: "Like your old browser", strip: "#0e0b14", toolbar: "#17121f", field: "#0e0b14", page: "#120e19", panel: "#1c1626", accent: "#fa1e4e", art: "radial-gradient(70% 55% at 50% 0%,rgba(250,30,78,.22),transparent 70%),linear-gradient(180deg,#17121f,#0b0910)", ...dark },
+  { id: "opera-light", name: "Opera light", group: "Like your old browser", strip: "#eceef3", toolbar: "#ffffff", field: "#f1f3f7", page: "#f7f8fb", panel: "#ffffff", accent: "#e0123f", art: "#f7f8fb", ...light },
+  { id: "vivaldi-dark", name: "Vivaldi dark", group: "Like your old browser", strip: "#2b2b31", toolbar: "#2b2b31", field: "#1f1f23", page: "#232327", panel: "#323238", accent: "#ef3939", art: "radial-gradient(70% 55% at 50% 0%,rgba(239,57,57,.12),transparent 70%),#232327", ...dark },
+  { id: "vivaldi-light", name: "Vivaldi light", group: "Like your old browser", strip: "#e6e6ea", toolbar: "#e6e6ea", field: "#ffffff", page: "#f5f5f7", panel: "#ffffff", accent: "#d32f2f", art: "#f5f5f7", ...light },
+  { id: "edge-dark", name: "Edge dark", group: "Like your old browser", strip: "#1c1c1c", toolbar: "#2b2b2b", field: "#1f1f1f", page: "#202020", panel: "#2c2c2c", accent: "#3a96dd", art: "radial-gradient(70% 55% at 50% 0%,rgba(58,150,221,.14),transparent 70%),radial-gradient(60% 50% at 90% 100%,rgba(30,200,160,.10),transparent 70%),#202020", ...dark },
+  { id: "edge-light", name: "Edge light", group: "Like your old browser", strip: "#e9eef4", toolbar: "#f7f7f7", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0f6cbd", art: "#ffffff", ...light },
+  { id: "safari-dark", name: "Safari dark", group: "Like your old browser", strip: "#1e1e1e", toolbar: "#2a2a2c", field: "#3a3a3c", page: "#1c1c1e", panel: "#2c2c2e", accent: "#0a84ff", art: "#1c1c1e", ...dark },
+  { id: "safari-light", name: "Safari light", group: "Like your old browser", strip: "#e8e8ea", toolbar: "#f6f6f6", field: "#e3e3e5", page: "#ffffff", panel: "#ffffff", accent: "#007aff", art: "#ffffff", ...light },
+  { id: "ddg-dark", name: "DuckDuckGo dark", group: "Like your old browser", strip: "#161616", toolbar: "#282828", field: "#333333", page: "#1c1c1c", panel: "#2a2a2a", accent: "#de5833", art: "radial-gradient(70% 55% at 50% 0%,rgba(222,88,51,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(101,188,70,.10),transparent 70%),#1c1c1c", ...dark },
+  { id: "ddg-light", name: "DuckDuckGo light", group: "Like your old browser", strip: "#eeeeee", toolbar: "#ffffff", field: "#f2f2f2", page: "#ffffff", panel: "#ffffff", accent: "#de5833", art: "radial-gradient(70% 55% at 50% 0%,rgba(222,88,51,.10),transparent 70%),#ffffff", ...light },
+  { id: "tor-dark", name: "Tor dark", group: "Like your old browser", strip: "#1c1b22", toolbar: "#2b2a33", field: "#1c1b22", page: "#211c2c", panel: "#3a2f4a", accent: "#7dda58", art: "radial-gradient(70% 55% at 50% 0%,rgba(125,70,152,.35),transparent 70%),radial-gradient(50% 45% at 85% 100%,rgba(125,218,88,.12),transparent 70%),#1b1525", ...dark },
+  { id: "tor-light", name: "Tor light", group: "Like your old browser", strip: "#ece6f2", toolbar: "#f9f7fb", field: "#ffffff", page: "#f9f7fb", panel: "#ffffff", accent: "#7d4698", art: "radial-gradient(70% 55% at 50% 0%,rgba(125,70,152,.14),transparent 70%),#f9f7fb", ...light },
+  { id: "librewolf-dark", name: "LibreWolf dark", group: "Like your old browser", strip: "#16181d", toolbar: "#22252c", field: "#16181d", page: "#1b1e24", panel: "#2a2e36", accent: "#00acff", art: "radial-gradient(70% 55% at 50% 0%,rgba(0,172,255,.14),transparent 70%),#1b1e24", ...dark },
+  { id: "librewolf-light", name: "LibreWolf light", group: "Like your old browser", strip: "#e9edf2", toolbar: "#f8fafc", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0089d1", art: "#ffffff", ...light },
   { id: "midnight", name: "Midnight", group: "Plain", strip: "#000000", toolbar: "#111111", field: "#050505", page: "#0a0a0a", panel: "#161616", accent: "#ffffff", art: "linear-gradient(180deg,#0b0b0b,#000)", ...dark },
   { id: "graphite", name: "Graphite", group: "Plain", strip: "#1c1d21", toolbar: "#2a2b30", field: "#1c1d21", page: "#202125", panel: "#2d2e33", accent: "#8ab4f8", art: "linear-gradient(160deg,#2a2b30,#17181b)", ...dark },
   { id: "paper", name: "Paper", group: "Plain", strip: "#e4e6ea", toolbar: "#fbfbfc", field: "#eef0f3", page: "#f6f7f9", panel: "#ffffff", accent: "#3b6fd8", art: "linear-gradient(180deg,#f6f7f9,#e8ebf0)", ...light },
@@ -90,6 +110,13 @@ export const THEMES: Theme[] = [
   { id: "supernova", name: "Supernova", group: "Eywa", newtab: "orbit", sky: true, strip: "#170f0a", toolbar: "#221710", field: "#1a110b", page: "#120c08", panel: "#2a1c13", accent: "#ffb05c", art: "radial-gradient(50% 40% at 50% 0%,rgba(255,176,92,.26),transparent 70%),radial-gradient(45% 40% at 85% 90%,rgba(255,90,90,.16),transparent 70%),#0e0906", ...dark },
   { id: "deepspace", name: "Deep space", group: "Eywa", newtab: "clock", sky: true, strip: "#070a14", toolbar: "#0e1322", field: "#0a0e1a", page: "#060912", panel: "#141a2c", accent: "#7aa2ff", art: "radial-gradient(60% 45% at 20% 10%,rgba(122,162,255,.22),transparent 70%),radial-gradient(50% 40% at 90% 85%,rgba(94,240,220,.12),transparent 70%),#05070e", ...dark },
   { id: "eclipse", name: "Eclipse", group: "Eywa", newtab: "orbit", sky: true, strip: "#0a0a0b", toolbar: "#141416", field: "#0e0e10", page: "#08080a", panel: "#1a1a1d", accent: "#ffd27a", art: "radial-gradient(30% 25% at 50% 30%,rgba(255,210,122,.22),transparent 70%),#060607", ...dark },
+  { id: "halley", name: "Halley", group: "Eywa", newtab: "launch", sky: true, strip: "#080b12", toolbar: "#0f1420", field: "#0b0f19", page: "#070a11", panel: "#141a28", accent: "#a5c8ff", art: "radial-gradient(45% 40% at 18% 10%,rgba(165,200,255,.30),transparent 70%),linear-gradient(120deg,transparent 40%,rgba(165,200,255,.10) 50%,transparent 60%),#05070c", ...dark },
+  { id: "meteor", name: "Meteor shower", group: "Eywa", newtab: "launch", sky: true, strip: "#0c0a1a", toolbar: "#141128", field: "#0f0d20", page: "#0a0816", panel: "#1a1633", accent: "#8b9cff", art: "radial-gradient(40% 35% at 80% 0%,rgba(139,156,255,.30),transparent 70%),radial-gradient(35% 30% at 10% 90%,rgba(196,146,255,.20),transparent 70%),#080613", ...dark },
+  { id: "aurora-comet", name: "Aurora comet", group: "Eywa", newtab: "orbit", sky: true, strip: "#06110f", toolbar: "#0c1b18", field: "#081613", page: "#050e0c", panel: "#10221e", accent: "#4ade80", art: "radial-gradient(60% 40% at 30% 0%,rgba(74,222,128,.22),transparent 70%),radial-gradient(45% 40% at 85% 85%,rgba(34,184,207,.18),transparent 70%),#040a09", ...dark },
+  { id: "rose-comet", name: "Rose comet", group: "Eywa", newtab: "orbit", sky: true, strip: "#140a10", toolbar: "#21111a", field: "#190c14", page: "#10080d", panel: "#2a1621", accent: "#f472b6", art: "radial-gradient(50% 40% at 70% 0%,rgba(244,114,182,.26),transparent 70%),radial-gradient(40% 35% at 10% 90%,rgba(253,186,116,.14),transparent 70%),#0c060a", ...dark },
+  { id: "solar-flare", name: "Solar flare", group: "Eywa", newtab: "orbit", sky: true, strip: "#140806", toolbar: "#22100b", field: "#1a0c08", page: "#100705", panel: "#2c150e", accent: "#ff6b3d", art: "radial-gradient(45% 45% at 50% 100%,rgba(255,107,61,.30),transparent 70%),radial-gradient(40% 30% at 85% 0%,rgba(255,210,122,.16),transparent 70%),#0c0504", ...dark },
+  { id: "void", name: "Void", group: "Eywa", newtab: "launch", sky: true, strip: "#000000", toolbar: "#07060b", field: "#040306", page: "#000000", panel: "#0d0b14", accent: "#c4b5fd", art: "radial-gradient(25% 20% at 50% 40%,rgba(196,181,253,.16),transparent 70%),#000000", ...dark },
+  { id: "starlight", name: "Starlight", group: "Eywa", newtab: "launch", sky: false, strip: "#e6ebf5", toolbar: "#f6f8fc", field: "#ffffff", page: "#f9fbff", panel: "#ffffff", accent: "#3f6fd8", art: "radial-gradient(50% 40% at 20% 0%,rgba(63,111,216,.14),transparent 70%),radial-gradient(40% 35% at 90% 100%,rgba(196,146,255,.12),transparent 70%),#f4f7fd", ...light },
   { id: "lavender", name: "Lavender", group: "Colour", strip: "#e6e0f3", toolbar: "#f6f3fc", field: "#ece6f7", page: "#f4f0fb", panel: "#ffffff", accent: "#7a5af5", art: "radial-gradient(60% 50% at 20% 15%,#e2d8ff,transparent 70%),radial-gradient(55% 50% at 85% 80%,#f3e8ff,transparent 70%),#f4f0fb", ...light },
   { id: "mint", name: "Mint", group: "Colour", strip: "#08140f", toolbar: "#10211a", field: "#0a1812", page: "#08130e", panel: "#16281f", accent: "#4fe3a8", art: "radial-gradient(70% 55% at 50% 0%,rgba(79,227,168,.2),transparent 70%),#07110c", ...dark },
   { id: "cherry", name: "Cherry", group: "Colour", strip: "#1a080b", toolbar: "#270d12", field: "#1e090d", page: "#160709", panel: "#301118", accent: "#ff5c7a", art: "radial-gradient(60% 50% at 80% 10%,rgba(255,92,122,.25),transparent 70%),linear-gradient(180deg,#260b11,#120507)", ...dark },
@@ -166,6 +193,13 @@ function apply(t: Theme) {
   const tt = t.toolbarTile ? tile(t.toolbarTile) : null;
   r.style.setProperty("--strip-img", st ? `url("${st}")` : "none");
   r.style.setProperty("--toolbar-img", tt ? `url("${tt}")` : "none");
+  if (t.frameArt) {
+    r.style.setProperty("--frame-art", t.frameArt);
+    r.dataset.frameart = "";
+  } else {
+    r.style.removeProperty("--frame-art");
+    delete r.dataset.frameart;
+  }
 }
 
 /** follows the theme setting in every eywa window / page */

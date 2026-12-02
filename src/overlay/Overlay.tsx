@@ -3,7 +3,7 @@
 import { IPuzzle, IShield } from "@/lib/icons";
 import { ASSISTANTS, AiIcon } from "@/lib/assistants";
 import { FileIcon } from "@/lib/fileicon";
-import { PanelSpace, lookClass, useLooks } from "@/lib/space";
+import { PanelSpace, isNativeStyle, lookClass, useLooks } from "@/lib/space";
 import { Avatar } from "@/pages/Account";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
@@ -95,6 +95,12 @@ export function Overlay() {
     // the ⋮ menu and the address bar's list take the panels' look (css: html[data-panellook])
     document.documentElement.dataset.panellook = looks.panel;
   }, [promptLook, looks.panel]);
+  // like another browser: titles in its plain font too (css: html[data-native])
+  const [ovSettings] = useSettings();
+  const nativeLook = isNativeStyle(customOf(ovSettings).style);
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-native", nativeLook);
+  }, [nativeLook]);
   useEffect(() => {
     if (inTauri) invoke<Panel>("overlay_panel").then(setP).catch(() => {});
     const a = on<Panel>("panel", setP);
@@ -885,12 +891,15 @@ function Extensions() {
     </div>
   );
   const look = useLooks().panel;
+  // like another browser: its own way, a plain bold title and normal labels (no serif, no capitals)
+  const [st] = useSettings();
+  const native = isNativeStyle(customOf(st).style);
   return (
-    <div className={`${lookClass(look)} relative flex h-full flex-col overflow-hidden`}>
+    <div className={`${lookClass(look)} ${native ? "ext-native" : ""} relative flex h-full flex-col overflow-hidden`}>
       {look === "space" && <PanelSpace />}
       <div className="relative flex items-end gap-2 px-4 pb-2 pt-4">
         <div className="min-w-0 flex-1">
-          <p className="serif text-[24px] leading-none">Extensions</p>
+          <p className={native ? "text-[15px] font-semibold leading-none" : "serif text-[24px] leading-none"}>Extensions</p>
           {list && list.length > 0 && (
             <p className="mt-1.5 text-[11.5px] text-fg/50">
               <span>{`${on.length} on, ${off.length} off`}</span>
@@ -914,7 +923,7 @@ function Extensions() {
         {on.map(row)}
         {off.length > 0 && (
           <>
-            <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg/40">Turned off</p>
+            <p className={native ? "px-3 pb-1 pt-3 text-[12px] font-medium text-fg/50" : "px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg/40"}>Turned off</p>
             {off.map((e, i) => row(e, on.length + i))}
           </>
         )}

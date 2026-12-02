@@ -91,6 +91,18 @@ mod imp {
         Win32::UI::Input::KeyboardAndMouse::GetKeyState,
     };
 
+    /// the settings each request looks at, kept for a second (see the shields handler)
+    struct ReqSettings {
+        at: std::time::Instant,
+        gpc: bool,
+        cookies: String,
+        langs: Option<String>,
+        dnt: bool,
+        social: crate::SocialBlocks,
+        shields: bool,
+        shields_off: std::collections::HashSet<String>,
+    }
+
     fn core_of(pv: &tauri::webview::PlatformWebview) -> Option<ICoreWebView2> {
         unsafe { pv.controller().CoreWebView2().ok() }
     }
@@ -216,6 +228,7 @@ mod imp {
             let _ = core.AddWebResourceRequestedFilter(&HSTRING::from("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
             {
                 let b = b.clone();
+                let req_cache: std::cell::RefCell<Option<ReqSettings>> = std::cell::RefCell::new(None);
                 let lbl = lbl.clone();
                 let env = env.clone();
                 let _ = core.add_WebResourceRequested(
@@ -228,10 +241,26 @@ mod imp {
                         if !uri.starts_with("http") {
                             return Ok(());
                         }
-                        let (gpc, cookies, langs, dnt, social) = {
+                        // what every request needs from the settings, read again at most once a second (this runs on
+                        // the window's thread for every single request; reading and parsing it each time made busy
+                        // pages scroll and click slower)
+                        let now = std::time::Instant::now();
+                        if req_cache.borrow().as_ref().map(|c| now.duration_since(c.at).as_millis() > 1000).unwrap_or(true) {
                             let s = b.store.settings.lock();
-                            (s.gpc, s.third_party_cookies.clone(), crate::store::accept_language(&s.languages), s.custom["dnt"].as_bool() == Some(true), crate::social_blocks(&s.custom))
-                        };
+                            *req_cache.borrow_mut() = Some(ReqSettings {
+                                at: now,
+                                gpc: s.gpc,
+                                cookies: s.third_party_cookies.clone(),
+                                langs: crate::store::accept_language(&s.languages),
+                                dnt: s.custom["dnt"].as_bool() == Some(true),
+                                social: crate::social_blocks(&s.custom),
+                                shields: s.shields,
+                                shields_off: s.shields_off.clone(),
+                            });
+                        }
+                        let rc = req_cache.borrow();
+                        let rc = rc.as_ref().expect("filled above");
+                        let (gpc, cookies, langs, dnt, social) = (rc.gpc, &rc.cookies, &rc.langs, rc.dnt, &rc.social);
                         if let Ok(h) = req.Headers() {
                             if gpc {
                                 let _ = h.SetHeader(&HSTRING::from("Sec-GPC"), &HSTRING::from("1"));
@@ -285,10 +314,7 @@ mod imp {
                             args.SetResponse(&resp)?;
                             return Ok(());
                         }
-                        let on = {
-                            let s = b.store.settings.lock();
-                            s.shields && !shields::site_of(&page).map(|h| s.shields_off.contains(&h)).unwrap_or(false)
-                        };
+                        let on = rc.shields && !shields::site_of(&page).map(|h| rc.shields_off.contains(&h)).unwrap_or(false);
                         if on && shields::should_block(&uri, &page, kind(ctx)) {
                             let resp = env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::from(""))?;
                             args.SetResponse(&resp)?;
@@ -400,6 +426,30 @@ mod imp {
                             b2.apply_layout(&app2);
                             b2.changed(&app2);
                         });
+                        Ok(())
+                    })),
+                    &mut token,
+                );
+            }
+
+            // a site going to another of its pages without loading one (roblox → avatar page): extensions with
+            // scripts just for that page wouldn't start (the edge engine has no "page changed" event for them like
+            // chrome has), so that one time the page loads for real
+            {
+                let b = b.clone();
+                let last = std::cell::RefCell::new(String::new());
+                let _ = core.add_SourceChanged(
+                    &SourceChangedEventHandler::create(Box::new(move |sender, args| {
+                        let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+                        let mut uri = PWSTR::null();
+                        sender.Source(&mut uri)?;
+                        let uri = take_pwstr(uri);
+                        let mut fresh = BOOL(0);
+                        args.IsNewDocument(&mut fresh)?;
+                        let old = last.replace(uri.clone());
+                        if !fresh.as_bool() && uri.starts_with("http") && !old.is_empty() && crate::ext::needs_real_load(&b.store.dir, &old, &uri) && crate::browser::auto_redirect_ok(id, &uri) {
+                            let _ = sender.Navigate(&HSTRING::from(uri.as_str()));
+                        }
                         Ok(())
                     })),
                     &mut token,

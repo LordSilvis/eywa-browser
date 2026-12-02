@@ -387,3 +387,106 @@ mod tests {
         assert_eq!(parse_id("hello"), None);
     }
 }
+
+/// the content-script address patterns of every extension that's on (read again at most every 20 s)
+fn script_patterns(base: &Path) -> Vec<String> {
+    use std::sync::OnceLock;
+    use std::time::Instant;
+    static CACHE: OnceLock<parking_lot::Mutex<(Option<Instant>, Vec<String>)>> = OnceLock::new();
+    let mut c = CACHE.get_or_init(Default::default).lock();
+    if c.0.map(|t| t.elapsed() < Duration::from_secs(20)).unwrap_or(false) {
+        return c.1.clone();
+    }
+    let mut out = vec![];
+    if let Ok(rd) = fs::read_dir(dir(base)) {
+        for e in rd.flatten() {
+            let Some(m) = manifest(&e.path()) else { continue };
+            for cs in m["content_scripts"].as_array().cloned().unwrap_or_default() {
+                for p in cs["matches"].as_array().cloned().unwrap_or_default() {
+                    if let Some(p) = p.as_str() {
+                        out.push(p.to_string());
+                    }
+                }
+            }
+        }
+    }
+    *c = (Some(Instant::now()), out.clone());
+    out
+}
+
+/// does a match pattern ("*://*.roblox.com/my/avatar*") fit this address
+fn pattern_matches(pat: &str, url: &url::Url) -> bool {
+    if pat == "<all_urls>" {
+        return matches!(url.scheme(), "http" | "https");
+    }
+    let Some((scheme, rest)) = pat.split_once("://") else { return false };
+    if scheme != "*" && scheme != url.scheme() {
+        return false;
+    }
+    if scheme == "*" && !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    let (host_pat, path_pat) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/*"),
+    };
+    let host = url.host_str().unwrap_or("");
+    let host_ok = host_pat == "*" || host == host_pat || host_pat.strip_prefix("*.").map(|d| host == d || host.ends_with(&format!(".{d}"))).unwrap_or(false);
+    if !host_ok {
+        return false;
+    }
+    let mut path = url.path().to_string();
+    if let Some(q) = url.query() {
+        path.push('?');
+        path.push_str(q);
+    }
+    glob(path_pat, &path)
+}
+
+/// "*" stands for anything
+fn glob(pat: &str, s: &str) -> bool {
+    let parts: Vec<&str> = pat.split('*').collect();
+    if parts.len() == 1 {
+        return pat == s;
+    }
+    let mut rest = s;
+    if !rest.starts_with(parts[0]) {
+        return false;
+    }
+    rest = &rest[parts[0].len()..];
+    for (i, p) in parts.iter().enumerate().skip(1) {
+        if i == parts.len() - 1 {
+            return p.is_empty() || rest.ends_with(p);
+        }
+        match rest.find(p) {
+            Some(j) => rest = &rest[j + p.len()..],
+            None => return false,
+        }
+    }
+    true
+}
+
+/// a site changed its address without loading a new page (roblox going to the avatar page, youtube to a video …).
+/// chrome tells extensions about that, the edge engine under eywa doesn't, so their scripts for the new page never
+/// start. true when an extension has scripts for the new address that didn't apply to the old one: then the tab
+/// loads the new address for real once
+pub fn needs_real_load(base: &Path, old: &str, new: &str) -> bool {
+    let (Ok(o), Ok(n)) = (url::Url::parse(old), url::Url::parse(new)) else { return false };
+    if o.path() == n.path() {
+        return false;
+    }
+    script_patterns(base).iter().any(|p| pattern_matches(p, &n) && !pattern_matches(p, &o))
+}
+
+#[cfg(test)]
+mod spa_tests {
+    use super::*;
+    #[test]
+    fn patterns() {
+        let u = url::Url::parse("https://www.roblox.com/my/avatar").unwrap();
+        assert!(pattern_matches("*://www.roblox.com/my/avatar*", &u));
+        assert!(pattern_matches("https://*.roblox.com/*", &u));
+        assert!(!pattern_matches("*://www.roblox.com/home*", &u));
+        assert!(pattern_matches("<all_urls>", &u));
+    }
+}

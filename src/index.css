@@ -6502,3 +6502,27 @@ html:not([data-skin])[data-browser="brave"] .htab:hover:not(.on) { background: r
 /* the shields lion: brave's orange with the count in a grey bubble on its corner */
 .brave-shield { display: grid; place-items: center; }
 .brave-shield svg path:first-child { fill: url(#brave-shield-g); stroke: none; }
+
+/* the extensions popup when eywa looks like another browser: a flat solid card like that browser's own menu */
+.ext-native { background: var(--panel) !important; }
+.ext-native .ext-row:hover { background: rgb(var(--fg) / 0.06); }
+.ext-native .cpanel-sep { height: 1px; background: rgb(var(--fg) / 0.08); margin: 0 12px; }
+html[data-motion="chrome"] .ext-native, html[data-motion="material"] .ext-native { border-radius: 8px; }
+.ext-native .cpanel-link { color: rgb(var(--fg)) !important; } .ext-native .cpanel-link:hover { background: rgb(var(--fg) / 0.06) !important; }
+
+/* eywa looking like another browser: the popups' titles in the plain font that browser uses, not eywa's serif */
+html[data-native] :is(.serif, .font-serif) {
+  font-family: inherit !important;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-size: 16px !important;
+  line-height: 1.25 !important;
+}
+html[data-native] .ext-launch,
+html[data-native] .cpanel {
+  border-radius: var(--native-radius, 12px);
+}
+html[data-motion="chrome"][data-native] .ext-launch,
+html[data-motion="edge"][data-native] .ext-launch,
+html[data-motion="vivaldi"][data-native] .ext-launch,
+html[data-motion="opera"][data-native] .ext-launch { --native-radius: 8px; }

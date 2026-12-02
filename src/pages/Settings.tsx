@@ -62,7 +62,6 @@ import { SiteSettings } from "./SiteSettings";
 import { PasswordManager } from "./Passwords";
 import { UI_LANGS, uiLang, uiLangName } from "@/lib/i18n";
 import { ACCENTS, MOTION_LOOKS, customOf, STYLES, type MotionLook, type StyleId, type Custom } from "@/lib/custom";
-import { SiArc, SiDuckduckgo, SiLibrewolf } from "react-icons/si";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
@@ -2048,10 +2047,8 @@ function StylePreview({ id, accent }: { id: StyleId; accent: string }) {
 function StyleIcon({ id, accent }: { id: StyleId; accent: string }) {
   const [bad, setBad] = useState(false);
   if (id === "eywa") return <CometMark size={16} />;
-  // the newer ones: their logo in their colour, with a soft glow
-  // the browsers we have the real app icon for use that picture; arc, duckduckgo and librewolf their logo in their colour
-  const Brand = { arc: SiArc, duckduckgo: SiDuckduckgo, librewolf: SiLibrewolf }[id as string];
-  if (Brand) return <Brand size={15} style={{ color: accent, filter: `drop-shadow(0 0 5px ${accent})` }} />;
+  // every browser shows its real app icon (public/browsers/<id>.png)
+  void accent;
   if (bad) return <CometMark size={16} />;
   return <img src={`/browsers/${id}.png`} alt="" className="h-4 w-4 object-contain" onError={() => setBad(true)} />;
 }

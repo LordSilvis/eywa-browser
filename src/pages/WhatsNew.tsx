@@ -27,6 +27,30 @@ const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
   {
+    id: "themes2",
+    card: "Every theme, for real",
+    title: ["Every browser theme", "shows the real thing"],
+    text: "All browser themes now show a real picture of Eywa in that theme, with the real logo of that browser next to its name, Arc, DuckDuckGo and LibreWolf included.",
+    steps: ["Settings → Appearance.", "Scroll to Like your old browser.", "Pick one, Eywa changes right away."],
+    tip: "The style (tabs, address bar, menus) comes with it under Make it yours.",
+    try: { label: "Themes", run: go("eywa://settings/appearance") },
+    tint: ["#0c1a33", "#0a0a0d"],
+    shot: "/whatsnew/v-themes.jpg",
+    focus: "50% 30%",
+  },
+  {
+    id: "extmenu",
+    card: "Popups like your browser",
+    title: ["Every popup", "fits your browser"],
+    text: "When Eywa looks like Chrome, Brave, Edge, Arc or another browser, every popup looks like that browser's own: the menu, the extensions, the prompts, in its colours and its font. In the Eywa and Comet looks they keep their planet and stars.",
+    steps: ["Pick a browser style.", "Open the ⋮ menu or click the puzzle piece."],
+    tip: "Light themes show it light too.",
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#1a1a1f", "#0a0a0d"],
+    shot: "/whatsnew/v-extmenu.jpg",
+    focus: "50% 20%",
+  },
+  {
     id: "brave",
     card: "Brave, like the real one",
     title: ["A new photo", "on every tab"],

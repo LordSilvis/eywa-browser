@@ -13,6 +13,9 @@ export type Look = "space" | "glow" | "plain";
 export function useLooks(): { panel: Look; prompt: Look } {
   const [s] = useSettings();
   const c = customOf(s);
+  // looking like another browser (chrome, brave, edge, firefox, arc …): every popup is plain like that browser's
+  // own, in the theme's colours, no planet or stars in them
+  if (isNativeStyle(c.style)) return { panel: "plain", prompt: "plain" };
   if (c.panels === "space") return { panel: "space", prompt: "space" };
   if (c.panels === "glow") return { panel: "glow", prompt: "glow" };
   if (c.panels === "theme") return { panel: "plain", prompt: "plain" };
@@ -21,6 +24,9 @@ export function useLooks(): { panel: Look; prompt: Look } {
   if (t && (t.sky || t.art === "comet")) return { panel: "space", prompt: "glow" };
   return { panel: "plain", prompt: "glow" };
 }
+
+/** a style that copies another browser (everything but eywa's and comet's own) */
+export const isNativeStyle = (style?: string | null) => !!style && style !== "eywa" && style !== "comet";
 
 /** the class a panel's root gets for its look (space adds <PanelSpace /> too) */
 export const lookClass = (l: Look) => (l === "space" ? "cpanel" : l === "glow" ? "ext-launch" : "");

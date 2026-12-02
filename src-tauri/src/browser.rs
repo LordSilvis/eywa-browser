@@ -503,16 +503,19 @@ impl Browser {
                     return false;
                 }
                 // extensions and sites that send you to chrome's / edge's own new tab: that's ours here
-                if is_browser_newtab(u) {
+                if is_browser_newtab(u) && auto_redirect_ok(id, "eywa://newtab") {
                     let (me, app) = (me_nav.clone(), app_nav.clone());
                     tauri::async_runtime::spawn(async move {
                         let _ = me.go(&app, Some(id), "eywa://newtab");
                     });
                     return false;
                 }
-                // links with tracking bits (utm_source, fbclid …): load the clean address instead
+                // links with tracking bits (utm_source, fbclid …): load the clean address instead. but a site that
+                // sends you straight back to the address with the bits would make that go back and forth forever
+                // (the page flickering between two addresses, eating memory, nothing clickable): the second time
+                // for the same address the page just loads as it is
                 if me_nav.store.settings.lock().strip_tracking {
-                    if let Some(clean) = crate::clean::clean(u) {
+                    if let Some(clean) = crate::clean::clean(u).filter(|c| auto_redirect_ok(id, c.as_str())) {
                         let (me, app) = (me_nav.clone(), app_nav.clone());
                         tauri::async_runtime::spawn(async move {
                             let _ = me.go(&app, Some(id), clean.as_str());
@@ -538,7 +541,7 @@ impl Browser {
                     return false;
                 }
                 // a pdf, a song or a video file: eywa's own viewer / player instead of edge's
-                if let Some(viewer) = pdf_viewer_for(u).or_else(|| media_viewer_for(u)) {
+                if let Some(viewer) = pdf_viewer_for(u).or_else(|| media_viewer_for(u)).filter(|v| auto_redirect_ok(id, v)) {
                     let (me, app) = (me_nav.clone(), app_nav.clone());
                     tauri::async_runtime::spawn(async move {
                         let _ = me.go(&app, Some(id), &viewer);
@@ -915,6 +918,24 @@ impl Browser {
         let _ = wv.set_focus();
         Ok(())
     }
+}
+
+/// eywa sends a tab somewhere else on its own (clean address, our new tab, our pdf viewer). if it already did that
+/// with the same address for this tab a moment ago, the site is bouncing back: let the page load instead of looping
+pub fn auto_redirect_ok(id: u32, target: &str) -> bool {
+    use std::collections::HashMap;
+    use std::time::{Duration, Instant};
+    static LAST: std::sync::OnceLock<parking_lot::Mutex<HashMap<u32, (String, Instant)>>> = std::sync::OnceLock::new();
+    let mut m = LAST.get_or_init(Default::default).lock();
+    let now = Instant::now();
+    m.retain(|_, (_, t)| now.duration_since(*t) < Duration::from_secs(10));
+    if let Some((u, t)) = m.get(&id) {
+        if u == target && now.duration_since(*t) < Duration::from_secs(6) {
+            return false;
+        }
+    }
+    m.insert(id, (target.to_string(), now));
+    true
 }
 
 /// a store's .crx download → the extension's id

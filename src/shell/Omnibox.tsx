@@ -43,6 +43,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const [sel, setSel] = useState(0);
   const typed = useRef(false);
   const open = useRef(false);
+  const [sgOpen, setSgOpen] = useState(false);
   const seq = useRef(0);
 
   useImperativeHandle(ref, () => ({
@@ -79,7 +80,11 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     const need = Math.min(list.length, 10) * rowH + (style === "cards" ? 14 : 18);
     const h = Math.max(layerH.current, need, Math.min(6, 10) * rowH + 18);
     layerH.current = h;
-    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current, style }, box.current, box.current.offsetWidth, h, "left");
+    // brave: the list hangs right off the bar, the two one piece (see .omni.sg-open)
+    // most browsers' lists grow straight out of their address bar (safari, arc, zen and eywa's own float below it)
+    const brave = ["brave", "chrome", "edge", "vivaldi", "duckduckgo", "opera", "firefox", "tor", "librewolf"].includes(customOf(settings).style ?? "");
+    if (brave !== sgOpen) setSgOpen(brave);
+    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current, style, flush: brave }, box.current, box.current.offsetWidth, h, "left");
   };
   const layerH = useRef(0);
 
@@ -87,6 +92,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     if (!open.current) return;
     open.current = false;
     layerH.current = 0;
+    setSgOpen(false);
     closePanel();
   };
 
@@ -209,7 +215,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   const internal = tab?.url.startsWith("eywa://");
 
   return (
-    <div ref={box} className={`omni flex items-center gap-2 pl-3 pr-1 ${focused ? "focus" : ""}`} onMouseDown={(e) => !focused && e.target === e.currentTarget && input.current?.focus()}>
+    <div ref={box} className={`omni flex items-center gap-2 pl-3 pr-1 ${focused ? "focus" : ""} ${sgOpen && focused ? "sg-open" : ""}`} onMouseDown={(e) => !focused && e.target === e.currentTarget && input.current?.focus()}>
       {tab?.tor && !focused && (
         <span className="flex shrink-0 items-center gap-1 rounded-md bg-[#7d4698]/35 px-1.5 py-0.5 text-[11px] font-semibold text-[#e3b8ff]">
           <img src="/tor.png" width={13} height={13} alt="" /> Tor

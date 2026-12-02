@@ -62,6 +62,10 @@ pub struct Group {
 }
 pub const GROUP_COLORS: &[&str] = &["teal", "blue", "violet", "pink", "red", "orange", "yellow", "green", "grey"];
 
+/// the number of a popup that is drawing its content while the layer stays hidden (0 = none). showing the layer
+/// before its new content was drawn flashed the last popup (or an empty half-faded box) at the new place
+pub static OVERLAY_PENDING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 #[derive(Clone, Copy, Default, Serialize)]
 pub struct Bounds {
     pub x: f64,
@@ -389,7 +393,9 @@ impl Browser {
             }
         }
         if let Some(ov) = app.get_webview("overlay") {
-            if overlay {
+            // a popup still drawing its new content stays hidden until it's drawn (overlay_ready)
+            if overlay && OVERLAY_PENDING.load(std::sync::atomic::Ordering::Relaxed) != 0 {
+            } else if overlay {
                 let b = self.inner.lock().overlay_rect;
                 let _ = ov.set_bounds(Rect { position: LogicalPosition::new(b.x, b.y).into(), size: LogicalSize::new(b.w.max(1.0), b.h.max(1.0)).into() });
                 let _ = ov.show();

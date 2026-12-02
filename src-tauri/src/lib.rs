@@ -1272,11 +1272,57 @@ fn close_overlay_now(app: &AppHandle, b: &Browser) {
                 let _ = tx.send(false);
             }
         }
+        browser::OVERLAY_PENDING.store(0, Ordering::Relaxed);
         let kind = panel["kind"].as_str().unwrap_or("").to_string();
-        b.apply_layout(app);
-        // which popup closed, so the frame knows whether its button's popup is the one that went
+        // first the layer empties itself, then it hides: a hidden webview keeps its last picture, and that old
+        // popup flashed up for a moment the next time a popup opened somewhere else
         b.emit_all(app, "overlay-closed", kind);
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(45));
+            let b = app.state::<Arc<Browser>>().inner().clone();
+            if !b.inner.lock().overlay {
+                place_overlay(&app, &b, false);
+            }
+        });
     }
+}
+
+/// puts the popup layer where it belongs (or hides it), without touching the tabs. re-laying out every tab
+/// on each popup resize made popups flicker while their rows animated in
+fn place_overlay(app: &AppHandle, b: &Browser, show: bool) {
+    let Some(ov) = app.get_webview("overlay") else { return };
+    let (on, r) = {
+        let g = b.inner.lock();
+        (g.overlay, g.overlay_rect)
+    };
+    if !on {
+        let _ = ov.hide();
+        return;
+    }
+    let _ = ov.set_bounds(tauri::Rect { position: tauri::LogicalPosition::new(r.x, r.y).into(), size: tauri::LogicalSize::new(r.w.max(1.0), r.h.max(1.0)).into() });
+    if show {
+        let _ = ov.show();
+        crate::win::bring_to_front(&ov);
+    }
+}
+
+/// shows a popup that finished drawing (or waited long enough)
+fn reveal_overlay(app: &AppHandle, b: &Browser, seq: u64) {
+    if seq == 0 || browser::OVERLAY_PENDING.compare_exchange(seq, 0, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        return;
+    }
+    if b.inner.lock().overlay {
+        place_overlay(app, b, true);
+    }
+}
+
+/// the popup layer drew the popup with this number: show it now
+#[tauri::command]
+async fn overlay_ready(wv: Webview, app: AppHandle, b: B<'_>, seq: u64) -> R<()> {
+    guard(&wv)?;
+    reveal_overlay(&app, &b, seq);
+    Ok(())
 }
 
 /// show a popup above the page. panel = what to draw ({kind:"shields"|"menu"|"suggest"|…, …}),
@@ -1299,25 +1345,47 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
         (panel["kind"] == "suggest" && cur["kind"] == "suggest" && b.inner.lock().overlay).then(|| cur["__seq"].clone())
     };
     if let Some(o) = panel.as_object_mut() {
-        let seq = keep.filter(|v| v.is_u64()).unwrap_or_else(|| json!(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let seq = keep.clone().filter(|v| v.is_u64()).unwrap_or_else(|| json!(SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         o.insert("__seq".into(), seq);
     }
     *PANEL.lock() = panel.clone();
     let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "winnote" | "pwfill" | "pkfill"));
     // the same place as now (the address bar's list on every key): nothing to move, only the new content.
-    // moving the layer re-lays out every webview, which made typing in the address bar lag
-    let moved = {
+    // only the popup layer moves, never the tabs (that made typing in the address bar lag)
+    let seq = panel["__seq"].as_u64().unwrap_or(0);
+    let (was_on, moved) = {
         let mut g = b.inner.lock();
         let r = &g.overlay_rect;
         let same = g.overlay && (r.x - x).abs() < 0.5 && (r.y - y).abs() < 0.5 && (r.w - w).abs() < 0.5 && (r.h - h).abs() < 0.5;
+        let was = g.overlay;
         g.overlay = true;
         g.overlay_rect = Bounds { x, y, w, h };
-        !same
+        (was, !same)
     };
-    if moved {
-        b.apply_layout(&app);
+    if keep.is_some() {
+        // the same list, new rows: draw in place
+        if moved {
+            place_overlay(&app, &b, false);
+        }
+        b.emit_all(&app, "panel", panel.clone());
+    } else {
+        // a new popup: the layer stays hidden while it draws, then shows (overlay_ready). the old popup or an
+        // empty box never flashes up at the new place
+        browser::OVERLAY_PENDING.store(seq, Ordering::Relaxed);
+        if was_on {
+            if let Some(ov) = app.get_webview("overlay") {
+                let _ = ov.hide();
+            }
+        }
+        place_overlay(&app, &b, false);
+        b.emit_all(&app, "panel", panel.clone());
+        // in case the layer never answers (it's still loading): show it anyway a moment later
+        let (app2, b2) = (app.clone(), b.inner().clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(140));
+            reveal_overlay(&app2, &b2, seq);
+        });
     }
-    b.emit_all(&app, "panel", panel);
     // menus take the keyboard (esc closes, a click elsewhere closes). suggestions leave it in the address bar
     if takes_focus {
         if let Some(ov) = app.get_webview("overlay") {
@@ -1347,7 +1415,7 @@ async fn overlay_fit(wv: Webview, app: AppHandle, b: B<'_>, h: f64) -> R<()> {
         }
         r.h = fit;
     }
-    b.apply_layout(&app);
+    place_overlay(&app, &b, false);
     Ok(())
 }
 
@@ -3738,6 +3806,7 @@ pub fn run() {
             find,
             overlay_open,
             overlay_fit,
+            overlay_ready,
             overlay_panel,
             overlay_close,
             overlay_msg,

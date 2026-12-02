@@ -5532,9 +5532,7 @@ html:not([data-skin])[data-browser="brave"] .toolbar-row {
   height: 46px;
 }
 html:not([data-skin])[data-browser="brave"] .omni-slot {
-  max-width: 54%;
-  margin-left: auto;
-  margin-right: auto;
+  max-width: none;
 }
 html:not([data-skin])[data-browser="brave"] .omni {
   height: 34px;
@@ -6526,3 +6524,233 @@ html[data-motion="chrome"][data-native] .ext-launch,
 html[data-motion="edge"][data-native] .ext-launch,
 html[data-motion="vivaldi"][data-native] .ext-launch,
 html[data-motion="opera"][data-native] .ext-launch { --native-radius: 8px; }
+
+/* ───── brave's address bar list: it grows out of the bar, the two one surface (no coloured ring, no gap), the picked
+   row lighter with a bar on its left, sites as "title - address" with the address in blue ───── */
+html:not([data-skin])[data-style="brave"] .omni.focus {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  background: var(--panel) !important;
+}
+html:not([data-skin])[data-style="brave"] .omni.sg-open {
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+html:not([data-skin])[data-style="brave"] .pop[data-kind="suggest"] {
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+  border-top: 0 !important;
+  background: var(--panel) !important;
+  box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.55) !important;
+  backdrop-filter: none !important;
+}
+html:not([data-skin])[data-style="brave"] .sg {
+  padding-top: 2px !important;
+}
+html:not([data-skin])[data-style="brave"] .sg-row {
+  border-radius: 0 !important;
+  padding-left: 16px !important;
+  animation: none !important;
+  height: 50px !important;
+}
+html:not([data-skin])[data-style="brave"] .sg-row.sel {
+  background: rgb(var(--fg) / 0.09) !important;
+}
+html:not([data-skin])[data-style="brave"] .sg-row.sel::before {
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 3px !important;
+  border-radius: 0 !important;
+  background: rgb(var(--fg) / 0.75) !important;
+  box-shadow: none !important;
+}
+html:not([data-skin])[data-style="brave"] .sg-url {
+  color: #8ab4f8 !important;
+}
+html:not([data-skin])[data-style="brave"] .sg-ic {
+  background: none !important;
+  box-shadow: none !important;
+  color: rgb(var(--fg) / 0.6);
+}
+html:not([data-skin])[data-style="brave"] .sg-enter {
+  display: none;
+}
+
+/* ───── chrome, edge, vivaldi, duckduckgo, opera: the bar opens into a rounded list, one surface, the picked row
+   just lighter ───── */
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .omni.focus {
+  border-color: transparent !important;
+  box-shadow: none !important;
+  background: var(--panel) !important;
+}
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .omni.sg-open {
+  border-radius: 18px 18px 0 0 !important;
+}
+html:not([data-skin])[data-style="opera"] .omni.sg-open { border-radius: 4px 4px 0 0 !important; }
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .pop[data-kind="suggest"] {
+  border-radius: 0 0 18px 18px !important;
+  border-top: 0 !important;
+  background: var(--panel) !important;
+  box-shadow: 0 14px 30px -10px rgb(0 0 0 / 0.5) !important;
+  backdrop-filter: none !important;
+}
+html:not([data-skin])[data-style="opera"] .pop[data-kind="suggest"] { border-radius: 0 0 4px 4px !important; }
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .sg-row {
+  border-radius: 0 !important;
+  padding-left: 18px !important;
+  animation: none !important;
+}
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .sg-row.sel {
+  background: rgb(var(--fg) / 0.08) !important;
+}
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .sg-row.sel::before,
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .sg-enter {
+  display: none !important;
+}
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .sg-url {
+  color: var(--accent) !important;
+}
+html:not([data-skin]):is([data-style="chrome"], [data-style="edge"], [data-style="vivaldi"], [data-style="duckduckgo"], [data-style="opera"]) .sg-ic {
+  background: none !important;
+  box-shadow: none !important;
+}
+
+/* ───── firefox, tor, librewolf: the bar opens into a wide panel, the picked row a soft rounded box, addresses in the
+   accent colour ───── */
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .omni.focus {
+  background: var(--panel) !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .omni.sg-open {
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .pop[data-kind="suggest"] {
+  border-radius: 0 0 8px 8px !important;
+  background: var(--panel) !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.5) !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg {
+  padding: 4px 6px !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg-row {
+  border-radius: 6px !important;
+  height: 40px !important;
+  animation: none !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg-row.sel {
+  background: rgb(var(--fg) / 0.1) !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg-row.sel::before,
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg-enter {
+  display: none !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg-url {
+  color: var(--accent) !important;
+}
+html:not([data-skin]):is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .sg-ic {
+  background: none !important;
+  box-shadow: none !important;
+}
+
+/* the retro skins (xp, seven, 98, 2006, block world): their title bar colour is a loud blue / green, eywa's own pages
+   (settings & co) take the theme's page colour instead, so the text on them stays readable */
+[data-skin] .settings-page {
+  background: var(--page) !important;
+}
+/* brave's tabs float in the middle of the strip (not standing on the toolbar), the + right next to the last tab at
+   the same height, with the same little gap as between the tabs */
+html:not([data-skin])[data-browser="brave"] [data-tabstrip] {
+  align-items: center !important;
+  padding-top: 0 !important;
+  gap: 3px !important;
+}
+html:not([data-skin])[data-browser="brave"] [data-tabstrip] > button[title^="New tab"] {
+  margin-bottom: 0 !important;
+  margin-left: 4px !important;
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 8px !important;
+}
+/* popups come in as one piece, like in a real browser: no rows sliding in one after another (the extensions
+   list showed an empty box for a moment, then its rows dripped in) */
+.pop .ext-row,
+.pop .stagger,
+.pop .stagger-in > * {
+  animation: none !important;
+}
+
+/* ── calm entrances everywhere ──
+   things that open (dialogs, settings pages, cards, notes, menus' rows …) used springy, overshooting entrances of
+   up to half a second that start invisible. on a busy machine they stuttered, blinked or showed half-drawn. now
+   everything comes in like in a real browser: a quick fade with a 2px settle, nothing bounces, nothing drips in */
+@keyframes calm-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@keyframes calm-fade {
+  from {
+    opacity: 0;
+  }
+}
+.cdlg,
+.note-card,
+.site-page,
+.settings-body,
+.stagger-in > *,
+.pdf-bar,
+.pdf-find,
+.tabcard,
+.ext-acts,
+.grp-chip,
+.acct-hero,
+.ai-center,
+.ext-ask-ic,
+.ai-pick-ic,
+.ai-orb,
+.tfa-qr,
+.sync-invite,
+.welcome-shot-img,
+.page-in,
+.page-back,
+.eq-preset-name,
+.wb-bar,
+.default-bar {
+  animation-name: calm-in !important;
+  animation-duration: 0.14s !important;
+  animation-timing-function: ease-out !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+}
+.cdlg-back,
+.ai-stage {
+  animation-name: calm-fade !important;
+  animation-duration: 0.12s !important;
+}
+/* suggestion rows and list rows don't animate at all: as you type they're redrawn, every key made them blink */
+.sg-row,
+.stagger,
+.ext-row,
+.ext-ask-perm,
+.zoom-num {
+  animation: none !important;
+}
+/* tabs open and close quickly and without bouncing */
+html[data-anim] .htab.opening,
+.htab.opening {
+  animation-name: m-tab-grow !important;
+  animation-duration: 0.16s !important;
+  animation-timing-function: ease-out !important;
+}
+html[data-anim] .tab.tab-enter,
+.tab.tab-enter {
+  animation-duration: 0.16s !important;
+  animation-timing-function: ease-out !important;
+}
+/* menus in every style: there right away with a short fade, like the real ones (no zoom, spring or steps) */
+html[data-anim] .menu-fly,
+.menu-fly {
+  animation: pop-open 0.1s ease-out both !important;
+}

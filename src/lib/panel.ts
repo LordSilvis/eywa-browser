@@ -41,7 +41,8 @@ export async function openPanel(panel: Record<string, unknown>, el: Element | DO
   anchorKind = anchor ? kind : "";
   const r = el instanceof DOMRect ? el : el.getBoundingClientRect();
   const x = Math.max(8, Math.min(window.innerWidth - w - 8, align === "right" ? r.right - w : r.left));
-  const y = Math.min(r.bottom + 6, window.innerHeight - h - 8);
+  // flush: right under the element with no gap (brave's address bar list grows out of the bar)
+  const y = Math.min(r.bottom + (panel.flush ? 0 : 6), window.innerHeight - h - 8);
   await invoke("overlay_open", { panel, x, y, w, h });
   return true;
 }

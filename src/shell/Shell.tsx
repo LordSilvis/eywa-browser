@@ -745,11 +745,19 @@ export function Shell() {
           <IHome />
         </button>
       )}
-      {braveBar && <span className="ml-auto">{starBtn}</span>}
-      <div ref={omniBox} className={`omni-slot mx-1.5 min-w-0 flex-1 ${braveBar ? "max-w-[860px]" : ""}`} data-nodrag>
-        <Omnibox ref={omniRef} tab={tab} right={omniRight} />
-      </div>
-      {braveBar && <span className="mr-auto" />}
+      {braveBar ? (
+        // like brave: the bookmark button sits right against the address bar, the two together in the middle
+        <div className="mx-auto flex min-w-0 max-w-[900px] flex-1 items-center gap-1">
+          {starBtn}
+          <div ref={omniBox} className="omni-slot min-w-0 flex-1" data-nodrag>
+            <Omnibox ref={omniRef} tab={tab} right={omniRight} />
+          </div>
+        </div>
+      ) : (
+        <div ref={omniBox} className="omni-slot mx-1.5 min-w-0 flex-1" data-nodrag>
+          <Omnibox ref={omniRef} tab={tab} right={omniRight} />
+        </div>
+      )}
       {!braveBar && shieldsBtn}
       {showTool(custom, "assistant") && (
         <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>

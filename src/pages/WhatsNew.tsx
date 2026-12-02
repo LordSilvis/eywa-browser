@@ -27,6 +27,18 @@ const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
   {
+    id: "bars",
+    card: "Address bars like the real ones",
+    title: ["Every browser style", "has its own address bar"],
+    text: "In Brave the list now grows right out of the address bar like in Brave, and the bookmark button sits right against it. Chrome, Edge, Vivaldi, DuckDuckGo and Opera open into a rounded list, Firefox, Tor and LibreWolf into their wide panel.",
+    steps: ["Pick a browser style.", "Type something in the address bar."],
+    tip: "Safari, Arc and Zen keep their floating list.",
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#2a1208", "#0a0a0d"],
+    shot: "/whatsnew/v-bravebar.jpg",
+    focus: "50% 20%",
+  },
+  {
     id: "themes2",
     card: "Every theme, for real",
     title: ["Every browser theme", "shows the real thing"],

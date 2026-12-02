@@ -140,6 +140,8 @@ export function applyCustom(c: Custom) {
   r.dataset.tabstyle = c.tabStyle ?? "chrome";
   r.dataset.corners = c.corners ?? "soft";
   r.dataset.browser = c.browser ?? "eywa";
+  // which browser it copies (brave, chrome …): its own address bar list and the like (css: html[data-style])
+  r.dataset.style = c.style ?? "eywa";
   r.dataset.motion = c.motion ?? c.browser ?? "eywa";
   if (c.ambient) r.dataset.ambient = "";
   else delete r.dataset.ambient;

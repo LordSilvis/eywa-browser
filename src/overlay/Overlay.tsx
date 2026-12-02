@@ -81,7 +81,7 @@ const close = () => invoke("overlay_close");
 /** popups that draw their own card(s) on a see-through layer (the menu and its side submenus) */
 const OWN_CARDS = new Set(["menu"]);
 /** popups that measure themselves: the card is as tall as its content, so it never shows a gap while the layer catches up */
-const FIT = new Set(["groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields", "adwall"]);
+const FIT = new Set(["update", "groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields", "adwall"]);
 /** a little "copied" pill near the spot, gone by itself */
 export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150, h: 38 });
 
@@ -110,6 +110,21 @@ export function Overlay() {
       b();
     };
   }, []);
+  // the new popup is drawn: now the layer may show (it stays hidden until then, so no old popup flashes up).
+  // two frames: the first lays it out, the second has it on screen
+  const seq = (p as { __seq?: number } | null)?.__seq ?? 0;
+  useLayoutEffect(() => {
+    if (!inTauri || !seq) return;
+    let a = 0;
+    const done = () => invoke("overlay_ready", { seq }).catch(() => {});
+    a = requestAnimationFrame(() => (a = requestAnimationFrame(done)));
+    // a hidden webview may not run frames: the message channel still does
+    const t = setTimeout(done, 30);
+    return () => {
+      cancelAnimationFrame(a);
+      clearTimeout(t);
+    };
+  }, [seq]);
   // clicking anywhere else (the page, the frame) closes popups that took the focus
   useEffect(() => {
     // a page's question (alert / permission) has to be answered, it doesn't close on its own
@@ -2493,13 +2508,16 @@ function UpdatePanel({ version, notes }: { version: string; notes?: string }) {
   const [pct, setPct] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => on<number>("update-progress", setPct), []);
+  // the box takes the height of what's in it: long notes pushed "Restart now" out of the bottom (you couldn't update)
+  const box = useRef<HTMLDivElement>(null);
+  useFit(box, `${busy}-${err}-${notes?.length ?? 0}`);
   const lines = (notes ?? "")
     .split("\n")
     .map((l) => l.replace(/^[-*•]\s*/, "").trim())
     .filter((l) => l && !/^eywa \d/i.test(l))
     .slice(0, 4);
   return (
-    <div className="update-box relative flex h-full flex-col overflow-hidden p-5">
+    <div ref={box} className="update-box relative flex flex-col overflow-hidden p-5">
       <span className="update-glow" />
       <div className="relative flex items-center gap-3">
         <span className="relative grid h-11 w-11 place-items-center">
@@ -2527,7 +2545,7 @@ function UpdatePanel({ version, notes }: { version: string; notes?: string }) {
         </div>
       )}
       {err && <p className="relative mt-3 text-[12px] text-red-400">{err}</p>}
-      <div className="relative mt-auto flex justify-end gap-2 pt-4">
+      <div className="relative flex justify-end gap-2 pt-4">
         <button className="btn" onClick={close} disabled={busy}>
           Later
         </button>

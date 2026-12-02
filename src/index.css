@@ -5532,7 +5532,7 @@ html:not([data-skin])[data-browser="brave"] .toolbar-row {
   height: 46px;
 }
 html:not([data-skin])[data-browser="brave"] .omni-slot {
-  max-width: min(1080px, 62%);
+  max-width: 54%;
   margin-left: auto;
   margin-right: auto;
 }
@@ -6479,3 +6479,26 @@ html[data-frameart]:not([data-skin]) .htab.on::after { display: none; }
 :root[data-theme="redwhite"] .strip-bg .toolbar-bg,
 :root[data-theme="redwhite"] .strip-bg .bookmarks-bar,
 :root[data-theme="redwhite"] .strip-bg .page-wrap { --fg: 24 26 32; }
+
+/* white tiles on the photo new tabs: white icons and the comet turn dark there too */
+.light-tile .fav-white { filter: drop-shadow(0 0 0.6px rgb(20 40 90 / 0.9)) brightness(0.55) saturate(1.6); }
+.light-tile .eywa-comet { filter: drop-shadow(0 0 0.6px rgb(20 50 120 / 0.9)) saturate(1.8) brightness(0.82); }
+
+/* dark themes: black icons (github, x …) turn light so they don't vanish; not on the white tiles */
+:root:not([style*="color-scheme: light"]) .fav-black { filter: invert(1) brightness(0.92); }
+:root:not([style*="color-scheme: light"]) .light-tile .fav-black { filter: none; }
+
+/* ───── brave, closer to the real one (measured on a brave screenshot) ─────
+   the tab you're on is a floating rounded box inside the strip (not grown out of the toolbar), the rest flat with
+   thin lines between them, all tabs the same width. toolbar 40px, the address box 32px with 8px corners */
+html:not([data-skin])[data-browser="brave"] .tabrow { height: 38px; }
+html:not([data-skin])[data-browser="brave"] .toolbar-row { height: 42px; }
+html:not([data-skin])[data-browser="brave"] .omni { height: 32px; }
+html:not([data-skin])[data-browser="brave"] .htab { max-width: 200px; border-radius: 8px; align-self: center; margin-top: 0 !important; margin-bottom: 0 !important; height: 32px !important; }
+html:not([data-skin])[data-browser="brave"] .htab.on { box-shadow: 0 1px 0 rgb(0 0 0 / 0.25); }
+html:not([data-skin])[data-browser="brave"] .htab.on::before,
+html:not([data-skin])[data-browser="brave"] .htab.on::after { display: none; }
+html:not([data-skin])[data-browser="brave"] .htab:hover:not(.on) { background: rgb(var(--fg) / 0.05); }
+/* the shields lion: brave's orange with the count in a grey bubble on its corner */
+.brave-shield { display: grid; place-items: center; }
+.brave-shield svg path:first-child { fill: url(#brave-shield-g); stroke: none; }

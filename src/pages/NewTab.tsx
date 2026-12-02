@@ -13,6 +13,7 @@ import { Sky } from "./Welcome";
 import { TorMark } from "@/overlay/Overlay";
 import { ParticleComet } from "@/lib/ParticleComet";
 import { ChristmasGround, ChristmasScene } from "./ChristmasScene";
+import { ChromeTab, EdgeTab, FirefoxTab, PhotoTab } from "./NewTabBrowsers";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -204,6 +205,10 @@ function NormalTab({ preview }: { preview?: NtLayout }) {
   if (layout === "orbit") return <OrbitTab {...props} pixelated={bg.pixelated} />;
   if (layout === "spotlight") return <SpotlightTab {...props} pixelated={bg.pixelated} wordmark={nt.wordmark ?? true} />;
   if (layout === "feed") return <FeedTab {...props} pixelated={bg.pixelated} feeds={nt.feeds?.length ? nt.feeds : defaultFeeds()} showNews={nt.news ?? true} />;
+  if (layout === "photo") return <PhotoTab {...props} />;
+  if (layout === "chrome") return <ChromeTab {...props} />;
+  if (layout === "firefox") return <FirefoxTab {...props} />;
+  if (layout === "edge") return <EdgeTab {...props} />;
   if (layout === "launch") return <LaunchTab {...props} pixelated={bg.pixelated} google={(settings as Settings | null)?.search === "google"} />;
 
   return (
@@ -781,7 +786,7 @@ export function defaultFeeds(): string[] {
   return ["https://feeds.bbci.co.uk/news/world/rss.xml"];
 }
 
-function useNews(feeds: string[], on: boolean) {
+export function useNews(feeds: string[], on: boolean) {
   const [items, setItems] = useState<NewsItem[] | null>(null);
   const key = feeds.join("|");
   useEffect(() => {

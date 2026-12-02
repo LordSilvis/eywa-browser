@@ -253,10 +253,14 @@ export function useWallpaper(): string | null {
 
 // ───── new tab look: keep a theme's layout, swap its background (or the other way round) ─────
 
-export type NtLayout = "theme" | "eywa" | "launch" | "spotlight" | "feed" | "focus" | "clock" | "orbit" | "xp" | "seven" | "w98" | "block" | "classic06";
+export type NtLayout = "theme" | "eywa" | "launch" | "spotlight" | "feed" | "focus" | "clock" | "orbit" | "xp" | "seven" | "w98" | "block" | "classic06" | "photo" | "chrome" | "firefox" | "edge";
 export const NT_LAYOUTS: { id: NtLayout; name: string }[] = [
   { id: "theme", name: "Same as theme" },
   { id: "eywa", name: "Eywa" },
+  { id: "photo", name: "Brave (new photo every tab)" },
+  { id: "chrome", name: "Chrome" },
+  { id: "firefox", name: "Firefox" },
+  { id: "edge", name: "Edge (photo)" },
   { id: "launch", name: "Launch pad" },
   { id: "spotlight", name: "Spotlight" },
   { id: "feed", name: "Feed" },

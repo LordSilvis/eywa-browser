@@ -2,7 +2,10 @@
 // plus its colours, in the dark or light version, whichever the theme is now
 import type { Settings } from "./api";
 import { customOf, STYLES, type StyleId } from "./custom";
-import { THEMES } from "./themes";
+import { THEMES, setLook, type NtLayout } from "./themes";
+
+/** the new tab each browser style comes with (the page you see when you open a tab) */
+const NEWTAB: Partial<Record<StyleId, NtLayout>> = { brave: "photo", chrome: "chrome", vivaldi: "chrome", firefox: "firefox", tor: "firefox", librewolf: "firefox", edge: "edge" };
 
 export function lookLike(s: Settings, id: StyleId): Partial<Settings> | null {
   const st = STYLES.find((x) => x.id === id);
@@ -10,6 +13,7 @@ export function lookLike(s: Settings, id: StyleId): Partial<Settings> | null {
   const c = customOf(s);
   const light = THEMES.find((t) => t.id === s.theme)?.fg === "24 26 32";
   const theme = st.themes ? (light ? st.themes.light : st.themes.dark) : null;
+  setLook({ layout: NEWTAB[id] ?? "theme" });
   return { custom: { ...c, ...st.set, ...(theme ? { accent: null } : {}), style: st.id }, ...(st.layout ? { tabs: st.layout } : {}), ...(theme ? { theme } : {}) };
 }
 

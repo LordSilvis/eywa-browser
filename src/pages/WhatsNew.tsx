@@ -25,7 +25,52 @@ type Feature = {
 
 const go = (input: string) => () => invoke("go", { input });
 
-const FEATURES: Feature[] = [
+const ALL_FEATURES: Feature[] = [
+  {
+    id: "brave",
+    card: "Brave, like the real one",
+    title: ["A new photo", "on every tab"],
+    text: "The Brave style's new tab now looks like Brave: a new photo every time, your sites in frosted tiles, and statistics, news and a Tor window along the bottom. The toolbar has Brave's sizes and the orange shield.",
+    steps: ["Settings → Make it yours: pick Brave.", "Open a new tab.", "Click the photographer's name for another photo."],
+    tip: "Every other style brings its own new tab too: Chrome, Firefox and Edge.",
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#3a1408", "#0b0a0c"],
+    shot: "/whatsnew/v-brave.jpg",
+    focus: "50% 70%",
+  },
+  {
+    id: "newtabs2",
+    card: "New tabs like your old browser",
+    title: ["Chrome, Firefox and Edge", "new tab pages"],
+    text: "Each browser style brings its own new tab page now, and picking the style picks it for you. The address bar list doesn't lag or jump anymore.",
+    steps: ["Settings → Make it yours: pick a browser style.", "Or on the new tab: Customize → Layout."],
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#0b1a33", "#05060c"],
+    shot: "/whatsnew/v-newtabs.jpg",
+    focus: "50% 40%",
+  },
+  {
+    id: "notify",
+    card: "Notifications",
+    title: ["Notifications like", "Windows draws them"],
+    text: "A finished download, being your default browser and the notifications of sites come as cards like Windows 11's own, with buttons right in them. Back after a search result works again too.",
+    steps: ["Download something: Open or Show in folder right in the card.", "Sites that send notifications show them the same way."],
+    try: { label: "Downloads", run: go("eywa://downloads") },
+    tint: ["#2a1a3a", "#0b0a0c"],
+    shot: "/whatsnew/v-notify.jpg",
+    focus: "80% 80%",
+  },
+  {
+    id: "menus",
+    card: "Icons & menus",
+    title: ["Every browser style with", "its own icons and menus"],
+    text: "Chrome's material icons and flat menus, Edge's frosted menus, Opera GX's neon line, Safari's blue rows. Plus new DuckDuckGo, Tor Browser and LibreWolf styles.",
+    steps: ["Settings → Make it yours.", "Pick a browser style.", "Open the menu (top right) to see it."],
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#0a2238", "#05060c"],
+    shot: "/whatsnew/v-menus.jpg",
+    focus: "85% 30%",
+  },
   {
     id: "fxthemes",
     card: "Effect themes",
@@ -312,6 +357,8 @@ const FEATURES: Feature[] = [
     focus: "50% 30%",
   },
 ];
+// newest first; only the last few updates are shown (28 cards along the bottom didn't fit)
+const FEATURES = ALL_FEATURES.slice(0, 8);
 
 export function WhatsNew() {
   const [i, setI] = useState(0);

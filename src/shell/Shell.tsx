@@ -679,6 +679,14 @@ export function Shell() {
   );
 
   const eqOn = !!(custom as { eq?: { on?: boolean } }).eq?.on;
+  // brave's own toolbar: the bookmark button left of the address bar, the shield inside it on the right
+  const braveBar = (custom.style ?? custom.browser) === "brave";
+  const starBtn = showTool(custom, "star") && (
+    <button id="star-btn" className={braveBar ? "ib" : "ib !h-7 !w-7"} title={starred ? "Edit bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
+      <IStar size={braveBar ? 18 : 16} filled={starred} style={starred ? { color: "var(--accent)" } : undefined} />
+    </button>
+  );
+  const shieldsBtn = showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />;
   const omniRight = (
     <>
       {tab?.tor && (
@@ -717,9 +725,7 @@ export function Shell() {
           <IReader size={16} />
         </button>
       )}
-      {showTool(custom, "star") && <button id="star-btn" className="ib !h-7 !w-7" title={starred ? "Edit bookmark" : "Bookmark this page (Ctrl+D)"} disabled={!tab?.url.startsWith("http")} onClick={() => run("bookmark")}>
-        <IStar size={16} filled={starred} style={starred ? { color: "var(--accent)" } : undefined} />
-      </button>}
+      {braveBar ? shieldsBtn : starBtn}
     </>
   );
 
@@ -739,16 +745,18 @@ export function Shell() {
           <IHome />
         </button>
       )}
-      <div ref={omniBox} className="omni-slot mx-1.5 min-w-0 flex-1" data-nodrag>
+      {braveBar && <span className="ml-auto">{starBtn}</span>}
+      <div ref={omniBox} className={`omni-slot mx-1.5 min-w-0 flex-1 ${braveBar ? "max-w-[860px]" : ""}`} data-nodrag>
         <Omnibox ref={omniRef} tab={tab} right={omniRight} />
       </div>
-      {showTool(custom, "shields") && <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />}
+      {braveBar && <span className="mr-auto" />}
+      {!braveBar && shieldsBtn}
       {showTool(custom, "assistant") && (
         <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
-          <CometMark size={19} />
+          {braveBar ? <L.Sparkles size={18} strokeWidth={1.75} /> : <CometMark size={19} />}
         </button>
       )}
-      {showTool(custom, "ambient") && (
+      {showTool(custom, "ambient", !braveBar) && (
         <button className={`ib ${custom.ambient ? "on-state" : ""}`} title={custom.ambient ? "Ambient mode: on" : "Ambient mode: off"} onClick={() => setSettings({ custom: { ...custom, ambient: !custom.ambient } })}>
           <IAmbient size={19} filled={!!custom.ambient} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
         </button>
@@ -763,7 +771,7 @@ export function Shell() {
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
       ))}
-      {showTool(custom, "eq") && (
+      {showTool(custom, "eq", !braveBar) && (
         <button id="eq-btn" className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
           <L.AudioLines size={17} strokeWidth={1.8} />
         </button>
@@ -1051,7 +1059,7 @@ export function Shell() {
               </div>
               <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
               <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />
-              {showTool(custom, "eq") && (
+              {showTool(custom, "eq", !braveBar) && (
                 <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
                   <L.AudioLines size={17} strokeWidth={1.8} />
                 </button>
@@ -1135,15 +1143,32 @@ function DlRing({ list }: { list: Download[] }) {
   );
 }
 
+const braveLook = () => document.documentElement.dataset.browser === "brave";
 function ShieldsButton({ tab, on, offSites, count = true, onClick }: { tab: Tab | null; on: boolean; offSites: string[]; count?: boolean; onClick: (e: React.MouseEvent) => void }) {
   const host = tab && tab.url.startsWith("http") ? new URL(tab.url).hostname.replace(/^www\./, "") : null;
   const up = on && !(host && offSites.includes(host));
   const n = tab?.blocked ?? 0;
   return (
     <button id="shields-btn" className="ib relative" title={up ? `Shields up · ${n} blocked on this page` : "Shields are down for this site"} onClick={onClick}>
-      {up ? <IShield size={19} filled={!!host} style={host ? { color: "var(--accent)" } : undefined} /> : <IShieldOff size={19} className="text-fg/45" />}
+      {up && braveLook() ? (
+        // brave's shield: filled orange, the comet star in white
+        <svg width={19} height={19} viewBox="0 0 24 24" aria-hidden>
+          <defs>
+            <linearGradient id="bs-g" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ff7a45" />
+              <stop offset="1" stopColor="#f0391d" />
+            </linearGradient>
+          </defs>
+          <path d="M12 2.4c2.6 1.5 5 2.1 7.6 2.3.4 0 .7.4.7.8v5.2c0 5-3.3 8.8-7.9 10.6a1 1 0 0 1-.8 0C7 19.5 3.7 15.7 3.7 10.7V5.5c0-.4.3-.8.7-.8 2.6-.2 5-.8 7.6-2.3z" fill={host ? "url(#bs-g)" : "rgb(var(--fg) / 0.55)"} />
+          <path d="M12 7.2c.36 2.3 1.2 3.14 3.5 3.5-2.3.36-3.14 1.2-3.5 3.5-.36-2.3-1.2-3.14-3.5-3.5 2.3-.36 3.14-1.2 3.5-3.5z" fill="#fff" />
+        </svg>
+      ) : up ? (
+        <IShield size={19} filled={!!host} style={host ? { color: "var(--accent)" } : undefined} />
+      ) : (
+        <IShieldOff size={19} className="text-fg/45" />
+      )}
       {up && host && n > 0 && count && (
-        <span className="badge absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]">{n > 99 ? "99+" : n}</span>
+        <span className={braveLook() ? "absolute -right-0.5 top-0 min-w-[14px] rounded-full bg-[#5a5a60] px-[3px] text-center text-[9px] font-semibold leading-[14px] text-white" : "badge absolute -right-0.5 top-0.5 min-w-[16px] rounded-[5px] px-[3px] text-center text-[9.5px] font-bold leading-[14px]"}>{n > 99 ? "99+" : n}</span>
       )}
     </button>
   );

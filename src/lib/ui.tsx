@@ -121,12 +121,17 @@ function markWhite(img: HTMLImageElement) {
     const d = g.getImageData(0, 0, 12, 12).data;
     let seen = 0;
     let light = 0;
+    let dark = 0;
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] < 60) continue;
       seen++;
-      if ((d[i] + d[i + 1] + d[i + 2]) / 3 > 185) light++;
+      const v = (d[i] + d[i + 1] + d[i + 2]) / 3;
+      if (v > 185) light++;
+      else if (v < 55) dark++;
     }
     img.classList.toggle("fav-white", seen > 8 && light / seen > 0.8);
+    // and the other way round: a black icon (github, x, notion …) vanished on dark themes
+    img.classList.toggle("fav-black", seen > 8 && dark / seen > 0.8);
   } catch {
     /* a picture from another site we may not read: leave it */
   }

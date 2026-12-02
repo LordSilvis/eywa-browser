@@ -81,7 +81,7 @@ export function MediaPage() {
   }, []);
 
   const bind = {
-    src,
+    src: src || undefined,
     autoPlay: true,
     preload: "auto" as const,
     loop,

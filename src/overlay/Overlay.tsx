@@ -213,7 +213,7 @@ export function Overlay() {
           {body}
         </div>
       ) : (
-        <div key={`${p.kind}-${(p as { __seq?: number }).__seq ?? 0}`} data-kind={p.kind} className={`pop overflow-hidden ${FIT.has(p.kind) ? "pop-fit max-h-full" : "h-full"}`}>
+        <div key={`${p.kind}-${(p as { __seq?: number }).__seq ?? 0}`} data-kind={p.kind} className={`pop overflow-hidden ${p.kind === "suggest" ? "max-h-full" : FIT.has(p.kind) ? "pop-fit max-h-full" : "h-full"}`}>
           {body}
         </div>
       )}
@@ -267,7 +267,10 @@ function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: numbe
         <button
           key={i}
           onMouseDown={(e) => e.preventDefault()}
-          onMouseMove={() => {
+          onMouseMove={(e) => {
+            // the list growing under a mouse that stands still fires mousemove too: that made the marker jump
+            // to whatever row slid under the pointer while you were typing
+            if (e.movementX === 0 && e.movementY === 0) return;
             if (i === sel || last.current === i) return;
             last.current = i;
             invoke("overlay_msg", { msg: { type: "hover", index: i } });

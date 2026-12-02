@@ -73,12 +73,20 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     // row height of the list's style (make it yours → address bar list)
     const style = customOf(settings).suggestStyle ?? "brave";
     const rowH = style === "compact" ? 36 : style === "cards" ? 50 : 46;
-    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current, style }, box.current, box.current.offsetWidth, Math.min(list.length, 10) * rowH + (style === "cards" ? 14 : 18), "left");
+    // the layer only ever grows while the list is open (the card inside is as tall as its rows, the rest of the
+    // layer is see-through). resizing the layer re-lays out every webview: doing that 2-3 times on every key
+    // (search row → your history → the engine's suggestions) was what made typing lag and the list jump
+    const need = Math.min(list.length, 10) * rowH + (style === "cards" ? 14 : 18);
+    const h = Math.max(layerH.current, need, Math.min(6, 10) * rowH + 18);
+    layerH.current = h;
+    openPanel({ kind: "suggest", items: list, sel: s, q: typedText.current, style }, box.current, box.current.offsetWidth, h, "left");
   };
+  const layerH = useRef(0);
 
   const hide = () => {
     if (!open.current) return;
     open.current = false;
+    layerH.current = 0;
     closePanel();
   };
 
@@ -96,9 +104,15 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     const sum = calc(q);
     const head: Item[] = sum != null ? [{ kind: "calc", label: `= ${sum.toLocaleString()}`, sub: q, input: q }] : [];
     let list: Item[] = [...head, first, ...ask];
-    show(list, 0);
-    setItems(list);
-    setSel(0);
+    // the first time: show the search row right away. while the list is already open the old rows stay until
+    // your own results are there (a few ms), so it doesn't shrink to two rows and grow again on every key
+    const wasOpen = open.current;
+    const quick = setTimeout(() => {
+      if (my !== seq.current) return;
+      show(list, 0);
+      setItems(list);
+      setSel(0);
+    }, wasOpen ? 120 : 0);
     // your own things first (fast), the search engine's suggestions join when they come
     const build = (s: Suggestions, web: string[]) =>
       [
@@ -116,12 +130,12 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
       const webP = invoke<string[]>("suggest_web", { q }).catch(() => [] as string[]);
       const s = await invoke<Suggestions>("suggest", { q });
       if (my !== seq.current) return;
+      clearTimeout(quick);
       const mine = build(s, []);
-      if (!same(mine, list)) {
-        list = mine;
-        setItems(list);
-        show(list, 0);
-      }
+      list = mine;
+      setItems(list);
+      setSel(0);
+      show(list, 0);
       const web = await webP;
       if (my !== seq.current || !web.length) return;
       const all = build(s, web);

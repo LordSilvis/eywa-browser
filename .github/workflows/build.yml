@@ -279,4 +279,11 @@ jobs:
           for f in dist/*-setup.exe; do
             if [ ! -f "$f.sig" ]; then echo "::warning::$f isn't signed: no release (fix the update key secrets)"; exit 0; fi
           done
-          gh release create "v$ver" dist/* --title "Eywa $ver" --notes "Eywa $ver" --target "$GITHUB_SHA"
+          # the notes: the "- " lines of every commit since the last release (the same lines the changelog and the
+          # discord bot show). nothing found: just the version
+          prev=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          range=${prev:+$prev..}HEAD
+          git log $range --format=%B | grep -E '^- ' | awk '!seen[$0]++' > notes.md || true
+          if [ ! -s notes.md ]; then echo "Eywa $ver" > notes.md; fi
+          cat notes.md
+          gh release create "v$ver" dist/* --title "Eywa $ver" --notes-file notes.md --target "$GITHUB_SHA"

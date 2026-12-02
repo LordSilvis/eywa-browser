@@ -1,7 +1,7 @@
 {
   "name": "eywa-browser",
   "private": true,
-  "version": "0.10.30",
+  "version": "0.10.33",
   "type": "module",
   "scripts": {
     "dev": "vite",

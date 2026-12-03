@@ -1505,7 +1505,7 @@ function AdWall({ x }: { x: { tab: number; site: string; icon?: string | null; u
 
 /** this page is in another language: translate it (through google translate), every time we ask */
 function TranslateOffer({ x }: { x: { tab: number; lang: string; url: string; host: string; icon?: string | null } }) {
-  const [settings, setSettings] = useSettings();
+  const [settings] = useSettings();
   const fitRef = useRef<HTMLDivElement>(null);
   useFit(fitRef, x.url);
   const ui = document.documentElement.lang || "en";
@@ -1517,12 +1517,20 @@ function TranslateOffer({ x }: { x: { tab: number; lang: string; url: string; ho
     }
   };
   const to = settings?.translate_to || "en";
-  const never = (key: "neverTranslateLangs" | "neverTranslateSites", v: string) => {
-    const c = customOf(settings) as Record<string, unknown>;
-    const list = Array.isArray(c[key]) ? (c[key] as string[]) : [];
-    setSettings({ custom: { ...c, [key]: [...new Set([...list, v])] } } as Partial<Settings>);
+  // saved by eywa itself (translate_never), so it sticks: "not here" = never on this site, the language row =
+  // never that language, closing it any other way = not again on this site until eywa restarts
+  const answered = useRef(false);
+  const never = (kind: "lang" | "site" | "later", v: string) => {
+    answered.current = true;
+    invoke("translate_never", { kind, value: v }).catch(() => {});
     close();
   };
+  useEffect(
+    () => () => {
+      if (!answered.current) invoke("translate_never", { kind: "later", value: x.host }).catch(() => {});
+    },
+    [x.host]
+  );
   return (
     <div ref={fitRef} className="ext-launch relative flex flex-col overflow-hidden px-5 pb-4 pt-5">
       <PopStars />
@@ -1540,23 +1548,24 @@ function TranslateOffer({ x }: { x: { tab: number; lang: string; url: string; ho
         </div>
       </div>
       <div className="relative mt-3.5 overflow-hidden rounded-2xl bg-white/[0.04] ring-1 ring-white/[0.08]">
-        <button className="tr-row" onClick={() => never("neverTranslateLangs", x.lang)}>
+        <button className="tr-row" onClick={() => never("lang", x.lang)}>
           <L.Ban size={14} />
           <span className="min-w-0 flex-1 truncate">{`Never translate ${name(x.lang)}`}</span>
         </button>
-        <button className="tr-row" onClick={() => never("neverTranslateSites", x.host)}>
+        <button className="tr-row" onClick={() => never("site", x.host)}>
           <L.Globe size={14} />
           <span className="min-w-0 flex-1 truncate">{`Never translate ${x.host.replace(/^www\./, "")}`}</span>
         </button>
       </div>
       <div className="relative mt-4 grid grid-cols-2 gap-2.5">
-        <button className="ext-launch-no" onClick={() => close()}>
+        <button className="ext-launch-no" onClick={() => never("later", x.host)}>
           Not now
         </button>
         <button
           className="ext-launch-go"
           autoFocus
           onClick={() => {
+            answered.current = true;
             invoke("go", { input: translateUrl(x.url, to) });
             close();
           }}

@@ -27,6 +27,30 @@ const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
   {
+    id: "trust",
+    card: "Check Eywa yourself",
+    title: ["Every file of Eywa", "you can check yourself"],
+    text: "Every release now has a fingerprint (SHA-256) for each file and virus scans by ~70 antivirus engines. eywa.lol/browser/trust shows them, and how to compare your download. The installer asks Windows for admin rights the normal way now too.",
+    steps: ["Open eywa.lol/browser/trust.", "Compare the fingerprint with your download."],
+    tip: "Windows says \"unknown publisher\" for every app without a paid certificate. It doesn't mean the file is unsafe.",
+    try: { label: "Open the page", run: go("https://eywa.lol/browser/trust") },
+    tint: ["#0b1a33", "#05060a"],
+    shot: "/whatsnew/v-trust.jpg",
+    focus: "50% 30%",
+  },
+  {
+    id: "private",
+    card: "Private & Tor in your style",
+    title: ["Private and Tor tabs", "look like your browser"],
+    text: "Pick Brave, Chrome, Edge, Firefox or Tor as your browser style and the private page is that browser's own. In the eywa style the dot comet is back, with Tor in a comet panel. Much lighter too: no more lag in private windows. And \"Not now\" on translating is remembered.",
+    steps: ["Press Ctrl+Shift+N for a private window.", "Change the browser style and open one again."],
+    tip: "A Tor tab never sends what you type to a search engine for suggestions: that would go past Tor.",
+    try: { label: "Private window", run: () => invoke("window_private").catch(() => {}) },
+    tint: ["#1a0f2e", "#05060a"],
+    shot: "/whatsnew/v-private.jpg",
+    focus: "50% 30%",
+  },
+  {
     id: "menus",
     card: "Menus like the real browsers",
     title: ["Every browser style", "has its browser's menu"],

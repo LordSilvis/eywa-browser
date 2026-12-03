@@ -786,12 +786,13 @@ dependencies = [
 
 [[package]]
 name = "eywa-installer"
-version = "0.10.27"
+version = "0.10.39"
 dependencies = [
  "dirs",
  "serde_json",
  "tauri",
  "tauri-build",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

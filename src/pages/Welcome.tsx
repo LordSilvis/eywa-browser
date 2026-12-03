@@ -1,5 +1,5 @@
 // eywa://welcome — first start. four short steps: hello, bring your stuff, pick a look, default browser
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check } from "@phosphor-icons/react";
 import { invoke, SEARCH_ENGINES } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
@@ -260,15 +260,32 @@ export function Sky({ planets = true }: { planets?: boolean }) {
 function Backdrop({ planets: wantPlanets = true }: { planets?: boolean }) {
   // the christmas themes swap the planets for a moon (see ChristmasScene on the new tab)
   const planets = wantPlanets && !useTheme().snow;
-  const [m, setM] = useState({ x: 0, y: 0 });
+  // the planets follow the mouse a little. that used to be react state: every mouse move re-rendered the whole
+  // sky (70 stars, 2 planets). now it's two css variables, set at most once a frame
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const f = (e: PointerEvent) => setM({ x: e.clientX / window.innerWidth - 0.5, y: e.clientY / window.innerHeight - 0.5 });
-    window.addEventListener("pointermove", f);
-    return () => window.removeEventListener("pointermove", f);
+    let raf = 0;
+    let x = 0;
+    let y = 0;
+    const f = (e: PointerEvent) => {
+      x = e.clientX / window.innerWidth - 0.5;
+      y = e.clientY / window.innerHeight - 0.5;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        root.current?.style.setProperty("--mx", x.toFixed(3));
+        root.current?.style.setProperty("--my", y.toFixed(3));
+      });
+    };
+    window.addEventListener("pointermove", f, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", f);
+      cancelAnimationFrame(raf);
+    };
   }, []);
   const [stars] = useState(() => Array.from({ length: 70 }, () => ({ x: Math.random() * 100, y: Math.random() * 100, s: Math.random() * 1.6 + 0.6, d: Math.random() * 5 })));
   const planet = (cls: string, base: string, a: string, b: string, rim: string, depth: number) => (
-    <span className={`absolute ${cls} transition-transform duration-700 ease-out`} style={{ transform: `translate(${m.x * depth}px, ${m.y * depth}px)` }}>
+    <span className={`absolute ${cls} transition-transform duration-700 ease-out`} style={{ transform: `translate(calc(var(--mx, 0) * ${depth}px), calc(var(--my, 0) * ${depth}px))` }}>
       <span className="welcome-drift absolute inset-0 overflow-hidden rounded-full" style={{ background: base, boxShadow: `0 0 120px -20px ${rim}` }}>
         <span className="welcome-turn absolute -inset-[15%]">
           <span className="absolute -left-[10%] top-[20%] h-[40%] w-[130%] -rotate-[28deg] blur-[26px]" style={{ background: `linear-gradient(90deg,transparent,${a} 40%,transparent)` }} />
@@ -281,7 +298,7 @@ function Backdrop({ planets: wantPlanets = true }: { planets?: boolean }) {
     </span>
   );
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
+    <div ref={root} aria-hidden className="pointer-events-none absolute inset-0">
       {stars.map((st, i) => (
         <span key={i} className="welcome-twinkle absolute rounded-full bg-white" style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s, animationDelay: `${st.d}s` }} />
       ))}

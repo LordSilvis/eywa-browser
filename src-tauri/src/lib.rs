@@ -1764,6 +1764,39 @@ async fn settings_reset(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
     Ok(())
 }
 
+/// "translate this page?" answered: "site" / "lang" never ask again (saved), "later" not again on this site until
+/// eywa restarts. saved here in one place, not by the popup sending all settings back (its copy could be old,
+/// and then the next settings save from the window threw your "never" away again)
+#[tauri::command]
+async fn translate_never(wv: Webview, app: AppHandle, b: B<'_>, kind: String, value: String) -> R<()> {
+    guard(&wv)?;
+    let v = value.trim().trim_start_matches("www.").to_lowercase();
+    if v.is_empty() || v.len() > 200 {
+        return Ok(());
+    }
+    if kind == "later" {
+        browser::TRANSLATE_SKIP.lock().insert(value.trim().to_lowercase());
+        browser::TRANSLATE_SKIP.lock().insert(v);
+        return Ok(());
+    }
+    let key = if kind == "lang" { "neverTranslateLangs" } else { "neverTranslateSites" };
+    let s = {
+        let mut s = b.store.settings.lock();
+        if !s.custom.is_object() {
+            s.custom = json!({});
+        }
+        let mut list: Vec<Value> = s.custom[key].as_array().cloned().unwrap_or_default();
+        if !list.iter().any(|x| x.as_str() == Some(v.as_str())) {
+            list.push(json!(v));
+        }
+        s.custom[key] = Value::Array(list);
+        s.clone()
+    };
+    b.store.save_settings();
+    b.emit_all(&app, "settings", s);
+    Ok(())
+}
+
 #[tauri::command]
 async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings) -> R<()> {
     guard(&wv)?;
@@ -3845,6 +3878,7 @@ pub fn run() {
             settings_reset,
             tab_memory,
             window_private,
+            translate_never,
             ext_confirm,
             copy_image,
             set_app_icon,

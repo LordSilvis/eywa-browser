@@ -11,7 +11,7 @@ import { CometMark, Favicon } from "@/lib/ui";
 import { CustomizeNewTab, openCustomize } from "./NewTabCustomize";
 import { Sky } from "./Welcome";
 import { TorMark } from "@/overlay/Overlay";
-import { ParticleComet } from "@/lib/ParticleComet";
+import { PrivateTab } from "./PrivateStart";
 import { ChristmasGround, ChristmasScene } from "./ChristmasScene";
 import { ChromeTab, EdgeTab, FirefoxTab, PhotoTab } from "./NewTabBrowsers";
 
@@ -320,50 +320,6 @@ function Stat({ value, unit, label, color }: { value: string; unit: string; labe
         {unit && <span className="ml-1 text-[14px] font-normal text-fg/80">{unit}</span>}
       </p>
       <p className="mt-1 text-[11.5px] text-fg/75">{label}</p>
-    </div>
-  );
-}
-
-/** private tab, comet style: the comet made of dots on the left, what private means on the right */
-function PrivateTab() {
-  return (
-    <div className="private-page relative flex h-screen items-center justify-center overflow-hidden px-10 text-white">
-      {/* the comet sky, quieter than on the normal new tab */}
-      <div className="absolute inset-0 opacity-60">
-        <Sky />
-      </div>
-      <span className="tor-orb tor-orb-a !opacity-30" />
-      <div className="relative z-10 flex w-full max-w-[1100px] items-center justify-center gap-16">
-        <div className="hidden shrink-0 md:block">
-          <ParticleComet size={380} />
-        </div>
-        <div className="welcome-rise max-w-[560px]">
-          <p className="flex items-center gap-2 text-[13px] font-medium text-white/50">
-            <Detective size={15} weight="fill" /> Private tab
-          </p>
-          <h1 className="mt-3 text-[30px] font-semibold tracking-[-0.02em]">You're private now</h1>
-          <p className="mt-4 text-[14.5px] leading-relaxed text-white/75">Eywa keeps no history, cookies or site data from this tab on this PC.</p>
-          <p className="mt-3 text-[14.5px] leading-relaxed text-white/75">Private doesn't make you invisible to the sites you visit, your network or trackers that don't need cookies. Your Shields still block ads and trackers here.</p>
-          <p className="mt-5 text-[14px] text-white/75">Eywa doesn't keep:</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-[14px] text-white/75">
-            <li>Your browsing history</li>
-            <li>Cookies and site data</li>
-            <li>What you type into forms</li>
-          </ul>
-          <div className="mt-6">
-            <SearchBox placeholder="Search privately or type a web address" dark />
-          </div>
-          <button className="mt-5 flex w-full items-start gap-3 rounded-2xl bg-white/[0.05] p-4 text-left ring-1 ring-white/10 transition-colors hover:bg-white/[0.08]" onClick={() => invoke("tab_new_tor").catch(() => {})}>
-            <span className="mt-0.5 text-[#d6b4ff]">
-              <TorMark size={18} />
-            </span>
-            <span>
-              <span className="block text-[14px] font-semibold">Hide your IP address too</span>
-              <span className="mt-1 block text-[13px] leading-relaxed text-white/60">A private tab with Tor sends pages through the Tor network, so sites don't see where you are.</span>
-            </span>
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

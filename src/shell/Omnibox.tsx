@@ -25,8 +25,11 @@ function looksLikeUrl(s: string) {
   return /^[a-z]+:\/\//i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s) && !s.includes(" ")) || /^localhost(:\d+)?/.test(s);
 }
 
+/** a start page: the address bar stays empty there, ready to type (a new tab, a private tab, a tor tab) */
+const isStart = (url?: string) => url === "eywa://newtab" || url === "eywa://tor" || !!url?.startsWith("eywa://newtab?");
+
 function shown(url: string, full = false) {
-  if (url === "eywa://newtab") return "";
+  if (isStart(url)) return "";
   return full ? url : url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
 
@@ -55,12 +58,13 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
 
   // follow the tab while not typing
   useEffect(() => {
-    if (!focused) setText(tab ? (tab.url === "eywa://newtab" ? "" : tab.url) : "");
+    if (!focused) setText(tab ? (isStart(tab.url) ? "" : tab.url) : "");
   }, [tab?.url, tab?.id, focused]);
 
   // a new tab: straight into the address bar
   useEffect(() => {
-    if (tab?.url === "eywa://newtab" && !tab.loading) {
+    // (not on a tor tab: its own search takes the keys once tor is connected)
+    if (isStart(tab?.url) && tab?.url !== "eywa://tor" && !tab?.loading) {
       const t = setTimeout(() => input.current?.focus(), 60);
       return () => clearTimeout(t);
     }
@@ -133,7 +137,8 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         .concat(ask);
     const same = (a: Item[], b: Item[]) => a.length === b.length && a.every((x, i) => x.kind === b[i].kind && x.label === b[i].label && x.input === b[i].input);
     try {
-      const webP = invoke<string[]>("suggest_web", { q }).catch(() => [] as string[]);
+      // a tor tab asks nobody: the suggestion request would leave your pc past tor, with what you typed
+      const webP = tab?.tor ? Promise.resolve([] as string[]) : invoke<string[]>("suggest_web", { q }).catch(() => [] as string[]);
       const s = await invoke<Suggestions>("suggest", { q });
       if (my !== seq.current) return;
       clearTimeout(quick);
@@ -248,7 +253,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
           }
         }}
       >
-        {focused || !tab || tab.url === "eywa://newtab" ? (
+        {focused || !tab || isStart(tab.url) ? (
           <MagnifyingGlass size={15} />
         ) : internal ? (
           <CometMark size={15} />
@@ -267,7 +272,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
           ref={input}
           value={focused ? text : ""}
           spellCheck={false}
-          placeholder={focused || !tab || tab.url === "eywa://newtab" ? "Search or type a web address" : ""}
+          placeholder={focused || !tab || isStart(tab.url) ? (tab?.tor ? "Search with Tor or type a web address" : tab?.private ? "Search privately or type a web address" : "Search or type a web address") : ""}
           onChange={(e) => {
             typed.current = true;
             setText(e.target.value);
@@ -297,7 +302,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
               if (typed.current && it) choose(it);
               else go(text);
             } else if (e.key === "Escape") {
-              setText(tab?.url ?? "");
+              setText(tab && !isStart(tab.url) ? tab.url : "");
               typed.current = false;
               hide();
               invoke("nav", { id: tab?.id, action: "focus" });
@@ -306,7 +311,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
           className="h-full w-full bg-transparent text-[13.5px] text-fg outline-none placeholder:text-fg/45"
         />
         {/* not focused: host bright, the rest dim */}
-        {!focused && tab && tab.url !== "eywa://newtab" && (
+        {!focused && tab && !isStart(tab.url) && (
           <div className="pointer-events-none absolute inset-0 flex items-center truncate text-[13.5px]">
             <Pretty url={tab.url} full={!!customOf(settings).fullUrl} />
           </div>

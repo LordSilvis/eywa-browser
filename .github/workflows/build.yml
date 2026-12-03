@@ -11,7 +11,9 @@
 #   TAURI_SIGNING_PRIVATE_KEY           the text of eywa-updater.key (made with `npx tauri signer generate`)
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (leave this secret out if the key has no password)
 #   TAURI_UPDATER_PUBKEY                the text of eywa-updater.key.pub
-# without them it still builds, just without updates (and no release).
+#   VT_API_KEY                          (optional) a free virustotal.com api key: every release file gets scanned by
+#                                       ~70 antivirus engines, eywa.lol/browser/trust links the results
+# without the signing ones it still builds, just without updates (and no release).
 name: build
 
 on:
@@ -173,6 +175,9 @@ jobs:
           # eywa's own installer: our window, with the two setups packed inside
           cp $(ls out/*-setup.exe | grep -v machine) installer/payload/eywa-setup.exe
           cp out/*-machine-setup.exe installer/payload/eywa-machine-setup.exe
+          # the installer carries the same version as the browser (windows shows it under properties → details,
+          # and antivirus checks look at it too)
+          node -e "const fs=require('fs');const v=require('./src-tauri/tauri.conf.json').version;const p='installer/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=v;fs.writeFileSync(p,JSON.stringify(c,null,2))"
           (cd installer && cargo build --release --target "$T")
           cp "installer/target/$T/release/eywa-installer.exe" "out/eywa-Installer$SUF.exe"
           ls -la out
@@ -272,6 +277,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: |
           ls -la dist
           ver=$(node -p "require('./src-tauri/tauri.conf.json').version")
@@ -285,5 +291,27 @@ jobs:
           range=${prev:+$prev..}HEAD
           git log $range --format=%B | grep -E '^- ' | awk '!seen[$0]++' > notes.md || true
           if [ ! -s notes.md ]; then echo "Eywa $ver" > notes.md; fi
+          # proof for people: a checksum for every file (eywa.lol/browser/trust shows them, and how to check), and
+          # every program file sent to virustotal (free key, optional) so anyone can see ~70 antivirus scans of it
+          (cd dist && sha256sum -- * | sort -k2 > ../SHA256SUMS.txt) && mv SHA256SUMS.txt dist/
+          if [ -n "$VT_API_KEY" ]; then
+            : > dist/virustotal.txt
+            for f in dist/*.exe dist/*.AppImage dist/*.deb dist/*.rpm; do
+              [ -f "$f" ] || continue
+              url=https://www.virustotal.com/api/v3/files
+              # bigger than 32 MB: virustotal wants it on a one-time upload address
+              if [ "$(stat -c%s "$f")" -gt 32000000 ]; then url=$(curl -s -H "x-apikey: $VT_API_KEY" https://www.virustotal.com/api/v3/files/upload_url | jq -r .data); fi
+              if curl -sf -H "x-apikey: $VT_API_KEY" -F "file=@$f" "$url" > /dev/null; then
+                sum=$(sha256sum "$f" | cut -d' ' -f1)
+                echo "$sum  $(basename "$f")" >> dist/virustotal.txt
+              fi
+              sleep 16 # the free key: 4 requests a minute
+            done
+            if [ -s dist/virustotal.txt ]; then
+              { echo; echo "**Virus scans**"; while read -r sum name; do echo "- [$name](https://www.virustotal.com/gui/file/$sum)"; done < dist/virustotal.txt; } >> notes.md
+            else
+              rm -f dist/virustotal.txt
+            fi
+          fi
           cat notes.md
           gh release create "v$ver" dist/* --title "Eywa $ver" --notes-file notes.md --target "$GITHUB_SHA"

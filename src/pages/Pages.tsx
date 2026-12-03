@@ -11,7 +11,7 @@ import { SettingsPage } from "./Settings";
 import { ExtensionsPage } from "./Extensions";
 import { ShieldsPage } from "./ShieldsPage";
 import { Welcome } from "./Welcome";
-import { TorPage } from "./TorPage";
+import { TorPage } from "./PrivateStart";
 import { PlayerPage } from "./Player";
 import { WhatsNew } from "./WhatsNew";
 import { PdfPage } from "./Pdf";

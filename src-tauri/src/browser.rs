@@ -64,6 +64,8 @@ pub const GROUP_COLORS: &[&str] = &["teal", "blue", "violet", "pink", "red", "or
 
 /// the number of a popup that is drawing its content while the layer stays hidden (0 = none). showing the layer
 /// before its new content was drawn flashed the last popup (or an empty half-faded box) at the new place
+/// sites where you closed the "translate this page?" popup without choosing: not asked again until eywa restarts
+pub static TRANSLATE_SKIP: once_cell::sync::Lazy<Mutex<std::collections::HashSet<String>>> = once_cell::sync::Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
 pub static OVERLAY_PENDING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 #[derive(Clone, Copy, Default, Serialize)]
@@ -1130,7 +1132,9 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
                     && base.chars().all(|c| c.is_ascii_alphabetic())
                     && !known.contains(&base)
                     && !never("neverTranslateLangs", &base)
-                    && !never("neverTranslateSites", &host);
+                    && !never("neverTranslateSites", &host)
+                    && !never("neverTranslateSites", host.trim_start_matches("www."))
+                    && !TRANSLATE_SKIP.lock().contains(&host);
                 drop(s);
                 if offer {
                     me2.emit_all(&app2, "translate-offer", serde_json::json!({ "tab": id, "lang": base, "url": here, "host": host }));

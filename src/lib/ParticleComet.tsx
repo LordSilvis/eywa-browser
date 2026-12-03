@@ -73,8 +73,9 @@ export function ParticleComet({ size = 380, color = "255,255,255" }: { size?: nu
     let raf = 0;
     let last = 0;
     const draw = (now: number) => {
-      // 30 fps is plenty for drifting dust, and nothing at all while the window is hidden
-      if (document.hidden || now - last < 33) {
+      // 30 fps while the dots fly in, then 12 (it only shimmers: nobody sees the difference, the pc does), and
+      // nothing at all while the window is hidden
+      if (document.hidden || now - last < (now - t0 > 3000 ? 83 : 33)) {
         raf = requestAnimationFrame(draw);
         return;
       }

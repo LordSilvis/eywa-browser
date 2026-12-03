@@ -31,33 +31,61 @@ async fn install(everyone: Option<bool>) -> Result<(), String> {
         if payload.len() < 1024 {
             return Err("this installer was built without the browser inside".to_string());
         }
-        let tmp = std::env::temp_dir().join(format!("eywa-setup-{}.exe", std::process::id()));
+        // unpacked into eywa's own folder (not a random name in %TEMP%), deleted again right after
+        let dir = dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("eywa-setup");
+        let _ = std::fs::create_dir_all(&dir);
+        let tmp = dir.join(if everyone { "eywa-machine-setup.exe" } else { "eywa-setup.exe" });
         std::fs::write(&tmp, payload).map_err(|e| format!("couldn't unpack: {e}"))?;
-        // /S = silent: no second set of windows
-        let status = if everyone {
-            // the admin prompt: powershell's Start-Process -Verb RunAs, waiting for the setup to finish
-            let cmd = format!("$p = Start-Process -FilePath '{}' -ArgumentList '/S' -Verb RunAs -Wait -PassThru; exit $p.ExitCode", tmp.display().to_string().replace('\'', "''"));
-            let mut c = Command::new("powershell");
-            c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &cmd]);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                c.creation_flags(0x0800_0000); // no console window
-            }
-            c.status()
-        } else {
-            Command::new(&tmp).arg("/S").status()
-        }
-        .map_err(|e| format!("couldn't start the setup: {e}"));
+        // /S = silent: no second set of windows. for everyone: windows' own admin prompt (ShellExecute "runas",
+        // like every installer), not a hidden powershell: antivirus' ai models flag that as malware
+        let status: Result<Option<i32>, String> = if everyone { run_as_admin(&tmp) } else { Command::new(&tmp).arg("/S").status().map(|s| s.code()).map_err(|e| format!("couldn't start the setup: {e}")) };
         let _ = std::fs::remove_file(&tmp);
+        let _ = std::fs::remove_dir(&dir);
         match status? {
-            s if s.success() => Ok(()),
+            Some(0) => Ok(()),
             _ if everyone => Err("Windows didn't give admin rights, or the setup stopped. Try again, or install just for you.".to_string()),
-            s => Err(format!("the setup stopped (code {})", s.code().unwrap_or(-1))),
+            c => Err(format!("the setup stopped (code {})", c.unwrap_or(-1))),
         }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// run the per-machine setup with windows' admin prompt and wait for it. the exit code, or None when it couldn't
+/// tell. an error when it didn't start (you said no to the prompt)
+#[cfg(windows)]
+fn run_as_admin(file: &std::path::Path) -> Result<Option<i32>, String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let w = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+    let verb = w("runas".as_ref());
+    let path = w(file.as_os_str());
+    let args = w("/S".as_ref());
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = verb.as_ptr();
+    info.lpFile = path.as_ptr();
+    info.lpParameters = args.as_ptr();
+    info.nShow = 0;
+    let ok = unsafe { ShellExecuteExW(&mut info) } != 0;
+    let h = info.hProcess;
+    if !ok || h.is_null() {
+        return Err("Windows didn't give admin rights. Try again, or install just for you.".to_string());
+    }
+    let mut code: u32 = 1;
+    unsafe {
+        WaitForSingleObject(h, INFINITE);
+        GetExitCodeProcess(h, &mut code);
+        CloseHandle(h);
+    }
+    Ok(Some(code as i32))
+}
+#[cfg(not(windows))]
+fn run_as_admin(file: &std::path::Path) -> Result<Option<i32>, String> {
+    Command::new(file).arg("/S").status().map(|s| s.code()).map_err(|e| e.to_string())
 }
 
 /// start eywa and close the installer

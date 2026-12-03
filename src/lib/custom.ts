@@ -6,6 +6,8 @@ import type { Settings } from "./api";
 export type TabStyle = "chrome" | "pills" | "floating" | "line";
 export type Custom = {
   style?: string;
+  /** how big the frame and popups are: auto (smaller on small screens) or a factor */
+  uiScale?: "auto" | "0.8" | "0.9" | "1" | "1.1" | "1.25";
   accent?: string | null;
   corners?: "sharp" | "soft" | "round";
   density?: "compact" | "normal" | "roomy";

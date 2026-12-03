@@ -20,12 +20,65 @@ type Feature = {
   tint: [string, string];
   /** a real picture of that part of eywa, and the spot the camera drifts to */
   shot: string;
+  /** a real recording of it in eywa (plays instead of the picture; the picture is its poster and the small card) */
+  video?: string;
   focus: string;
 };
 
 const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
+  {
+    id: "eqall",
+    card: "EQ on more sites, lighter",
+    title: ["The equalizer works", "on a lot more sites"],
+    text: "The EQ now also reaches videos and songs from other sites (when they allow it), sound pages make themselves (games, music apps) and players embedded in a page. Ambient mode doesn't lag anymore, and Eywa needs less memory: tabs of the same site share one process and background tabs sleep after 10 minutes.",
+    steps: ["Click the EQ button in the toolbar.", "Pick a preset or drag the bands.", "Play something: it's in the sound right away."],
+    tip: "Spotify, Netflix and other copy-protected players can't be changed by any browser's EQ: their sound is sealed off.",
+    try: { label: "Performance", run: go("eywa://settings/performance") },
+    tint: ["#0b2a33", "#05060a"],
+    shot: "/whatsnew/v-tools.jpg",
+    video: "/whatsnew/v-tools.mp4",
+    focus: "70% 30%",
+  },
+  {
+    id: "tablist",
+    card: "A tab list like your browser",
+    title: ["The tab list", "looks like your browser's"],
+    text: "The ⌄ next to the tabs now sits level with the window buttons, like in Brave, and its list is that browser's own: Brave's with Search and Organize, Chrome's round search, Firefox's list of all tabs, and a comet one in Eywa. Recently closed tabs are in it too, and Organize puts a site's tabs into a group in one click.",
+    steps: ["Click ⌄ next to your tabs (or Ctrl+Shift+A).", "Type to find a tab, or reopen a closed one.", "In Brave's: Organize groups tabs by site."],
+    tip: "Settings → Accessibility → Interface size makes Eywa's tabs, toolbar and menus smaller or bigger. Auto shrinks them a bit on small screens.",
+    try: { label: "Interface size", run: go("eywa://settings/accessibility") },
+    tint: ["#1a1340", "#05060a"],
+    shot: "/whatsnew/v-tablist.jpg",
+    video: "/whatsnew/v-tablist.mp4",
+    focus: "50% 30%",
+  },
+  {
+    id: "updater",
+    card: "Updates you can watch",
+    title: ["Updating looks like", "installing now"],
+    text: "Restart to update and Eywa doesn't just vanish anymore: its own update window opens, shows the new version going in and opens Eywa again when it's done. The update box fits your browser style too, and What's new shows real recordings now.",
+    steps: ["Click Update in the toolbar.", "Restart now: the update window takes over.", "Eywa opens again with your tabs."],
+    tip: "An old What's new tab closes by itself when the new one opens.",
+    try: { label: "About Eywa", run: go("eywa://settings/about") },
+    tint: ["#0b2a33", "#05060a"],
+    shot: "/whatsnew/v-updater.jpg",
+    focus: "50% 50%",
+  },
+  {
+    id: "updates",
+    card: "Updates that show up",
+    title: ["Updates show up", "and don't get stuck"],
+    text: "When a new Eywa is out, the Update button shows up right away, and a note pops up when it's ready. A download that fails tries again and tells you why, instead of quietly never showing up. Eywa checks every hour now, and the update box got the comet look.",
+    steps: ["Settings → About Eywa shows where an update is at.", "Click Update in the toolbar any time."],
+    tip: "If an update can't be downloaded, you can always get the newest Eywa from eywa.lol/browser.",
+    try: { label: "About Eywa", run: go("eywa://settings/about") },
+    tint: ["#0b1a33", "#05060a"],
+    shot: "/whatsnew/v-updates.jpg",
+    video: "/whatsnew/v-updates.mp4",
+    focus: "70% 40%",
+  },
   {
     id: "trust",
     card: "Check Eywa yourself",
@@ -48,6 +101,7 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Private window", run: () => invoke("window_private").catch(() => {}) },
     tint: ["#1a0f2e", "#05060a"],
     shot: "/whatsnew/v-private.jpg",
+    video: "/whatsnew/v-private.mp4",
     focus: "50% 30%",
   },
   {
@@ -60,6 +114,7 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Browser styles", run: go("eywa://settings/appearance") },
     tint: ["#2a1208", "#0a0a0d"],
     shot: "/whatsnew/v-menus.jpg",
+    video: "/whatsnew/v-menus.mp4",
     focus: "50% 20%",
   },
   {
@@ -72,6 +127,7 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Toolbar", run: go("eywa://settings/appearance") },
     tint: ["#0f1a2a", "#0a0a0d"],
     shot: "/whatsnew/v-tools.jpg",
+    video: "/whatsnew/v-tools.mp4",
     focus: "100% 50%",
   },
   {
@@ -84,6 +140,7 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Browser styles", run: go("eywa://settings/appearance") },
     tint: ["#2a1208", "#0a0a0d"],
     shot: "/whatsnew/v-bravebar.jpg",
+    video: "/whatsnew/v-bars.mp4",
     focus: "50% 20%",
   },
   {
@@ -96,6 +153,7 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Themes", run: go("eywa://settings/appearance") },
     tint: ["#0c1a33", "#0a0a0d"],
     shot: "/whatsnew/v-themes.jpg",
+    video: "/whatsnew/v-themes2.mp4",
     focus: "50% 30%",
   },
   {
@@ -108,6 +166,7 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Browser styles", run: go("eywa://settings/appearance") },
     tint: ["#1a1a1f", "#0a0a0d"],
     shot: "/whatsnew/v-extmenu.jpg",
+    video: "/whatsnew/v-extmenu.mp4",
     focus: "50% 20%",
   },
   {
@@ -460,7 +519,8 @@ export function WhatsNew() {
   // plays through on its own, like a slideshow
   useEffect(() => {
     if (!playing) return;
-    const t = setTimeout(() => setI((n) => (n + 1) % FEATURES.length), 9000);
+    // a recording plays to its end (they're up to ~11 s), a picture 9 s
+    const t = setTimeout(() => setI((n) => (n + 1) % FEATURES.length), f.video ? 11500 : 9000);
     return () => clearTimeout(t);
   }, [i, playing]);
   useEffect(() => {
@@ -545,8 +605,13 @@ export function WhatsNew() {
           </svg>
           <span className="wn-comet pointer-events-none absolute" />
           <div key={f.id} className="wn-frame relative aspect-[16/10] w-full overflow-hidden rounded-[22px]">
-            <img src={f.shot} alt={f.card} draggable={false} className="wn-shot absolute inset-0 h-full w-full select-none object-cover" style={{ transformOrigin: f.focus, animationPlayState: playing ? "running" : "paused" }} />
-            {f.focus !== "50% 50%" && <span className="wn-spot absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: f.focus.split(" ")[0], top: f.focus.split(" ")[1] }} />}
+            {f.video ? (
+              // a real recording of it in eywa
+              <video src={f.video} poster={f.shot} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full select-none object-cover" />
+            ) : (
+              <img src={f.shot} alt={f.card} draggable={false} className="wn-shot absolute inset-0 h-full w-full select-none object-cover" style={{ transformOrigin: f.focus, animationPlayState: playing ? "running" : "paused" }} />
+            )}
+            {!f.video && f.focus !== "50% 50%" && <span className="wn-spot absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: f.focus.split(" ")[0], top: f.focus.split(" ")[1] }} />}
             <span className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15" />
             <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(160deg,rgba(255,255,255,0.08),transparent_35%)]" />
           </div>
@@ -573,7 +638,7 @@ export function WhatsNew() {
             >
               <span className="relative z-[1] max-w-[120px] text-[14px] font-medium leading-snug text-white">{x.card}</span>
               <img src={x.shot} alt="" draggable={false} className="wn-mini absolute -bottom-4 right-3 h-[78px] w-[124px] rounded-[10px] object-cover object-left-top ring-1 ring-white/20" />
-              {n === i && playing && <span key={i} className="wn-progress absolute bottom-0 left-0 h-[3px] bg-white/85" />}
+              {n === i && playing && <span key={i} className="wn-progress absolute bottom-0 left-0 h-[3px] bg-white/85" style={{ animationDuration: x.video ? "11.5s" : undefined }} />}
             </button>
           ))}
         </div>

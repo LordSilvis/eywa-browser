@@ -12,3 +12,7 @@ installer/payload/*.exe
 installer/target
 src-tauri/tauri.machine.json
 src-tauri/tor/
+
+# eywa's updater, built in ci
+installer/target-updater/
+src-tauri/updater/

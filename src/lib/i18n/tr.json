@@ -530,7 +530,7 @@
   "Switch on what helps you.": "Sana yardımcı olanı aç.",
   "Tabs and address bar hide until the mouse touches the top (or left) edge.": "Sekmeler ve adres çubuğu, fare üst (ya da sol) kenara değene kadar gizlenir.",
   "Tabs down the side, slim and round.": "Yanda ince ve yuvarlak sekmeler.",
-  "Tabs sleep after 15 minutes.": "Sekmeler 15 dakika sonra uyur.",
+  "Tabs sleep after 10 minutes.": "Sekmeler 10 dakika sonra uyur.",
   "Tabs sleep after 5 minutes. Saves the most memory.": "Sekmeler 5 dakika sonra uyur. En çok belleği kazandırır.",
   "Tabs sleep after an hour without you looking at them.": "Sekmeler bir saat bakılmazsa uyur.",
   "Tells every site you don't want your data sold or shared (Sec-GPC). In some places sites have to listen.": "Her siteye verilerinin satılmasını ya da paylaşılmasını istemediğini söyler (Sec-GPC). Bazı yerlerde siteler buna uymak zorundadır.",

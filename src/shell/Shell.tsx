@@ -93,7 +93,7 @@ export function Shell() {
   const [finding, setFinding] = useState(false);
   // a page that's gone (404): the wayback machine's copy is offered under the toolbar
   const [missing, setMissing] = useState<{ tab: number; url: string } | null>(null);
-  const [update, setUpdate] = useState<{ version: string; ready?: boolean } | null>(null);
+  const [update, setUpdate] = useState<{ version: string; ready?: boolean; error?: string } | null>(null);
   const [downloads, setDownloads] = useState<Download[]>([]);
   const [exts, setExts] = useState<Extension[]>([]);
   const [pins, setPins] = useState<string[]>(loadPins);
@@ -300,7 +300,21 @@ export function Shell() {
   useEffect(() => on("overlay-closed", () => setPanel(null)), []);
   useEffect(() => {
     privateWindow.then((pw) => (pw ? undefined : invoke<{ version: string; ready?: boolean } | null>("update_check").then((u) => { if (u) setUpdate(u); }))).catch(() => {});
-    return on<{ version: string; ready?: boolean }>("update", setUpdate);
+    return on<{ version: string; ready?: boolean; error?: string }>("update", (u) => {
+      setUpdate(u);
+      // ready: a note in the corner too, once per version (the button alone was easy to miss)
+      if (u?.ready) {
+        const k = `eywa.update-told-${u.version}`;
+        let told = false;
+        try {
+          told = !!localStorage.getItem(k);
+          localStorage.setItem(k, "1");
+        } catch {
+          /* fine */
+        }
+        if (!told) toast({ id: `update-${u.version}`, title: `Eywa ${u.version} is ready`, body: "Restart and your tabs come right back.", actions: [{ label: "Restart now", cmd: "update_install", primary: true }, { label: "Later", cmd: "" }] });
+      }
+    });
   }, []);
   useEffect(() => {
     // a download that just finished gets a notification with "open" and "show in folder"
@@ -547,7 +561,7 @@ export function Shell() {
         case "reader":
           return invoke("reader", { id });
         case "tab-search":
-          return openPanel({ kind: "tabsearch" }, document.getElementById("tab-search-btn") ?? new DOMRect(window.innerWidth / 2 + 180, 40, 0, 0), 360, 380);
+          return openPanel({ kind: "tabsearch" }, document.getElementById("tab-search-btn") ?? new DOMRect(window.innerWidth / 2 + 180, 40, 0, 0), 400, 560);
         case "palette": {
           // the command palette: every action, tab, settings page and bookmark, typed for (like arc and comet)
           const w = Math.min(620, window.innerWidth - 40);
@@ -793,8 +807,8 @@ export function Shell() {
           {running > 0 && <DlRing list={downloads} />}
         </button>
       )}
-      {update?.ready && (
-        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" title={`Eywa ${update.version} is downloaded`} onClick={toggle("update", 340, 260, { update })}>
+      {update && (
+        <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" title={update.ready ? `Eywa ${update.version} is downloaded` : `Eywa ${update.version} is out`} onClick={toggle("update", 340, 420, { update })}>
           <IUpdate size={15} /> Update
         </button>
       )}
@@ -1080,8 +1094,8 @@ export function Shell() {
               <button className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
                 <IPuzzle />
               </button>
-              {update?.ready && (
-                <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" onClick={toggle("update", 340, 260, { update })}>
+              {update && (
+                <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" onClick={toggle("update", 340, 420, { update })}>
                   <IUpdate size={15} /> Update
                 </button>
               )}
@@ -1109,7 +1123,7 @@ export function Shell() {
           <div className="tabrow flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
             {workspaces.length > 1 && wsButton}
             <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
-            <button id="tab-search-btn" className="ib mx-1 mt-2.5 shrink-0" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
+            <button id="tab-search-btn" className="ib mx-1 shrink-0 self-center" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
               <CaretDown size={14} weight="bold" />
             </button>
             {windowButtons}
@@ -1125,9 +1139,27 @@ export function Shell() {
 }
 
 /** ambient mode's glow behind the frame, as set in settings → make it yours → ambient mode */
+/** ambient mode's glow behind the frame. two layers that cross-fade (only their opacity moves, the graphics card
+ * does that for free): a new colour is painted once into the hidden one, which then fades in. before, the colour
+ * itself was animated, which redrew the whole window's gradients on every frame for half a second, every time the
+ * video's colour changed (about every second while a video plays): that was the lag */
 function AmbientGlow({ tab, c }: { tab: Tab | null; c: Custom }) {
-  const col = tab?.vtint ?? (c.ambientSites === false ? null : tab?.tint) ?? null;
-  return <div aria-hidden className={`ambient-glow amb-${c.ambientLevel ?? "normal"} ${tab?.vtint ? "video" : ""} ${c.ambientBreathe === false ? "still" : ""}`} style={{ "--amb": col ?? "transparent" } as React.CSSProperties} />;
+  const col = tab?.vtint ?? (c.ambientSites === false ? null : tab?.tint) ?? "transparent";
+  const [layers, setLayers] = useState<{ a: string; b: string; front: 0 | 1 }>({ a: col, b: col, front: 0 });
+  useEffect(() => {
+    setLayers((l) => {
+      const shown = l.front === 0 ? l.a : l.b;
+      if (shown === col) return l;
+      return l.front === 0 ? { a: l.a, b: col, front: 1 } : { a: col, b: l.b, front: 0 };
+    });
+  }, [col]);
+  const cls = `ambient-glow amb-${c.ambientLevel ?? "normal"} ${tab?.vtint ? "video" : ""}`;
+  return (
+    <div aria-hidden className={`ambient-wrap amb-${c.ambientLevel ?? "normal"} ${tab?.vtint ? "video" : ""} ${c.ambientBreathe === false ? "still" : ""}`}>
+      <div className={cls} style={{ "--amb": layers.a, opacity: layers.front === 0 ? 1 : 0 } as React.CSSProperties} />
+      <div className={cls} style={{ "--amb": layers.b, opacity: layers.front === 1 ? 1 : 0 } as React.CSSProperties} />
+    </div>
+  );
 }
 
 /** the comet look for the bars: stars and the planets' light behind the tabs and the toolbar */

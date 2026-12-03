@@ -1,8 +1,12 @@
 [package]
 name = "eywa-installer"
-version = "0.10.39"
+version = "0.10.43"
 edition = "2021"
 description = "eywa's own installer"
+
+[features]
+# eywa's updater: the same window without the setups packed in (see main.rs)
+updater = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

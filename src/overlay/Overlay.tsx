@@ -47,6 +47,7 @@ import {
 } from "@phosphor-icons/react";
 import { bytes, inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type Settings, type ShieldsInfo, type Tab, type TabGroup, type TabState } from "@/lib/api";
 import { customOf } from "@/lib/custom";
+import { uiZoom } from "@/lib/uiscale";
 import { GROUP_COLORS, groupHex } from "@/shell/groups";
 import { TabIcon } from "@/shell/TabStrip";
 import { useBookmarks, useSettings } from "@/lib/hooks";
@@ -83,7 +84,7 @@ const OWN_CARDS = new Set(["menu"]);
 /** popups that measure themselves: the card is as tall as its content, so it never shows a gap while the layer catches up */
 const FIT = new Set(["update", "groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields", "adwall"]);
 /** a little "copied" pill near the spot, gone by itself */
-export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150, h: 38 });
+export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150 * uiZoom(), h: 38 * uiZoom() });
 
 export function Overlay() {
   const [p, setP] = useState<Panel>(null);
@@ -219,7 +220,7 @@ export function Overlay() {
       case "share":
         return <SharePanel url={(p as { url?: string }).url ?? ""} title={(p as { title?: string }).title ?? ""} />;
       case "update":
-        return <UpdatePanel version={(p as { update?: { version: string; notes?: string } }).update?.version ?? ""} notes={(p as { update?: { notes?: string } }).update?.notes} />;
+        return <UpdatePanel {...((p as { update?: { version: string; notes?: string; ready?: boolean; error?: string } }).update ?? { version: "" })} />;
       default:
         return null;
     }
@@ -463,7 +464,8 @@ function useFit(ref: React.RefObject<HTMLElement | null>, key: unknown) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const send = () => invoke("overlay_fit", { h: Math.ceil(el.scrollHeight) + 2 }).catch(() => {});
+    // scrollHeight is in css px: the popup window is in screen px (× the interface size)
+    const send = () => invoke("overlay_fit", { h: Math.ceil(el.scrollHeight * uiZoom()) + 2 }).catch(() => {});
     send();
     const ro = new ResizeObserver(send);
     ro.observe(el);
@@ -1236,7 +1238,7 @@ function PageMenu({ t }: { t: PageTarget }) {
     return navigator.clipboard.writeText(text).catch(() => {});
   };
   // the share box with the qr code, right where the menu was
-  const qr = (url: string) => invoke("overlay_open", { panel: { kind: "share", url, title: "" }, x: t.x, y: t.y, w: 300, h: 444 });
+  const qr = (url: string) => invoke("overlay_open", { panel: { kind: "share", url, title: "" }, x: t.x, y: t.y, w: 300 * uiZoom(), h: 444 * uiZoom() });
   const icons: Record<string, React.ReactNode> = {
     "link-tab": <L.SquareArrowOutUpRight size={15} />,
     "link-glance": <L.Eye size={15} />,
@@ -1321,7 +1323,7 @@ function PageMenu({ t }: { t: PageTarget }) {
       case "img-copy":
         return invoke("copy_image", { src: t.src }).then(() => {
           copied = "Image copied";
-        }).catch((e) => invoke("overlay_open", { panel: { kind: "note", text: String(e) }, x: t.x, y: t.y, w: 300, h: 150 }));
+        }).catch((e) => invoke("overlay_open", { panel: { kind: "note", text: String(e) }, x: t.x, y: t.y, w: 300 * uiZoom(), h: 150 * uiZoom() }));
       case "img-lens":
         return invoke("tab_new", { url: `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(t.src)}` });
       case "search":
@@ -2323,60 +2325,142 @@ function Workspaces() {
   );
 }
 
+/** the tab list (the ⌄ next to the tabs, ctrl+shift+a): search your open tabs, reopen closed ones. it looks like
+ * the one of the browser your style copies: brave's (search / organize, big icon tiles), chrome's (edge, vivaldi,
+ * opera, duckduckgo, arc, safari: a round search, plain rows), firefox's "list all tabs" (librewolf, tor, zen), and
+ * a comet one for eywa and comet */
 function TabSearch() {
+  const [settings] = useSettings();
+  const style = customOf(settings).style ?? "eywa";
+  const kind = style === "brave" ? "brave" : ["firefox", "librewolf", "tor", "zen"].includes(style) ? "fox" : isNativeStyle(style) ? "chrome" : "comet";
   const [q, setQ] = useState("");
   const [st, setSt] = useState<TabState | null>(null);
+  const [closed, setClosed] = useState<{ url: string; title: string }[]>([]);
+  const [showClosed, setShowClosed] = useState(true);
   const [sel, setSel] = useState(0);
+  const [mode, setMode] = useState<"search" | "organize">("search");
   useEffect(() => {
     invoke<TabState>("state").then(setSt).catch(() => {});
+    invoke<{ url: string; title: string }[]>("tabs_closed").then(setClosed).catch(() => {});
     return on<TabState>("tabs", setSt);
   }, []);
-  const list = (st?.tabs ?? []).filter((t) => !q || tabTitle(t).toLowerCase().includes(q.toLowerCase()) || t.url.toLowerCase().includes(q.toLowerCase()));
+  const host = (u: string) => (u.startsWith("eywa://") ? "Eywa" : u.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0]);
+  const match = (title: string, url: string) => !q || title.toLowerCase().includes(q.toLowerCase()) || url.toLowerCase().includes(q.toLowerCase());
+  const list = (st?.tabs ?? []).filter((t) => match(tabTitle(t), t.url));
+  const shut = closed.map((c, i) => ({ ...c, i })).filter((c) => match(c.title, c.url)).slice(0, 8);
   const pick = (t: Tab) => {
     invoke("tab_activate", { id: t.id });
     close();
   };
+  const reopen = (i: number) => {
+    invoke("tab_reopen", { index: i });
+    close();
+  };
+  // organize: sites with 2+ tabs that aren't in a group yet, one click puts them in one
+  const sites = Object.entries(
+    (st?.tabs ?? []).filter((t) => t.url.startsWith("http") && !t.group).reduce<Record<string, Tab[]>>((m, t) => ((m[host(t.url)] ??= []).push(t), m), {}),
+  ).filter(([, ts]) => ts.length > 1);
+  const icon = (url: string, t?: Tab) => (t ? <TabIcon t={t} size={kind === "fox" ? 16 : 18} /> : <Favicon url={url} size={kind === "fox" ? 16 : 18} />);
+  const row = (key: string, active: boolean, ic: React.ReactNode, title: string, sub: string, onPick: () => void, onX?: () => void) => (
+    <div key={key} className={`ts-row group ${active ? "sel" : ""}`} onClick={onPick}>
+      <span className="ts-ic">{ic}</span>
+      <span className="min-w-0 flex-1">
+        <span className="ts-title block truncate">{title}</span>
+        {kind !== "fox" && <span className="ts-sub block truncate">{sub}</span>}
+      </span>
+      {onX && (
+        <button
+          className="ts-x"
+          title="Close tab"
+          onClick={(e) => {
+            e.stopPropagation();
+            onX();
+          }}
+        >
+          <X size={13} />
+        </button>
+      )}
+    </div>
+  );
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-b p-2" style={{ borderColor: "var(--line)" }}>
-        <input
-          autoFocus
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setSel(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setSel((s) => Math.min(s + 1, list.length - 1));
-            if (e.key === "ArrowUp") setSel((s) => Math.max(s - 1, 0));
-            if (e.key === "Enter" && list[sel]) pick(list[sel]);
-          }}
-          placeholder="Search tabs"
-          className="field w-full"
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        <p className="px-2 pb-1 pt-1 text-[11.5px] font-semibold text-fg/45">Open tabs · {list.length}</p>
-        {list.map((t, i) => (
-          <div key={t.id} className={`row group cursor-default ${i === sel ? "sel" : ""}`} onClick={() => pick(t)}>
-            <TabIcon t={t} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px]">{tabTitle(t)}</span>
-              <span className="block truncate text-[11.5px] text-fg/40">{t.url.replace(/^https?:\/\//, "")}</span>
-            </span>
-            <button
-              className="ib !h-6 !w-6 opacity-0 group-hover:opacity-100"
-              title="Close tab"
-              onClick={(e) => {
-                e.stopPropagation();
-                invoke("tab_close", { id: t.id });
-              }}
-            >
-              <X size={12} />
+    <div className={`ts ts-${kind} flex h-full flex-col`}>
+      {kind === "brave" && (
+        <div className="ts-tabs flex">
+          {(["search", "organize"] as const).map((m) => (
+            <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>
+              {m === "search" ? "Search" : "Organize"}
             </button>
+          ))}
+        </div>
+      )}
+      {kind === "comet" && (
+        <div aria-hidden className="ts-sky pointer-events-none">
+          <PopStars />
+        </div>
+      )}
+      {mode === "search" ? (
+        <>
+          <label className="ts-search flex items-center gap-2.5">
+            <L.Search size={kind === "brave" ? 18 : 15} className="shrink-0 opacity-60" />
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setSel(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") setSel((x) => Math.min(x + 1, list.length - 1));
+                if (e.key === "ArrowUp") setSel((x) => Math.max(x - 1, 0));
+                if (e.key === "Enter" && list[sel]) pick(list[sel]);
+              }}
+              placeholder="Search tabs"
+              className="min-w-0 flex-1 bg-transparent outline-none"
+            />
+            {kind !== "fox" && <span className="ts-key shrink-0">Ctrl+Shift+A</span>}
+          </label>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <p className="ts-head">{kind === "comet" ? `Open tabs · ${list.length}` : "Open tabs"}</p>
+            {list.length === 0 && <p className="ts-empty">No tab matches.</p>}
+            {list.map((t, i) => row(`t${t.id}`, i === sel, icon(t.url, t), tabTitle(t), host(t.url) || t.url, () => pick(t), () => invoke("tab_close", { id: t.id })))}
+            {shut.length > 0 && (
+              <>
+                <button className="ts-head ts-fold flex w-full items-center" onClick={() => setShowClosed((v) => !v)}>
+                  <span className="flex-1 text-left">Recently closed</span>
+                  <L.ChevronDown size={15} className={`transition ${showClosed ? "rotate-180" : ""}`} />
+                </button>
+                {showClosed && shut.map((c) => row(`c${c.i}`, false, icon(c.url), c.title || host(c.url), host(c.url), () => reopen(c.i)))}
+              </>
+            )}
           </div>
-        ))}
-      </div>
+        </>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+          <p className="ts-head">Group tabs by site</p>
+          {sites.length === 0 && <p className="ts-empty">No site has more than one tab open outside a group.</p>}
+          {sites.map(([h, ts]) => (
+            <div key={h} className="ts-row">
+              <span className="ts-ic">
+                <Favicon url={ts[0].url} size={18} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="ts-title block truncate">{h}</span>
+                <span className="ts-sub block truncate">{ts.length} tabs</span>
+              </span>
+              <button
+                className="ts-group"
+                onClick={() =>
+                  invoke<number>("group_new", { tabs: ts.map((t) => t.id) })
+                    .then((id) => invoke("group_set", { id, name: h.split(".")[0] }))
+                    .catch(() => {})
+                }
+              >
+                Group
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -2595,68 +2679,199 @@ function DownloadsPanel() {
 }
 
 /** the update box: eywa's own (the windows installer runs hidden in the background, eywa comes back by itself) */
-function UpdatePanel({ version, notes }: { version: string; notes?: string }) {
+/** the update box in a browser style that copies a real browser: that browser's own "relaunch to update" box,
+ * its words, buttons and corners (colours from the style's theme) */
+const UPD_NATIVE: Record<string, { title: (v: string) => string; body: string; go: string; later: string; btn: "pill" | "rect" | "sharp"; radius: number; layout: "chrome" | "fox" | "mac"; font?: string; upper?: boolean }> = {
+  chrome: { title: () => "Almost up to date", body: "Relaunch Eywa to finish updating. Your tabs reopen.", go: "Relaunch", later: "Not now", btn: "pill", radius: 16, layout: "chrome", font: "Roboto, 'Segoe UI', system-ui, sans-serif" },
+  vivaldi: { title: (v) => `Eywa ${v} is ready`, body: "Restart to finish the update. Your tabs and panels come back.", go: "Restart", later: "Later", btn: "rect", radius: 10, layout: "chrome" },
+  edge: { title: () => "Restart to finish updating", body: "Eywa needs to restart to finish the update. Your tabs reopen.", go: "Restart now", later: "Not now", btn: "rect", radius: 8, layout: "chrome", font: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif" },
+  brave: { title: () => "Relaunch to update Eywa", body: "An update is ready. Relaunch and your tabs come right back.", go: "Relaunch", later: "Not now", btn: "pill", radius: 12, layout: "chrome", font: "Poppins, Inter, system-ui, sans-serif" },
+  opera: { title: (v) => `Update ready · ${v}`, body: "Restart Eywa to finish installing the update.", go: "Restart", later: "Later", btn: "sharp", radius: 4, layout: "chrome", upper: true },
+  duckduckgo: { title: () => "A new version of Eywa is ready", body: "Restart to update. Your tabs will be right where you left them.", go: "Restart to update", later: "Not now", btn: "pill", radius: 14, layout: "chrome" },
+  arc: { title: (v) => `Eywa ${v} is ready`, body: "Restart whenever you like, your tabs and spaces stay.", go: "Restart", later: "Later", btn: "pill", radius: 18, layout: "mac" },
+  safari: { title: () => "Software Update", body: "A new version of Eywa is ready. Restart to install it.", go: "Restart", later: "Later", btn: "rect", radius: 12, layout: "mac", font: "-apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif" },
+  firefox: { title: () => "Restart to update Eywa", body: "A new version of Eywa is ready. Your tabs reopen after the restart.", go: "Restart to update", later: "Not now", btn: "rect", radius: 4, layout: "fox" },
+  librewolf: { title: () => "Restart to update Eywa", body: "A new version is ready. Your tabs reopen after the restart.", go: "Restart to update", later: "Not now", btn: "rect", radius: 4, layout: "fox" },
+  tor: { title: () => "Restart to update Eywa", body: "A new version is ready. Your tabs reopen after the restart.", go: "Restart to update", later: "Not now", btn: "rect", radius: 4, layout: "fox" },
+  zen: { title: (v) => `Eywa ${v} is ready`, body: "Restart to update, calm and quick. Your tabs stay.", go: "Restart", later: "Later", btn: "pill", radius: 14, layout: "fox" },
+};
+
+function NativeUpdate({ style, version, lines, ready, busy, pct, err, go, box }: { style: string; version: string; lines: string[]; ready: boolean; busy: boolean; pct: number | null; err: string | null; go: () => void; box: React.RefObject<HTMLDivElement | null> }) {
+  const c = UPD_NATIVE[style] ?? UPD_NATIVE.chrome;
+  const r = c.btn === "pill" ? 999 : c.btn === "sharp" ? 2 : 6;
+  const label = busy ? (pct != null && pct < 100 ? `${pct}%` : "…") : ready ? c.go : err ? "Try again" : c.go.replace(/Relaunch|Restart/, "Update");
+  const goBtn = (
+    <button className="h-9 px-4 text-[13px] font-semibold transition hover:brightness-110 disabled:opacity-70" style={{ borderRadius: r, background: "var(--accent)", color: "var(--on-accent, #0c0d10)", letterSpacing: c.upper ? "0.06em" : undefined, textTransform: c.upper ? "uppercase" : undefined }} disabled={busy} onClick={go}>
+      {label}
+    </button>
+  );
+  const laterBtn = (
+    <button className="h-9 px-4 text-[13px] font-medium transition hover:bg-fg/[0.08]" style={{ borderRadius: r, border: c.btn === "pill" ? "none" : "1px solid rgb(var(--fg) / 0.16)", color: c.layout === "chrome" && c.btn === "pill" ? "var(--accent)" : undefined, textTransform: c.upper ? "uppercase" : undefined }} disabled={busy} onClick={close}>
+      {c.later}
+    </button>
+  );
+  const notes = lines.length > 0 && (
+    <ul className="mt-3 space-y-1 text-[12.5px] text-fg/65">
+      {lines.map((l, i) => (
+        <li key={i} className="flex gap-2">
+          <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-fg/40" />
+          <span className="line-clamp-2">{l}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div ref={box} className="relative flex max-h-screen flex-col overflow-y-auto overflow-x-hidden p-5" style={{ background: "var(--panel)", borderRadius: c.radius, fontFamily: c.font }}>
+      {c.layout === "mac" ? (
+        <div className="flex flex-col items-center text-center">
+          <CometMark size={44} />
+          <p className="mt-3 text-[15px] font-semibold">{c.title(version)}</p>
+          <p className="mt-1 text-[12.5px] text-fg/60">{c.body}</p>
+          {notes}
+        </div>
+      ) : (
+        <div className="flex items-start gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center" style={{ borderRadius: c.layout === "fox" ? 8 : 999, background: "color-mix(in srgb, var(--accent) 16%, transparent)", color: "var(--accent)" }}>
+            {c.layout === "fox" ? <L.ArrowDownToLine size={18} /> : <L.ArrowUp size={18} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold" style={{ textTransform: c.upper ? "uppercase" : undefined, letterSpacing: c.upper ? "0.04em" : undefined }}>
+              {c.title(version)}
+            </p>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-fg/60">{c.body}</p>
+            {notes}
+          </div>
+        </div>
+      )}
+      {busy && (
+        <div className="mt-4 h-1 overflow-hidden" style={{ borderRadius: r, background: "rgb(var(--fg) / 0.1)" }}>
+          <div className="h-full" style={{ width: `${pct ?? 100}%`, background: "var(--accent)" }} />
+        </div>
+      )}
+      {err && (
+        <p className="mt-3 text-[12px] text-red-400">
+          {err}{" "}
+          <button className="underline underline-offset-2" onClick={() => { invoke("tab_new", { url: "https://eywa.lol/browser" }).catch(() => {}); close(); }}>
+            eywa.lol/browser
+          </button>
+        </p>
+      )}
+      <div className={`mt-4 flex gap-2 ${c.layout === "mac" ? "justify-center [&>button]:flex-1" : "justify-end"}`}>
+        {laterBtn}
+        {goBtn}
+      </div>
+    </div>
+  );
+}
+
+function UpdatePanel({ version, notes, ready: ready0 = true, error }: { version: string; notes?: string; ready?: boolean; error?: string }) {
+  const [updSettings] = useSettings();
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(error ?? null);
+  const [ready, setReady] = useState(ready0);
   useEffect(() => on<number>("update-progress", setPct), []);
+  // it can finish downloading while the box is open
+  useEffect(() => on<{ ready?: boolean; error?: string }>("update", (u) => {
+    if (u?.ready) setReady(true);
+    if (u?.error) setErr(u.error);
+  }), []);
   // the box takes the height of what's in it: long notes pushed "Restart now" out of the bottom (you couldn't update)
   const box = useRef<HTMLDivElement>(null);
-  useFit(box, `${busy}-${err}-${notes?.length ?? 0}`);
+  useFit(box, `${busy}-${err}-${ready}-${notes?.length ?? 0}`);
   const lines = (notes ?? "")
     .split("\n")
     .map((l) => l.replace(/^[-*•]\s*/, "").trim())
     .filter((l) => l && !/^eywa \d/i.test(l))
     .slice(0, 4);
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await invoke("update_install");
+    } catch (e) {
+      setErr(String(e));
+      setBusy(false);
+    }
+  };
+  const style = customOf(updSettings).style ?? "eywa";
+  if (isNativeStyle(style)) return <NativeUpdate style={style} version={version} lines={lines} ready={ready} busy={busy} pct={pct} err={err} go={go} box={box} />;
+  // comet look: a little sky at the top (stars, a comet passing, the lit rim of a planet, eywa's comet in a glass
+  // orb), then the title, what's new in an inset panel like passkeys, and the white pill. colours from your theme
   return (
-    <div ref={box} className="update-box relative flex flex-col overflow-hidden p-5">
-      <span className="update-glow" />
-      <div className="relative flex items-center gap-3">
-        <span className="relative grid h-11 w-11 place-items-center">
-          <span className="welcome-halo absolute h-14 w-14 rounded-full" />
-          <CometMark size={30} className={busy ? "update-fly relative" : "welcome-float relative"} />
+    <div ref={box} className="upd relative flex max-h-screen flex-col overflow-y-auto overflow-x-hidden">
+      <div aria-hidden className="upd-sky pointer-events-none relative h-[118px] overflow-hidden">
+        <PopStars />
+        {/* two small grainy planets, whole (not cut off by the edges) */}
+        <span className="upd-p upd-p1 absolute left-[30px] top-[34px] h-[30px] w-[30px] rounded-full" />
+        <span className="upd-p upd-p2 absolute right-[40px] top-[60px] h-[16px] w-[16px] rounded-full" />
+        {/* the comet, top right, clear of everything */}
+        <span className="upd-comet absolute right-[22px] top-[40px] h-px w-[64px]">
+          <span className="absolute -right-[2px] -top-[2px] h-[5px] w-[5px] rounded-full bg-white" />
         </span>
-        <div className="min-w-0">
-          <p className="text-[15px] font-semibold">Eywa {version} is ready</p>
-          <p className="text-[12.5px] text-fg/55">Restart and your tabs come right back.</p>
-        </div>
+        {/* the big planet's lit rim along the bottom */}
+        <span className="upd-rim absolute left-1/2 top-[92px] h-[560px] w-[560px] -translate-x-1/2 rounded-full" />
+        <span className="upd-planet absolute left-1/2 top-[96px] h-[552px] w-[552px] -translate-x-1/2 rounded-full" />
+        <span className="upd-fade absolute inset-x-0 bottom-0 h-5" />
+        {/* eywa's comet in a glass orb, with its own ring around it */}
+        <span className="absolute left-1/2 top-[24px] grid h-[56px] w-[56px] -translate-x-1/2 place-items-center">
+          <svg className="absolute left-1/2 top-1/2 h-[40px] w-[120px] -translate-x-1/2 -translate-y-1/2" viewBox="0 0 120 40" fill="none">
+            <ellipse cx="60" cy="20" rx="56" ry="11" stroke="rgba(255,255,255,0.22)" strokeWidth="1" transform="rotate(-8 60 20)" />
+          </svg>
+          <span className="upd-orb absolute inset-0 rounded-full" />
+          <CometMark size={28} className={busy ? "update-fly relative" : "relative"} />
+        </span>
+        <span className="absolute left-3.5 top-3 font-mono text-[10px] uppercase tracking-[0.2em] text-fg/45">update</span>
+        <span className="upd-chip absolute right-3 top-2.5 flex items-center gap-1 rounded-full py-[3px] pl-1.5 pr-2.5 text-[11px] font-semibold">
+          <L.ArrowUp size={11} strokeWidth={2.8} className="upd-chip-ic" />
+          {version}
+        </span>
+      </div>
+      <div className="relative px-5 pt-2 text-center">
+        <p className="serif text-[26px] leading-tight">
+          Eywa {version} <em style={{ color: "color-mix(in srgb, var(--accent) 55%, white)" }}>{ready ? "is ready" : "is out"}</em>
+        </p>
+        <p className="mt-0.5 text-[12.5px] text-fg/55">{ready ? "Restart and your tabs come right back." : !err && pct != null && !busy ? `Downloading · ${pct}%` : "Update now and your tabs come right back."}</p>
       </div>
       {lines.length > 0 && (
-        <ul className="relative mt-4 space-y-1.5 text-[12.5px] text-fg/70">
+        <div className="upd-list relative mx-4 mt-4 overflow-hidden rounded-[14px]">
+          <p className="flex items-center gap-1.5 px-3.5 pb-1.5 pt-2.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-fg/45">
+            <CometMark size={11} /> What&apos;s new
+          </p>
           {lines.map((l, i) => (
-            <li key={i} className="flex gap-2">
-              <L.Sparkle size={13} className="mt-[3px] shrink-0" style={{ color: "var(--accent)" }} />
+            <div key={i} className="upd-row flex items-center gap-2.5 px-3.5 py-2 text-[12.5px] text-fg/85">
+              <span className="upd-tick grid h-[20px] w-[20px] shrink-0 place-items-center rounded-full">
+                <L.Sparkle size={10} strokeWidth={2.4} fill="currentColor" />
+              </span>
               <span className="line-clamp-2">{l}</span>
-            </li>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
       {busy && (
-        <div className="relative mt-4 h-1.5 overflow-hidden rounded-full bg-fg/10">
+        <div className="relative mx-4 mt-3 h-1 overflow-hidden rounded-full bg-fg/10">
           <div className="update-bar h-full rounded-full" style={{ width: `${pct ?? 100}%` }} />
         </div>
       )}
-      {err && <p className="relative mt-3 text-[12px] text-red-400">{err}</p>}
-      <div className="relative flex justify-end gap-2 pt-4">
-        <button className="btn" onClick={close} disabled={busy}>
+      {err && (
+        <p className="relative mx-5 mt-3 text-[12px] text-red-400">
+          {err}{" "}
+          <button className="underline underline-offset-2" onClick={() => { invoke("tab_new", { url: "https://eywa.lol/browser" }).catch(() => {}); close(); }}>
+            eywa.lol/browser
+          </button>
+        </p>
+      )}
+      <div className="relative flex items-center justify-between gap-2 px-4 pb-4 pt-4">
+        <button className="h-9 rounded-full px-3.5 text-[13px] text-fg/60 transition hover:bg-fg/[0.07] hover:text-fg" onClick={close} disabled={busy}>
           Later
         </button>
         <button
-          className="pill !py-1 !pl-1 !pr-4 !text-[13.5px]"
+          className="upd-go group flex h-10 items-center gap-2.5 rounded-full py-1 pl-1 pr-4 text-[13.5px] font-semibold transition active:scale-[0.97] disabled:opacity-70"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setErr(null);
-            try {
-              await invoke("update_install");
-            } catch (e) {
-              setErr(String(e));
-              setBusy(false);
-            }
-          }}
+          onClick={go}
         >
-          <span className="pill-c !h-8 !w-8">{busy ? <L.LoaderCircle size={15} className="animate-spin" /> : <L.RotateCw size={15} />}</span>
-          {busy ? (pct != null && pct < 100 ? `Downloading ${pct}%` : "Restarting…") : "Restart now"}
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0e0f12] text-white transition group-hover:rotate-45">{busy ? <L.LoaderCircle size={15} className="animate-spin" /> : <L.ArrowUpRight size={16} strokeWidth={2.4} />}</span>
+          {busy ? (pct != null && pct < 100 ? `Downloading ${pct}%` : "Restarting…") : ready ? "Restart now" : err ? "Try again" : "Update now"}
         </button>
       </div>
     </div>

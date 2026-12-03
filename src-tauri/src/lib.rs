@@ -171,17 +171,31 @@ fn eq_config(custom: &Value) -> Value {
     json!({ "on": e["on"].as_bool().unwrap_or(false), "bands": bands, "gain": e["gain"].as_f64().unwrap_or(1.0).clamp(0.0, 4.0) })
 }
 
-/// ten filters and a volume knob between a page's <video>/<audio> and the speakers. only for sound the page
-/// may hand to web audio (its own or a blob, the way youtube and soundcloud play): anything else would go
-/// silent, and copy-protected players (spotify, netflix) are left alone for the same reason
+/// ten filters and a volume knob between a page's sound and the speakers:
+///  - <video>/<audio> whose sound the page may hand to web audio (its own, a blob: youtube, twitch, soundcloud …)
+///  - <video>/<audio> from another site: if that site allows it (cors), the element is switched over once, at the
+///    first play, and gets the eq too (before, those were simply left out: podcasts, news videos, music on cdns)
+///  - sound pages make with web audio themselves (games, music apps, synths): everything they send to the
+///    speakers goes through the eq first
+///  - iframes too (embedded players): WebView2 runs this in every frame
+/// left alone: copy-protected players (spotify, netflix …) can't be touched by any page script, the browser
+/// keeps that sound sealed off
 const EQ_JS: &str = r#"(function(){if(window.__eywaEq)return;var F=[32,64,125,250,500,1000,2000,4000,8000,16000];var cfg=__CFG__;var ctx=null,nodes=[];var skip=/(^|\.)(spotify|netflix|disneyplus|primevideo|tidal|max)\./.test(location.hostname+'.');
-function ok(m){if(skip||m.mediaKeys)return false;var s=m.currentSrc||m.src||'';if(!s||s.indexOf('blob:')===0||s.indexOf('data:')===0)return true;try{if(new URL(s,location.href).origin===location.origin)return true}catch(e){}return m.crossOrigin==='anonymous'||m.crossOrigin==='use-credentials'}
-function set1(n){if(!n.fs)return;var t=ctx?ctx.currentTime:0;for(var i=0;i<n.fs.length;i++)n.fs[i].gain.setTargetAtTime(cfg.on?(+cfg.bands[i]||0):0,t,0.02);n.g.gain.setTargetAtTime(cfg.on?(+cfg.gain||1):1,t,0.02)}
-function chain(m){if(m.__eq||!cfg.on||!ok(m))return;
+var AN=window.AudioNode,oc=AN&&AN.prototype.connect;
+function build(c,into){var last=null,first=null;var fs=F.map(function(f,i){var b=c.createBiquadFilter();b.type=i===0?'lowshelf':i===F.length-1?'highshelf':'peaking';b.frequency.value=f;b.Q.value=1.1;b.gain.value=0;if(last)oc.call(last,b);else first=b;last=b;return b});var g=c.createGain();oc.call(last,g);oc.call(g,into);var n={fs:fs,g:g,c:c,input:first};nodes.push(n);set1(n);return n}
+function same(s){if(!s||s.indexOf('blob:')===0||s.indexOf('data:')===0)return true;try{return new URL(s,location.href).origin===location.origin}catch(e){return false}}
+function ok(m){if(skip||m.mediaKeys)return false;var s=m.currentSrc||m.src||'';return same(s)||m.crossOrigin==='anonymous'||m.crossOrigin==='use-credentials'}
+function set1(n){if(!n.fs)return;var t=n.c?n.c.currentTime:0;for(var i=0;i<n.fs.length;i++)n.fs[i].gain.setTargetAtTime(cfg.on?(+cfg.bands[i]||0):0,t,0.02);n.g.gain.setTargetAtTime(cfg.on?(+cfg.gain||1):1,t,0.02)}
+// a video / song from another site: does that site allow it? then load it again with crossorigin, same spot, and eq it
+function cors(m){if(m.__eqCors||skip||m.mediaKeys||m.srcObject)return;var s=m.currentSrc||m.src||'';if(!s||same(s)||/^(blob|data|mediastream):/.test(s))return;m.__eqCors=1;
+ fetch(s,{method:'GET',mode:'cors',credentials:'omit',headers:{Range:'bytes=0-1'}}).then(function(r){try{r.body&&r.body.cancel()}catch(e){}if(!r.ok&&r.status!==206)return;var t=m.currentTime,p=!m.paused,rate=m.playbackRate;m.crossOrigin='anonymous';m.src=s;m.load();var go=function(){m.removeEventListener('loadedmetadata',go);try{m.currentTime=t;m.playbackRate=rate}catch(e){}if(p)m.play().catch(function(){});chain(m)};m.addEventListener('loadedmetadata',go)}).catch(function(){})}
+function chain(m){if(m.__eq||!cfg.on)return;if(!ok(m)){cors(m);return}
  // web audio only runs once the page may play sound: hooking the sound up before that would mute it, so wait for it
  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'})}catch(e){return}
  if(ctx.state!=='running'){if(!m.__eqWait){m.__eqWait=1;ctx.resume().then(function(){m.__eqWait=0;if(ctx.state==='running')chain(m)},function(){m.__eqWait=0})}return}
- try{var src=ctx.createMediaElementSource(m);var last=src;var fs=F.map(function(f,i){var b=ctx.createBiquadFilter();b.type=i===0?'lowshelf':i===F.length-1?'highshelf':'peaking';b.frequency.value=f;b.Q.value=1.1;b.gain.value=0;last.connect(b);last=b;return b});var g=ctx.createGain();last.connect(g);g.connect(ctx.destination);m.__eq={fs:fs,g:g};nodes.push(m.__eq);set1(m.__eq)}catch(e){m.__eq={bad:1}}}
+ try{var src=ctx.createMediaElementSource(m);var n=build(ctx,ctx.destination);oc.call(src,n.input);m.__eq=n}catch(e){m.__eq={bad:1}}}
+// the page's own web audio: whatever it connects to the speakers goes through an eq in that same audio context
+if(oc&&window.AudioDestinationNode&&!skip){var per=new WeakMap();AN.prototype.connect=function(d){try{if(d instanceof AudioDestinationNode&&this.context!==ctx&&!(window.OfflineAudioContext&&this.context instanceof OfflineAudioContext)){var n=per.get(this.context);if(!n){n=build(this.context,d);per.set(this.context,n)}var a=[n.input].concat([].slice.call(arguments,1));oc.apply(this,a);return d}}catch(e){}return oc.apply(this,arguments)}}
 function all(){if(!cfg.on)return;document.querySelectorAll('video,audio').forEach(function(m){if(!m.paused||m.readyState>2)chain(m)})}
 window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(ctx&&ctx.state!=='running')ctx.resume();all()};
 ['play','playing'].forEach(function(ev){document.addEventListener(ev,function(e){if(e.target instanceof HTMLMediaElement)chain(e.target)},true)});
@@ -229,6 +243,9 @@ pub static START_ARGS: once_cell::sync::OnceCell<String> = once_cell::sync::Once
 fn start_args(s: &store::Settings) -> String {
     // what wry would set on its own (no edge mini menu, no smartscreen): setting our own replaces those
     let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    // less memory: tabs of the same site share one page process instead of one each (ten youtube tabs were ten
+    // processes of a few hundred MB). sites stay apart from each other like before
+    a.push_str(" --process-per-site");
     if !s.hw_accel {
         a.push_str(" --disable-gpu");
     }
@@ -3049,32 +3066,61 @@ async fn check_update(app: &AppHandle) -> R<Option<Value>> {
     if !FETCHING.swap(true, Ordering::SeqCst) {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let mut got = 0usize;
-            let app2 = app.clone();
-            let res = u
-                .download(
-                    move |n, total| {
-                        got += n;
-                        if let (Some(t), Some(b)) = (total, app2.try_state::<Arc<Browser>>()) {
-                            b.emit_all(&app2, "update-progress", (got as f64 / t as f64 * 100.0).round());
-                        }
-                    },
-                    || {},
-                )
-                .await;
-            FETCHING.store(false, Ordering::SeqCst);
-            match res {
-                Ok(bytes) => {
-                    let info = json!({ "version": u.version, "notes": u.body, "ready": true });
-                    *READY.lock() = Some((u, bytes));
-                    *UPDATE.lock() = Some(info.clone());
-                    tell_update(&app, &info);
+            // up to 3 tries: a dropped connection used to end it right there, silently, and the update never showed
+            // up (the toolbar only shows it once it's downloaded). now a failed download says so, and the next
+            // check (every hour) tries again
+            let mut last = String::new();
+            for attempt in 0..3u64 {
+                if attempt > 0 {
+                    tokio::time::sleep(Duration::from_secs(20 * attempt)).await;
                 }
-                Err(e) => eprintln!("update download: {e}"),
+                let mut got = 0usize;
+                let app2 = app.clone();
+                let res = u
+                    .download(
+                        move |n, total| {
+                            got += n;
+                            if let (Some(t), Some(b)) = (total, app2.try_state::<Arc<Browser>>()) {
+                                b.emit_all(&app2, "update-progress", (got as f64 / t as f64 * 100.0).round());
+                            }
+                        },
+                        || {},
+                    )
+                    .await;
+                match res {
+                    Ok(bytes) => {
+                        let info = json!({ "version": u.version, "notes": u.body, "ready": true });
+                        *READY.lock() = Some((u, bytes));
+                        *UPDATE.lock() = Some(info.clone());
+                        FETCHING.store(false, Ordering::SeqCst);
+                        tell_update(&app, &info);
+                        return;
+                    }
+                    Err(e) => {
+                        last = e.to_string();
+                        eprintln!("update download (try {}): {last}", attempt + 1);
+                    }
+                }
             }
+            FETCHING.store(false, Ordering::SeqCst);
+            let info = json!({ "version": u.version, "notes": u.body, "ready": false, "error": update_error_text(&last) });
+            *UPDATE.lock() = Some(info.clone());
+            tell_update(&app, &info);
         });
     }
     Ok(Some(info))
+}
+
+/// what went wrong with an update, in words people get
+fn update_error_text(e: &str) -> String {
+    let l = e.to_lowercase();
+    if l.contains("signature") {
+        "The download didn't match Eywa's signature, so it wasn't installed. Get the newest version from eywa.lol/browser.".into()
+    } else if l.contains("timed out") || l.contains("connect") || l.contains("dns") || l.contains("network") {
+        "Couldn't download the update (no connection). Eywa tries again in a bit.".into()
+    } else {
+        format!("Couldn't download the update: {e}")
+    }
 }
 
 /// what the ui asks: the known update, or a fresh check when `fresh` is set
@@ -3095,26 +3141,62 @@ async fn update_install(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
     guard(&wv)?;
     b.save_session();
     let ready = READY.lock().take();
-    if let Some((u, bytes)) = ready {
-        u.install(bytes).map_err(|e| e.to_string())?;
-        app.restart();
+    let (u, bytes) = match ready {
+        Some(r) => r,
+        None => {
+            let up = updater(&app)?.check().await.map_err(|e| update_error_text(&e.to_string()))?.ok_or("You already have the newest version.")?;
+            let app2 = app.clone();
+            let b2 = b.inner().clone();
+            let mut got = 0usize;
+            // download() checks the signature: what comes back is the real setup
+            let bytes = up
+                .download(
+                    move |n, total| {
+                        got += n;
+                        if let Some(t) = total {
+                            b2.emit_all(&app2, "update-progress", (got as f64 / t as f64 * 100.0).round());
+                        }
+                    },
+                    || {},
+                )
+                .await
+                .map_err(|e| update_error_text(&e.to_string()))?;
+            (up, bytes)
+        }
+    };
+    // eywa's own updater window (like the installer) puts it in and opens eywa again. without it (an older
+    // build, linux): tauri's quiet install like before
+    if let Some(()) = hand_to_updater(&app, &u.version, &bytes) {
+        app.exit(0);
+        return Ok(());
     }
-    let up = updater(&app)?.check().await.map_err(|e| e.to_string())?.ok_or("You already have the newest version.")?;
-    let app2 = app.clone();
-    let b2 = b.inner().clone();
-    let mut got = 0usize;
-    up.download_and_install(
-        move |n, total| {
-            got += n;
-            if let Some(t) = total {
-                b2.emit_all(&app2, "update-progress", (got as f64 / t as f64 * 100.0).round());
-            }
-        },
-        || {},
-    )
-    .await
-    .map_err(|e| e.to_string())?;
+    u.install(bytes).map_err(|e| update_error_text(&e.to_string()))?;
     app.restart();
+}
+
+/// windows: write the (signature-checked) setup and eywa's updater next to each other in %LOCALAPPDATA%\eywa-setup
+/// (the updater can't run from eywa's own folder, the setup replaces that), start it, Some when it's running
+fn hand_to_updater(app: &AppHandle, version: &str, setup: &[u8]) -> Option<()> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let src = app.path().resource_dir().ok()?.join("updater").join("eywa-updater.exe");
+    if !src.is_file() {
+        return None;
+    }
+    let dir = dirs::data_local_dir()?.join("eywa-setup");
+    std::fs::create_dir_all(&dir).ok()?;
+    let up = dir.join("eywa-updater.exe");
+    let file = dir.join(format!("eywa-update-{}.exe", version.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect::<String>()));
+    std::fs::copy(&src, &up).ok()?;
+    std::fs::write(&file, setup).ok()?;
+    let exe = std::env::current_exe().ok()?;
+    let mut cmd = std::process::Command::new(&up);
+    cmd.arg("--update").arg(&file).arg("--version").arg(version).arg("--app").arg(&exe);
+    if per_machine() {
+        cmd.arg("--machine");
+    }
+    cmd.spawn().ok().map(|_| ())
 }
 
 // ───────────── web panels + glance ─────────────
@@ -3601,6 +3683,11 @@ pub fn run() {
                 if !b.store.settings.lock().welcomed && !is_private_window() {
                     let _ = b.open(&h, Url::parse("eywa://welcome").unwrap(), true);
                 } else if whats_new {
+                    // a what's new tab from an older version, still open from before: closed, the new one replaces it
+                    let old: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| t.url.starts_with("eywa://whats-new")).map(|t| t.id).collect();
+                    for id in old {
+                        b.close(&h, id);
+                    }
                     // what's new comes first: the very front of the tab bar (right after pinned tabs), and shown
                     if let Ok(id) = b.open(&h, Url::parse("eywa://whats-new").unwrap(), true) {
                         let mut g = b.inner.lock();
@@ -3719,7 +3806,7 @@ pub fn run() {
                     let mins = match s.memory_level.as_str() {
                         "moderate" => 60,
                         "maximum" => 5,
-                        _ => 15,
+                        _ => 10,
                     };
                     (s.memory_saver, Duration::from_secs(mins * 60), s.keep_active.clone())
                 };
@@ -3757,8 +3844,9 @@ pub fn run() {
                 }
             });
 
-            // updates: every time eywa opens (as soon as the window is up), then every 4 hours
-            if !cfg!(debug_assertions) && portable_dir().is_none() {
+            // updates: every time eywa opens (as soon as the window is up), then every hour. not from a private
+            // window (that's a second eywa: the main one already checks)
+            if !cfg!(debug_assertions) && portable_dir().is_none() && !is_private_window() {
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -3766,7 +3854,7 @@ pub fn run() {
                         if let Err(e) = check_update(&h).await {
                             eprintln!("update check: {e}");
                         }
-                        tokio::time::sleep(Duration::from_secs(4 * 3600)).await;
+                        tokio::time::sleep(Duration::from_secs(3600)).await;
                     }
                 });
             }

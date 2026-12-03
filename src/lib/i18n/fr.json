@@ -530,7 +530,7 @@
   "Switch on what helps you.": "Active ce qui t'aide.",
   "Tabs and address bar hide until the mouse touches the top (or left) edge.": "Les onglets et la barre d'adresse se cachent jusqu'à ce que la souris touche le bord du haut (ou de gauche).",
   "Tabs down the side, slim and round.": "Des onglets sur le côté, fins et arrondis.",
-  "Tabs sleep after 15 minutes.": "Les onglets se mettent en veille après 15 minutes.",
+  "Tabs sleep after 10 minutes.": "Les onglets se mettent en veille après 10 minutes.",
   "Tabs sleep after 5 minutes. Saves the most memory.": "Les onglets se mettent en veille après 5 minutes. Économise le plus de mémoire.",
   "Tabs sleep after an hour without you looking at them.": "Les onglets se mettent en veille après une heure sans que tu les regardes.",
   "Tells every site you don't want your data sold or shared (Sec-GPC). In some places sites have to listen.": "Dit à chaque site que tu ne veux pas que tes données soient vendues ou partagées (Sec-GPC). À certains endroits, les sites doivent en tenir compte.",

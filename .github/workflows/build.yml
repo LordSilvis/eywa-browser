@@ -160,6 +160,15 @@ jobs:
           rel=src-tauri/target/$T/release
           # tor goes into the setups (not the portable exe)
           if [ -n "$TOR_OK" ]; then node -e "const fs=require('fs');const p='src-tauri/tauri.release.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.bundle=Object.assign({},c.bundle,{resources:{'tor/':'tor/'}});fs.writeFileSync(p,JSON.stringify(c))"; fi
+          # the installer carries the same version as the browser (windows shows it under properties → details,
+          # and antivirus checks look at it too)
+          node -e "const fs=require('fs');const v=require('./src-tauri/tauri.conf.json').version;const p='installer/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=v;fs.writeFileSync(p,JSON.stringify(c,null,2))"
+          # eywa's updater (the installer's window without setups inside) goes into eywa: "restart to update" shows
+          # the update going in, like the installer, instead of eywa just vanishing for a while
+          (cd installer && cargo build --release --target "$T" --features updater --target-dir target-updater)
+          mkdir -p src-tauri/updater
+          cp "installer/target-updater/$T/release/eywa-installer.exe" src-tauri/updater/eywa-updater.exe
+          node -e "const fs=require('fs');const p='src-tauri/tauri.release.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));const r=(c.bundle&&c.bundle.resources)||{};r['updater/eywa-updater.exe']='updater/eywa-updater.exe';c.bundle=Object.assign({},c.bundle,{resources:r});fs.writeFileSync(p,JSON.stringify(c))"
           npx tauri build --target "$T" --config src-tauri/tauri.release.json
           # the portable one (usb stick): the plain exe. "portable" in its name makes it keep its data next to itself
           mkdir -p out
@@ -175,9 +184,6 @@ jobs:
           # eywa's own installer: our window, with the two setups packed inside
           cp $(ls out/*-setup.exe | grep -v machine) installer/payload/eywa-setup.exe
           cp out/*-machine-setup.exe installer/payload/eywa-machine-setup.exe
-          # the installer carries the same version as the browser (windows shows it under properties → details,
-          # and antivirus checks look at it too)
-          node -e "const fs=require('fs');const v=require('./src-tauri/tauri.conf.json').version;const p='installer/tauri.conf.json';const c=JSON.parse(fs.readFileSync(p,'utf8'));c.version=v;fs.writeFileSync(p,JSON.stringify(c,null,2))"
           (cd installer && cargo build --release --target "$T")
           cp "installer/target/$T/release/eywa-installer.exe" "out/eywa-Installer$SUF.exe"
           ls -la out

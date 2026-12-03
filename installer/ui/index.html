@@ -321,7 +321,7 @@
     </div>
 
     <!-- 1. welcome: text + button left, a real screenshot of eywa right -->
-    <section class="screen duo on" id="s1" data-tauri-drag-region>
+    <section class="screen duo" id="s1" data-tauri-drag-region>
       <div class="d-left" data-tauri-drag-region>
         <h1 id="h1">Welcome to <em>Eywa.</em></h1>
         <p class="sub" id="sub1">The browser that blocks the junk and looks the way you want.</p>
@@ -439,6 +439,8 @@
       document.querySelectorAll("[data-sw]").forEach((row) => (row.onclick = () => $(row.dataset.sw).classList.toggle("on")));
       const isOn = (id) => $(id).classList.contains("on");
 
+      // the welcome screen, unless eywa started us for an update
+      invoke("update_mode").then((u) => { if (!u) show("s1"); }).catch(() => show("s1"));
       let update = false;
       invoke("installed").then((yes) => {
         if (!yes) return;
@@ -504,6 +506,41 @@
       $("go").onclick = run;
       $("again").onclick = run;
       $("open").onclick = () => invoke("launch");
+
+      // started by eywa for an update ("restart to update"): straight to the installing screen, then eywa opens again
+      invoke("update_mode").then((u) => {
+        if (!u) return;
+        document.title = "Updating Eywa";
+        $("again").onclick = () => invoke("launch");
+        $("again").lastChild.textContent = "Open Eywa";
+        runUpdate(u.version);
+      }).catch(() => {});
+      async function runUpdate(version) {
+        busy = true;
+        show("s2");
+        next();
+        slideTimer = setInterval(next, 2800);
+        $("pl").innerHTML = version ? `Updating to Eywa ${version}&hellip;` : "Updating&hellip;";
+        let p = 0;
+        const tick = setInterval(() => { p = Math.min(92, p + (92 - p) * 0.06 + 0.3); $("fill").style.width = p + "%"; }, 120);
+        const minTime = new Promise((r) => setTimeout(r, 2800 * 2 - 400));
+        try {
+          await Promise.all([invoke("run_update"), minTime]);
+          clearInterval(tick);
+          $("fill").style.width = "100%";
+          $("pl").textContent = "Done. Opening Eywa…";
+          await new Promise((r) => setTimeout(r, 700));
+          clearInterval(slideTimer);
+          busy = false;
+          invoke("launch");
+        } catch (e) {
+          clearInterval(tick);
+          clearInterval(slideTimer);
+          busy = false;
+          $("err").textContent = String(e);
+          show("s4");
+        }
+      }
     </script>
     <script>
       (function () {

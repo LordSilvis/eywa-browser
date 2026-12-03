@@ -619,7 +619,7 @@ export const DE: Record<string, string> = {
   "Switch on what helps you.": "Schalte ein, was dir hilft.",
   "Tabs and address bar hide until the mouse touches the top (or left) edge.": "Tabs und Adressleiste verstecken sich, bis die Maus den oberen (oder linken) Rand berührt.",
   "Tabs down the side, slim and round.": "Tabs an der Seite, schmal und rund.",
-  "Tabs sleep after 15 minutes.": "Tabs schlafen nach 15 Minuten.",
+  "Tabs sleep after 10 minutes.": "Tabs schlafen nach 10 Minuten.",
   "Tabs sleep after 5 minutes. Saves the most memory.": "Tabs schlafen nach 5 Minuten. Spart am meisten Speicher.",
   "Tabs sleep after an hour without you looking at them.": "Tabs schlafen nach einer Stunde ohne Blick darauf.",
   "Tells every site you don't want your data sold or shared (Sec-GPC). In some places sites have to listen.": "Sagt jeder Seite, dass deine Daten nicht verkauft oder geteilt werden sollen (Sec-GPC). Manche Seiten müssen sich daran halten.",

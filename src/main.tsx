@@ -9,6 +9,7 @@ import { useTheme } from "./lib/themes";
 import { invoke, on, type Settings } from "./lib/api";
 import { startTranslating, uiLang } from "./lib/i18n";
 import { customOf } from "./lib/custom";
+import { applyZoom } from "./lib/uiscale";
 
 // lag: the frame's endless little animations (light lines, comets, pulsing bits) stop while eywa is minimised or
 // hidden behind other windows (not on blur: clicking into a page blurs the frame, and a tab opening mid-way would
@@ -66,12 +67,14 @@ let langPref: string | undefined;
 let langKey: string | undefined;
 invoke<Settings>("settings_get")
   .then((s) => {
+    applyZoom(s);
     langPref = customOf(s).uiLang ?? "auto";
     langKey = langPref + "|" + (s.languages?.[0] ?? "");
     startTranslating(uiLang(langPref, s.languages));
   })
   .catch(() => startTranslating(uiLang(null)));
 on<Settings>("settings", (s) => {
+  applyZoom(s);
   const now = (customOf(s).uiLang ?? "auto") + "|" + (s.languages?.[0] ?? "");
   if (langKey !== undefined && now !== langKey) location.reload();
 });

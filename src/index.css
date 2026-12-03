@@ -6959,3 +6959,357 @@ button.ps-row:hover {
     animation: none;
   }
 }
+
+/* ── the update box (UpdatePanel): comet look in your theme's colours ── */
+.upd-sky {
+  background:
+    radial-gradient(70% 90% at 50% 100%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 6%, transparent), transparent);
+}
+/* the planet: a glow ring (gradient, not a big shadow) and the dark body inside it */
+.upd-rim {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 70%, white) 98.2%, transparent 100%);
+  opacity: 0.85;
+}
+.upd-planet {
+  background: radial-gradient(60% 40% at 50% 0%, color-mix(in srgb, var(--accent) 18%, #0b0c10), #0b0c10 70%);
+}
+.upd-p {
+  box-shadow: inset 4px 6px 12px -5px rgba(255, 255, 255, 0.5);
+}
+.upd-p::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url("/grain.svg");
+  background-size: 90px;
+  opacity: 0.45;
+  mix-blend-mode: overlay;
+}
+.upd-p1 {
+  background: radial-gradient(70% 60% at 30% 28%, #8fc4ff, transparent 60%), radial-gradient(90% 80% at 40% 45%, #2d6fc4, transparent 72%), #071a33;
+}
+.upd-p2 {
+  background: radial-gradient(70% 60% at 30% 28%, #f0a27a, transparent 60%), radial-gradient(90% 80% at 40% 45%, #8a3fa8, transparent 72%), #24123d;
+}
+.upd-fade {
+  background: linear-gradient(to bottom, transparent, var(--panel));
+}
+.upd-orb {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 45%, transparent), rgba(12, 13, 18, 0.92) 72%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 28px -4px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.upd-chip {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.upd-chip-ic {
+  color: color-mix(in srgb, var(--accent) 70%, white);
+}
+.upd-row + .upd-row {
+  border-top: 1px solid rgb(var(--fg) / 0.06);
+}
+.upd-tick {
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 10%, transparent) 70%);
+  color: color-mix(in srgb, var(--accent) 75%, white);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.upd-comet {
+  transform: rotate(-18deg);
+  transform-origin: right center;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 50%, transparent) 50%, #fff);
+}
+.upd-comet > span {
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent) 70%, white);
+}
+.upd-list {
+  background: rgb(var(--fg) / 0.035);
+  border: 1px solid rgb(var(--fg) / 0.08);
+}
+.upd-dot {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+}
+.upd-go {
+  background: linear-gradient(180deg, #ffffff, #e4e8f0);
+  color: #0e0f12;
+  box-shadow: 0 10px 28px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+/* ── the tab list (TabSearch), one look per browser style ── */
+.ts {
+  position: relative;
+  overflow: hidden;
+}
+.ts-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  cursor: default;
+}
+.ts-ic {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.ts-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  opacity: 0;
+  color: rgb(var(--fg) / 0.6);
+  flex-shrink: 0;
+}
+.ts-row:hover .ts-x,
+.ts-row.sel .ts-x {
+  opacity: 1;
+}
+.ts-x:hover {
+  background: rgb(var(--fg) / 0.12);
+  color: rgb(var(--fg));
+}
+.ts-sub {
+  color: rgb(var(--fg) / 0.5);
+}
+.ts-key {
+  font-size: 12px;
+  color: rgb(var(--fg) / 0.45);
+}
+.ts-empty {
+  padding: 6px 18px 10px;
+  font-size: 12.5px;
+  color: rgb(var(--fg) / 0.4);
+}
+.ts-search input::placeholder {
+  color: rgb(var(--fg) / 0.5);
+}
+.ts-group {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, rgb(var(--fg)));
+}
+
+/* brave: search / organize on top, a big search row, icon tiles */
+.ts-brave .ts-tabs {
+  border-bottom: 1px solid rgb(var(--fg) / 0.1);
+}
+.ts-brave .ts-tabs button {
+  flex: 1;
+  height: 46px;
+  font-size: 14px;
+  font-weight: 600;
+  color: rgb(var(--fg) / 0.65);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.ts-brave .ts-tabs button.on {
+  color: rgb(var(--fg));
+  border-color: var(--accent);
+}
+.ts-brave .ts-search {
+  height: 58px;
+  padding: 0 20px;
+  font-size: 14px;
+  border-bottom: 1px solid rgb(var(--fg) / 0.1);
+}
+.ts-brave .ts-head {
+  padding: 14px 20px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(var(--fg) / 0.7);
+}
+.ts-brave .ts-row {
+  gap: 14px;
+  padding: 7px 18px;
+}
+.ts-brave .ts-row:hover,
+.ts-brave .ts-row.sel {
+  background: rgb(var(--fg) / 0.07);
+}
+.ts-brave .ts-ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: rgb(var(--fg) / 0.07);
+}
+.ts-brave .ts-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ts-brave .ts-sub {
+  font-size: 12px;
+}
+
+/* chrome (and edge, vivaldi, opera, duckduckgo, arc, safari): a round search, plain rows */
+.ts-chrome .ts-search {
+  height: 36px;
+  margin: 10px 10px 4px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  background: rgb(var(--fg) / 0.08);
+}
+.ts-chrome .ts-head {
+  padding: 10px 16px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--fg) / 0.55);
+}
+.ts-chrome .ts-row {
+  gap: 12px;
+  padding: 6px 12px 6px 16px;
+}
+.ts-chrome .ts-row:hover,
+.ts-chrome .ts-row.sel {
+  background: rgb(var(--fg) / 0.08);
+}
+.ts-chrome .ts-title {
+  font-size: 13px;
+}
+.ts-chrome .ts-sub {
+  font-size: 11.5px;
+}
+
+/* firefox (librewolf, tor, zen): "list all tabs", a slim menu */
+.ts-fox {
+  padding: 4px;
+}
+.ts-fox .ts-search {
+  height: 30px;
+  margin: 4px 4px 6px;
+  padding: 0 8px;
+  font-size: 13px;
+  border-radius: 4px;
+  border: 1px solid rgb(var(--fg) / 0.2);
+}
+.ts-fox .ts-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ts-fox .ts-head {
+  margin-top: 4px;
+  padding: 6px 10px 4px;
+  font-size: 11.5px;
+  color: rgb(var(--fg) / 0.5);
+  border-top: 1px solid rgb(var(--fg) / 0.1);
+}
+.ts-fox .ts-head:first-child {
+  border-top: 0;
+}
+.ts-fox .ts-row {
+  gap: 10px;
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border-radius: 4px;
+}
+.ts-fox .ts-row:hover,
+.ts-fox .ts-row.sel {
+  background: rgb(var(--fg) / 0.1);
+}
+.ts-fox .ts-title {
+  font-size: 13px;
+}
+
+/* eywa / comet: a glow along the top, a glass search pill, rows with icon orbs */
+.ts-comet .ts-sky {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 90px;
+  background: radial-gradient(70% 100% at 50% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 75%);
+}
+.ts-comet .ts-search {
+  position: relative;
+  height: 40px;
+  margin: 12px 12px 6px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgb(var(--fg) / 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.ts-comet .ts-search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ts-comet .ts-head {
+  position: relative;
+  padding: 10px 18px 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgb(var(--fg) / 0.45);
+}
+.ts-comet .ts-row {
+  gap: 12px;
+  margin: 1px 8px;
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+.ts-comet .ts-row:hover {
+  background: rgb(var(--fg) / 0.06);
+}
+.ts-comet .ts-row.sel {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.ts-comet .ts-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 30%, rgb(var(--fg) / 0.14), rgb(var(--fg) / 0.04) 70%);
+  border: 1px solid rgb(var(--fg) / 0.1);
+}
+.ts-comet .ts-title {
+  font-size: 13px;
+  font-weight: 500;
+}
+.ts-comet .ts-sub {
+  font-size: 11.5px;
+}
+.ts-comet .ts-key {
+  display: none;
+}
+
+/* ambient mode, take 3 (AmbientGlow): the wrapper breathes (opacity), the two colour layers inside cross-fade
+   (opacity). nothing animates a colour or a filter any more, so the frame is painted once per colour change */
+.ambient-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  contain: strict;
+  will-change: opacity;
+}
+.ambient-wrap > .ambient-glow {
+  z-index: auto;
+  animation: none !important;
+  transition: opacity 0.7s ease !important;
+  will-change: opacity;
+}
+.ambient-wrap.video {
+  animation: amb-breathe-o 4s ease-in-out infinite alternate;
+}
+.ambient-wrap.amb-soft {
+  opacity: 0.55;
+}
+.ambient-wrap.amb-soft.video {
+  animation-name: amb-breathe-soft;
+}
+.ambient-wrap.still {
+  animation: none;
+}
+html.eywa-idle .ambient-wrap {
+  animation-play-state: paused;
+}

@@ -1047,10 +1047,26 @@ function AddLanguages({ have, onAdd, onClose }: { have: string[]; onAdd: (l: str
 }
 
 function Accessibility({ s, set }: P) {
+  const c = customOf(s);
   return (
     <Part id="accessibility">
       <H>Accessibility</H>
       <div className="card divide-y divide-fg/10">
+        <Row icon={<L.Scaling size={18} />} title="Interface size" sub="How big Eywa's tabs, toolbar and menus are. Auto makes them a bit smaller on small screens.">
+          <Select
+            width={160}
+            value={c.uiScale ?? "auto"}
+            options={[
+              { id: "auto", name: "Auto" },
+              { id: "0.8", name: "Smallest (80 %)" },
+              { id: "0.9", name: "Small (90 %)" },
+              { id: "1", name: "Normal (100 %)" },
+              { id: "1.1", name: "Large (110 %)" },
+              { id: "1.25", name: "Larger (125 %)" },
+            ]}
+            onChange={(v) => set({ custom: { ...c, uiScale: v as Custom["uiScale"] } } as Partial<Settings>)}
+          />
+        </Row>
         <Row icon={<L.SquareDashedMousePointer size={18} />} title="Highlight the focused element" sub="A ring around whatever has the keyboard focus on a page. Works on pages you open after switching it on.">
           <Switch on={s.focus_ring ?? false} onChange={(v) => set({ focus_ring: v })} />
         </Row>
@@ -1332,7 +1348,7 @@ function About() {
     | "idle"
     | "checking"
     | "none"
-    | { version: string; ready?: boolean }
+    | { version: string; ready?: boolean; error?: string }
     | "error"
   >("idle");
   const [pct, setPct] = useState<number | null>(null);
@@ -1366,17 +1382,17 @@ function About() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px]">
-                {typeof up === "object" ? (up.ready ? `Eywa ${up.version} is ready` : `Downloading Eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : "Eywa is up to date"}
+                {typeof up === "object" ? (up.ready ? `Eywa ${up.version} is ready` : up.error ? `Eywa ${up.version} couldn't be downloaded` : `Downloading Eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : "Eywa is up to date"}
               </p>
               <p className="text-[12.5px] text-fg/50">
                 Version {info?.version ?? ""} (64-bit){info?.portable ? " · portable" : info?.everyone ? " · installed for everyone" : ""}
               </p>
-              {err && <p className="mt-1 break-words text-[12px] text-red-400">{err}</p>}
+              {(err || (typeof up === "object" && up.error)) && <p className="mt-1 break-words text-[12px] text-red-400">{err || (typeof up === "object" ? up.error : "")}</p>}
             </div>
             <span className="h-9 w-px bg-fg/10" />
-            {typeof up === "object" && up.ready ? (
+            {typeof up === "object" && (up.ready || up.error) ? (
               <button className="btn primary" onClick={() => invoke("update_install").catch((e) => setErr(String(e)))}>
-                Restart to update
+                {up.ready ? "Restart to update" : "Update now"}
               </button>
             ) : (
               <button
@@ -1861,7 +1877,7 @@ function Performance({ s, set }: P) {
   const level = s.memory_level ?? "balanced";
   const levels: [NonNullable<Settings["memory_level"]>, string, string][] = [
     ["moderate", "Moderate", "Tabs sleep after an hour without you looking at them."],
-    ["balanced", "Balanced (recommended)", "Tabs sleep after 15 minutes."],
+    ["balanced", "Balanced (recommended)", "Tabs sleep after 10 minutes."],
     ["maximum", "Maximum", "Tabs sleep after 5 minutes. Saves the most memory."],
   ];
   return (

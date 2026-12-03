@@ -297,9 +297,9 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
       case "import_run":
         return { bookmarks: 42, history: 1830, extensions: 3 };
       case "update_check":
-        return new URLSearchParams(location.search).has("update") ? { version: "0.4.1", ready: true } : null;
+        return new URLSearchParams(location.search).has("update") ? { version: "0.10.40", ready: true, notes: "- Update button shows up right away\n- A note when the update is ready\n- Failed downloads try again\n- Checks every hour now" } : null;
       case "app_info":
-        return { version: "0.10.27", os: "windows" };
+        return { version: "0.10.39", os: "windows" };
       case "overlay_panel":
         return null;
       case "overlay_open":

@@ -1,4 +1,5 @@
 import { invoke, on } from "./api";
+import { uiZoom } from "./uiscale";
 
 // toggling: a second click on the button of an open popup closes it.
 // the popup closes itself as soon as the frame is pressed (it loses the focus), so by the time the click
@@ -40,6 +41,10 @@ export async function openPanel(panel: Record<string, unknown>, el: Element | DO
   anchor = el instanceof DOMRect ? null : el;
   anchorKind = anchor ? kind : "";
   const r = el instanceof DOMRect ? el : el.getBoundingClientRect();
+  // the popup layer is zoomed like the frame (interface size): its window grows with it
+  const z = uiZoom();
+  w = Math.round(w * z);
+  h = Math.round(h * z);
   const x = Math.max(8, Math.min(window.innerWidth - w - 8, align === "right" ? r.right - w : r.left));
   // flush: right under the element with no gap (brave's address bar list grows out of the bar)
   const y = Math.min(r.bottom + (panel.flush ? 0 : 6), window.innerHeight - h - 8);

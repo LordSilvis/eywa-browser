@@ -64,6 +64,11 @@ pub const GROUP_COLORS: &[&str] = &["teal", "blue", "violet", "pink", "red", "or
 
 /// the number of a popup that is drawing its content while the layer stays hidden (0 = none). showing the layer
 /// before its new content was drawn flashed the last popup (or an empty half-faded box) at the new place
+/// new tabs that open about:blank first and go to their address once that's loaded (id → address). extensions:
+/// on the very first page of a brand-new tab WebView2 often hadn't hooked the extensions in yet, so their content
+/// scripts didn't run there (roblox extensions in a new tab did nothing until you reloaded). a blank page first
+/// gives them that moment
+pub static BLANK_FIRST: once_cell::sync::Lazy<Mutex<std::collections::HashMap<u32, Url>>> = once_cell::sync::Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
 /// sites where you closed the "translate this page?" popup without choosing: not asked again until eywa restarts
 pub static TRANSLATE_SKIP: once_cell::sync::Lazy<Mutex<std::collections::HashSet<String>>> = once_cell::sync::Lazy::new(|| Mutex::new(std::collections::HashSet::new()));
 pub static OVERLAY_PENDING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -443,7 +448,16 @@ impl Browser {
             id
         };
         let internal = target.scheme() == "eywa";
-        let url = if internal { internal_url(&eywa_page(&target)) } else { WebviewUrl::External(target.clone()) };
+        // with extensions installed, a normal tab starts on about:blank and goes on from there (BLANK_FIRST)
+        let has_ext = !private && target.scheme().starts_with("http") && std::fs::read_dir(crate::ext::dir(&self.store.dir)).map(|mut d| d.next().is_some()).unwrap_or(false);
+        let url = if internal {
+            internal_url(&eywa_page(&target))
+        } else if has_ext {
+            BLANK_FIRST.lock().insert(id, target.clone());
+            WebviewUrl::External("about:blank".parse().unwrap())
+        } else {
+            WebviewUrl::External(target.clone())
+        };
         if internal {
             self.allow_internal.lock().insert(id, true);
         }
@@ -572,6 +586,10 @@ impl Browser {
                         let _ = me.go(&app, Some(id), &viewer);
                     });
                     return false;
+                }
+                // the blank page a new tab opens first (BLANK_FIRST): the address bar keeps the real address
+                if u.as_str() == "about:blank" && BLANK_FIRST.lock().contains_key(&id) {
+                    return true;
                 }
                 // our error page (shown with NavigateToString): the address bar keeps the address that failed
                 if u.scheme() == "data" || u.as_str() == "about:blank" {
@@ -738,6 +756,14 @@ impl Browser {
             })
             .on_page_load(move |wv, payload| {
                 let u = payload.url().clone();
+                if u.as_str() == "about:blank" && BLANK_FIRST.lock().contains_key(&id) {
+                    if let PageLoadEvent::Finished = payload.event() {
+                        if let Some(to) = BLANK_FIRST.lock().remove(&id) {
+                            let _ = wv.navigate(to);
+                        }
+                    }
+                    return;
+                }
                 if (u.scheme() == "data" || u.as_str() == "about:blank") && me.error_pages.lock().contains_key(&id) {
                     me.update(id, |t| t.loading = false);
                     me.changed(&app_load);
@@ -820,6 +846,7 @@ impl Browser {
             g.active
         };
         self.error_pages.lock().remove(&id);
+        BLANK_FIRST.lock().remove(&id);
         self.last_seen.lock().remove(&id);
         self.allow_internal.lock().remove(&id);
         self.pending.lock().remove(&label(id));

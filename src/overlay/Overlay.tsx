@@ -282,8 +282,12 @@ function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: numbe
   useEffect(() => {
     last.current = sel;
   }, [sel]);
+  // the layer takes the list's real height: the address bar guessed it from a row height, and in the styles with
+  // taller rows (or the line above "ask perplexity") the last row got cut off at the bottom
+  const box = useRef<HTMLDivElement>(null);
+  useFit(box, `${items.length}-${style}-${items.map((x) => x.kind).join("")}`);
   return (
-    <div className={`sg sg-${style} py-1.5`}>
+    <div ref={box} className={`sg sg-${style} py-1.5`}>
       {items.map((it, i) => (
         <button
           key={i}

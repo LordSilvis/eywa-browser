@@ -1355,6 +1355,9 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
     let seq = panel["__seq"].as_u64().unwrap_or(0);
     let (was_on, moved) = {
         let mut g = b.inner.lock();
+        // the address bar's list measures itself (overlay_fit): a new key keeps that height instead of the
+        // bar's guess, so the layer doesn't jump between the two on every key
+        let h = if keep.is_some() && g.overlay && (g.overlay_rect.x - x).abs() < 0.5 && (g.overlay_rect.y - y).abs() < 0.5 && (g.overlay_rect.w - w).abs() < 0.5 { g.overlay_rect.h } else { h };
         let r = &g.overlay_rect;
         let same = g.overlay && (r.x - x).abs() < 0.5 && (r.y - y).abs() < 0.5 && (r.w - w).abs() < 0.5 && (r.h - h).abs() < 0.5;
         let was = g.overlay;

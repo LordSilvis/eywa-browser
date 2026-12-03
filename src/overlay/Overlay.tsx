@@ -711,6 +711,85 @@ function Menu({ tab }: { tab: Tab | null }) {
     </button>
   );
   const who = acct?.name || prof.name?.trim() || "Your profile";
+  // the browser styles that copy a real browser get its plain menu: no profile card, no tiles, the real one's
+  // rows and names (brave / chrome / edge … all have this list); eywa and comet keep eywa's own menu
+  const style = customOf(settings).style ?? "eywa";
+  const native = isNativeStyle(style);
+  const fox = ["firefox", "tor", "librewolf"].includes(style);
+  if (native)
+    return (
+      <div
+        ref={layerRef}
+        className="menu-layer"
+        onMouseDown={(e) => e.target === e.currentTarget && close()}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft" || (e.key === "Escape" && sub)) {
+            e.stopPropagation();
+            setSub(null);
+          }
+        }}
+      >
+        {sub && flyBody && (
+          <div key={sub} ref={flyRef} className="pop menu-fly menu-root menu-native p-1.5" style={{ top: flyTop, right: MENU_W + 6, width: MENU_FLY - 10 }} onMouseEnter={() => window.clearTimeout(hover.current)}>
+            {flyBody}
+          </div>
+        )}
+        <div className="pop menu-main menu-root menu-native p-1.5" style={{ width: MENU_W }}>
+          {!fox && subRow(acct?.avatar ? <img src={acct.avatar} alt="" className="h-4 w-4 rounded-full object-cover" /> : <L.CircleUserRound {...ic} />, acct || syncOn ? who : "Not signed in", "profile")}
+          {!fox && sep}
+          {row(<L.SquarePlus {...ic} />, "New tab", "Ctrl+T", () => invoke("tab_new", {}))}
+          {row(<L.AppWindow {...ic} />, "New window", "Ctrl+N", () => invoke("tab_new", {}))}
+          {row(<L.VenetianMask {...ic} />, fox ? "New private window" : style === "edge" ? "New InPrivate window" : style === "chrome" ? "New Incognito window" : "New private window", "Ctrl+Shift+N", () => invoke("window_private", {}))}
+          {row(<TorMark size={16} />, "New private window with Tor", "Alt+Shift+N", () => invoke("window_private", { tor: true }))}
+          {sep}
+          {fox ? row(<L.Bookmark {...ic} />, "Bookmarks", "", () => invoke("tab_new", { url: "eywa://bookmarks" })) : subRow(<L.Bookmark {...ic} />, "Bookmarks and lists", "bookmarks")}
+          {subRow(<L.History {...ic} />, "History", "history")}
+          {row(<L.Download {...ic} />, "Downloads", "Ctrl+J", () => invoke("tab_new", { url: "eywa://downloads" }))}
+          {fox ? row(<L.KeyRound {...ic} />, "Passwords", "", () => invoke("tab_new", { url: "eywa://settings/autofill" })) : subRow(<L.KeyRound {...ic} />, "Passwords and autofill", "passwords")}
+          {fox ? row(<IPuzzle size={16} />, "Add-ons and themes", "Ctrl+Shift+A", () => invoke("tab_new", { url: "eywa://extensions" })) : subRow(<IPuzzle size={16} />, "Extensions", "extensions")}
+          {row(<L.Trash2 {...ic} />, fox ? "Clear recent history…" : "Delete browsing data", "Ctrl+Shift+Del", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
+          {sep}
+          <div className="row menu-row !cursor-default" onMouseEnter={() => sub && later(() => setSub(null), 280)}>
+            <span className="menu-ic">
+              <L.ZoomIn {...ic} />
+            </span>
+            <span className="flex-1 text-[13px]">Zoom</span>
+            <span className="menu-zoom flex items-center">
+              <button className="ib !h-7 !w-7" title="Zoom out" onClick={() => zoomBy(-1)}>
+                <L.Minus size={14} />
+              </button>
+              <button className="w-12 text-center text-[12.5px] tabular-nums text-fg/80" title="Back to 100 %" onClick={() => zoomBy(0)}>
+                {Math.round(zoom * 100)}%
+              </button>
+              <button className="ib !h-7 !w-7" title="Zoom in" onClick={() => zoomBy(1)}>
+                <L.Plus size={14} />
+              </button>
+            </span>
+            <button className="ib !h-7 !w-7" title="Full screen (F11)" onClick={go(() => invoke("window_action", { action: "fullscreen" }))}>
+              <L.Maximize size={14} />
+            </button>
+          </div>
+          {sep}
+          {row(<L.Printer {...ic} />, "Print…", "Ctrl+P", () => invoke("nav", { id, action: "print" }))}
+          {subRow(<L.Search {...ic} />, fox ? "Find in page…" : "Find and edit", "edit")}
+          {subRow(<L.Share2 {...ic} />, fox ? "Save page as…" : "Cast, save and share", "save")}
+          {subRow(<L.Wrench {...ic} />, "More tools", "tools")}
+          {sep}
+          <div className="row menu-row" onClick={() => sidebar(panelsOn ? "off" : "on")} onMouseEnter={() => sub && later(() => setSub(null), 280)}>
+            <span className="menu-ic">
+              <L.PanelRight {...ic} />
+            </span>
+            <span className="flex-1 text-[13px]">Show sidebar</span>
+            <Switch on={panelsOn} label="Sidebar" onChange={() => {}} />
+          </div>
+          {row(<CometMark size={16} />, "Assistant", "", () => invoke("overlay_msg", { msg: { type: "assistant" } }))}
+          {sep}
+          {subRow(<L.CircleHelp {...ic} />, "Help", "help")}
+          {row(<L.Settings {...ic} />, "Settings", "", () => invoke("tab_new", { url: "eywa://settings" }))}
+          {row(<L.LogOut {...ic} />, fox ? "Quit" : "Exit", fox ? "Ctrl+Shift+Q" : "", () => invoke("window_action", { action: "close" }))}
+        </div>
+      </div>
+    );
   return (
     <div
       ref={layerRef}

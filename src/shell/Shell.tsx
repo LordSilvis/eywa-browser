@@ -764,7 +764,7 @@ export function Shell() {
           {braveBar ? <L.Sparkles size={18} strokeWidth={1.75} /> : <CometMark size={19} />}
         </button>
       )}
-      {showTool(custom, "ambient", !braveBar) && (
+      {showTool(custom, "ambient") && (
         <button className={`ib ${custom.ambient ? "on-state" : ""}`} title={custom.ambient ? "Ambient mode: on" : "Ambient mode: off"} onClick={() => setSettings({ custom: { ...custom, ambient: !custom.ambient } })}>
           <IAmbient size={19} filled={!!custom.ambient} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
         </button>
@@ -779,7 +779,7 @@ export function Shell() {
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
       ))}
-      {showTool(custom, "eq", !braveBar) && (
+      {showTool(custom, "eq") && (
         <button id="eq-btn" className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
           <L.AudioLines size={17} strokeWidth={1.8} />
         </button>
@@ -987,7 +987,7 @@ export function Shell() {
     return (
       <div className={`strip-bg relative isolate flex h-full ${right ? "flex-row-reverse" : ""}`}>
         {custom.spaceBar && !theme.skin && <SpaceBar />}
-        {custom.ambient && !theme.skin && <AmbientGlow tab={tab} c={custom} />}
+        {custom.ambient && <AmbientGlow tab={tab} c={custom} />}
         {(!compact || revealed) && (
           <aside className="flex shrink-0 flex-col pb-2 transition-[width] duration-200" style={{ width: collapsed ? 60 : 248 }} onMouseLeave={compact ? conceal : undefined} onMouseEnter={compact ? reveal : undefined}>
             <div className={`flex h-[44px] shrink-0 items-center gap-2 ${right && !collapsed ? "pl-3" : "px-4"}`} onMouseDown={drag}>
@@ -1042,7 +1042,7 @@ export function Shell() {
     return (
       <div className="strip-bg single relative isolate flex h-full flex-col">
         {custom.spaceBar && !theme.skin && <SpaceBar />}
-        {custom.ambient && !theme.skin && <AmbientGlow tab={tab} c={custom} />}
+        {custom.ambient && <AmbientGlow tab={tab} c={custom} />}
         {compact && !revealed ? (
           <div className="h-2 shrink-0" onMouseEnter={reveal} />
         ) : (
@@ -1067,7 +1067,12 @@ export function Shell() {
               </div>
               <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
               <ShieldsButton tab={tab} on={settings?.shields ?? true} offSites={settings?.shields_off ?? []} count={custom.shieldCount ?? true} onClick={toggle("shields", 340, 470)} />
-              {showTool(custom, "eq", !braveBar) && (
+              {showTool(custom, "ambient") && (
+                <button className={`ib ${custom.ambient ? "on-state" : ""}`} title={custom.ambient ? "Ambient mode: on" : "Ambient mode: off"} onClick={() => setSettings({ custom: { ...custom, ambient: !custom.ambient } })}>
+                  <IAmbient size={18} filled={!!custom.ambient} style={custom.ambient ? { color: "var(--accent)" } : undefined} />
+                </button>
+              )}
+              {showTool(custom, "eq") && (
                 <button className={`ib relative ${eqOn ? "eq-on" : ""}`} title="Equalizer" onClick={toggle("eq", 360, 458)}>
                   <L.AudioLines size={17} strokeWidth={1.8} />
                 </button>
@@ -1096,7 +1101,7 @@ export function Shell() {
   return (
     <div className="strip-bg relative isolate flex h-full flex-col">
       {custom.spaceBar && !theme.skin && <SpaceBar />}
-        {custom.ambient && !theme.skin && <AmbientGlow tab={tab} c={custom} />}
+        {custom.ambient && <AmbientGlow tab={tab} c={custom} />}
       {compact && !revealed ? (
         <div className="h-2 shrink-0" onMouseEnter={reveal} />
       ) : (

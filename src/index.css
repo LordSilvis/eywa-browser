@@ -6299,9 +6299,11 @@ html[data-skin] .dt {
 .xmas-bulb {
   animation: xmas-bulb 2.4s ease-in-out infinite;
 }
+/* only opacity: an animated filter on the lights in the comet (it's in the toolbar the whole time) made the whole
+   frame redraw itself on every frame, all december */
 @keyframes xmas-bulb {
-  0%, 100% { opacity: 1; filter: brightness(1.15); }
-  50% { opacity: 0.5; filter: brightness(0.8); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 .xmas-glow {
   animation: xmas-glow 2.4s ease-in-out infinite;
@@ -6753,4 +6755,137 @@ html[data-anim] .tab.tab-enter,
 html[data-anim] .menu-fly,
 .menu-fly {
   animation: pop-open 0.1s ease-out both !important;
+}
+
+/* ambient mode without the lag: the glow is its own layer that never repaints while it breathes (only its
+   opacity moves, which the graphics card does for free). before, a filter on the whole window was animated, so
+   the full frame was redrawn on every frame the whole time a video played. the colour change is shorter too */
+.ambient-glow {
+  will-change: opacity;
+  contain: strict;
+  transition: --amb 0.5s ease !important;
+}
+.ambient-glow.video,
+.ambient-glow.amb-strong.video {
+  animation: amb-breathe-o 4s ease-in-out infinite alternate !important;
+}
+.ambient-glow.amb-strong {
+  filter: none !important;
+  background:
+    radial-gradient(1500px 600px at 50% -14%, color-mix(in srgb, var(--amb) 80%, transparent), transparent 75%),
+    radial-gradient(1000px 460px at 50% 114%, color-mix(in srgb, var(--amb) 50%, transparent), transparent 75%),
+    var(--strip) !important;
+}
+@keyframes amb-breathe-o {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.ambient-glow.amb-soft.video {
+  animation-name: amb-breathe-soft !important;
+}
+@keyframes amb-breathe-soft {
+  from {
+    opacity: 0.42;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+.ambient-glow.still {
+  animation: none !important;
+}
+
+/* the plain menu of the real browsers (brave, chrome, edge, opera, vivaldi, duckduckgo, firefox, tor, librewolf,
+   safari, arc, zen): a flat list, rows of the real height, a plain highlight, thin lines between the groups */
+.menu-native.pop {
+  border-radius: 8px;
+  padding: 6px 0 !important;
+  background: var(--panel) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.menu-native.pop::before,
+.menu-native.pop::after {
+  display: none !important;
+}
+.menu-native .menu-row {
+  height: 30px !important;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 14px 0 12px;
+  border-radius: 0 !important;
+  gap: 12px;
+}
+.menu-native .menu-row:hover,
+.menu-native .menu-row.sub-open {
+  background: rgb(var(--fg) / 0.08);
+  box-shadow: none;
+  transform: none;
+}
+.menu-native .menu-row::before,
+.menu-native .menu-row::after {
+  display: none !important;
+}
+.menu-native .menu-ic {
+  opacity: 0.85;
+}
+.menu-native .menu-kbd {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  color: rgb(var(--fg) / 0.5);
+}
+.menu-native .menu-sep {
+  margin: 6px 0;
+  height: 1px;
+  background: rgb(var(--fg) / 0.1);
+}
+.menu-native .menu-head {
+  padding-left: 12px;
+}
+.menu-native .menu-zoom {
+  border: 1px solid rgb(var(--fg) / 0.14);
+  border-radius: 4px;
+  background: none;
+}
+/* chrome's own: rows a little taller, rounded panel */
+html[data-style="chrome"] .menu-native.pop,
+html[data-style="edge"] .menu-native.pop {
+  border-radius: 12px;
+}
+html[data-style="chrome"] .menu-native .menu-row,
+html[data-style="edge"] .menu-native .menu-row {
+  height: 32px !important;
+}
+/* brave and firefox: rows with their own little rounded highlight inside the panel */
+html[data-style="brave"] .menu-native.pop {
+  padding: 6px !important;
+}
+html[data-style="brave"] .menu-native .menu-row {
+  border-radius: 6px !important;
+  height: 32px !important;
+}
+html:is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .menu-native.pop {
+  padding: 8px !important;
+  border-radius: 8px;
+}
+html:is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .menu-native .menu-row {
+  border-radius: 4px !important;
+  height: 32px !important;
+}
+html:is([data-style="firefox"], [data-style="tor"], [data-style="librewolf"]) .menu-native .menu-ic {
+  display: none;
+}
+/* a short window: the plain menu scrolls instead of being cut off at the bottom */
+.menu-native.menu-main {
+  max-height: calc(100% - 4px);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }

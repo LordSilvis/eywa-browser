@@ -27,6 +27,30 @@ const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
   {
+    id: "menus",
+    card: "Menus like the real browsers",
+    title: ["Every browser style", "has its browser's menu"],
+    text: "Pick Brave, Chrome, Edge, Firefox or any other browser style and the ⋮ menu is that browser's plain list, with its names. And eywa got lighter: ambient mode doesn't lag anymore, background tabs use less memory.",
+    steps: ["Pick a browser style.", "Open the menu on the right of the toolbar."],
+    tip: "The eywa and comet styles keep eywa's own menu with your profile and the tiles.",
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#2a1208", "#0a0a0d"],
+    shot: "/whatsnew/v-menus.jpg",
+    focus: "50% 20%",
+  },
+  {
+    id: "tools",
+    card: "Ambient mode & EQ everywhere",
+    title: ["Ambient mode and the EQ", "in every browser style"],
+    text: "The ambient mode button and the equalizer are in the toolbar of every browser style now, Brave and the one-line layout included.",
+    steps: ["Pick any browser style.", "Click the glow button for ambient mode, the wave for the equalizer."],
+    tip: "Hide either one in settings → make it yours → toolbar.",
+    try: { label: "Toolbar", run: go("eywa://settings/appearance") },
+    tint: ["#0f1a2a", "#0a0a0d"],
+    shot: "/whatsnew/v-tools.jpg",
+    focus: "100% 50%",
+  },
+  {
     id: "bars",
     card: "Address bars like the real ones",
     title: ["Every browser style", "has its own address bar"],

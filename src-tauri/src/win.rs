@@ -30,6 +30,8 @@ pub fn devtools_call(_wv: &Webview, _method: &str, _params: String, done: impl F
 #[cfg(not(windows))]
 pub fn devtools_listen(_wv: &Webview, _event: &str, _cb: impl Fn(String) + Send + 'static) {}
 #[cfg(not(windows))]
+pub fn mem_low(_wv: &Webview, _low: bool) {}
+#[cfg(not(windows))]
 pub fn suspend(_wv: &Webview, done: impl FnOnce(bool) + Send + 'static) {
     done(false);
 }
@@ -1351,6 +1353,16 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             let _ = CloseHandle(h);
             ok.then_some(c.PrivateUsage as u64)
         }
+    }
+
+    /// a tab in the background asks for less memory (the engine frees caches, decoded pictures …), a shown one
+    /// goes back to normal. far lighter than putting it to sleep, so it's done for every hidden tab right away
+    pub fn mem_low(wv: &Webview, low: bool) {
+        let _ = wv.with_webview(move |pv| unsafe {
+            if let Some(c) = core_of(&pv).and_then(|c| c.cast::<ICoreWebView2_19>().ok()) {
+                let _ = c.SetMemoryUsageTargetLevel(if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
+            }
+        });
     }
 
     /// memory saver: a hidden tab gives back its memory until it's shown again

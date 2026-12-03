@@ -380,16 +380,33 @@ impl Browser {
             (g.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), g.overlay)
         };
         let now = std::time::Instant::now();
+        // what each tab's webview was last set to: a layout (and there are many: every popup, every tab switch)
+        // only touches the tabs that change. moving, showing, hiding and clipping every tab each time, with many
+        // tabs open, was a big part of the lag
+        static LAST: once_cell::sync::Lazy<Mutex<std::collections::HashMap<u32, Option<[i64; 5]>>>> = once_cell::sync::Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+        let mut last = LAST.lock();
+        last.retain(|k, _| ids.contains(k));
         for id in ids {
             if let Some(wv) = app.get_webview(&label(id)) {
+                let want = shown.iter().find(|(i, _)| *i == id).map(|(_, b)| [b.x.round() as i64, b.y.round() as i64, b.w.round() as i64, b.h.round() as i64, if full { 0 } else { (radius * 10.0) as i64 }]);
+                let before = last.get(&id).copied();
                 if let Some((_, b)) = shown.iter().find(|(i, _)| *i == id) {
-                    let _ = wv.set_bounds(Rect { position: LogicalPosition::new(b.x, b.y).into(), size: LogicalSize::new(b.w, b.h).into() });
-                    let _ = wv.show();
-                    crate::win::round_corners(&wv, if full { 0.0 } else { radius });
+                    if before != Some(want) {
+                        let _ = wv.set_bounds(Rect { position: LogicalPosition::new(b.x, b.y).into(), size: LogicalSize::new(b.w, b.h).into() });
+                        let _ = wv.show();
+                        crate::win::round_corners(&wv, if full { 0.0 } else { radius });
+                        // back on screen: normal memory again
+                        if !matches!(before, Some(Some(_))) {
+                            crate::win::mem_low(&wv, false);
+                        }
+                    }
                     self.last_seen.lock().insert(id, now);
-                } else {
+                } else if before != Some(None) {
                     let _ = wv.hide();
+                    // in the background: it asks for less memory right away
+                    crate::win::mem_low(&wv, true);
                 }
+                last.insert(id, want);
             }
         }
         if let Some(ov) = app.get_webview("overlay") {

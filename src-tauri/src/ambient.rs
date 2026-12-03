@@ -9,7 +9,7 @@ pub const JS: &str = r#"(function(){
 if (window.__eywaAmbient) return;
 var top = window.top === window;
 var host = location.hostname;
-var on = false, box = null, ring = null, cv = null, ctx = null, raf = 0, last = 0, lastTint = 0;
+var on = false, box = null, ring = null, cv = null, ctx = null, raf = 0;
 var mine = '', fromFrame = '', fromFrameAt = 0;
 var probe = document.createElement('canvas'); probe.width = 16; probe.height = 9;
 var pctx = null; try { pctx = probe.getContext('2d', { willReadFrequently: true }); } catch (e) {}
@@ -65,7 +65,7 @@ function make() {
     '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;';
   cv = document.createElement('canvas');
   cv.width = 32; cv.height = 18;
-  cv.style.cssText = 'position:absolute;filter:blur(40px) saturate(1.4);';
+  cv.style.cssText = 'position:absolute;filter:blur(34px) saturate(1.4);will-change:transform;';
   ring.appendChild(cv);
   box.appendChild(ring);
   ctx = cv.getContext('2d');
@@ -92,26 +92,42 @@ function place(v) {
   cv.style.width = (r.width + pad * 1.2) + 'px';
   cv.style.height = (r.height + pad * 1.2) + 'px';
 }
-var cur = null, lastPick = 0;
+var cur = null, timer = 0, lastDraw = 0, sent = '';
+// cheap part, 3 times a second: which video is playing, and its colour now and then. nothing runs every frame
+// unless a video's glow is actually on screen (before, every page and every little ad frame ran a loop on every
+// frame the whole time ambient mode was on)
+function check() {
+  timer = setTimeout(check, 330);
+  cur = document.hidden || document.fullscreenElement ? null : pick();
+  var v = cur && !cur.paused ? cur : null;
+  if (++check.n % 3 === 0) {
+    var c = v ? tint(v) : '';
+    // the frame only hears about a colour that really changed (each change makes it repaint its glow)
+    if (c !== sent && (!c || !sent || far(c, sent))) {
+      sent = c;
+      mine = c;
+      if (top) publish();
+      else if (c) try { window.top.postMessage({ __eywaTint: c }, '*'); } catch (e) {}
+    }
+  }
+  if (top && v) { if (!raf) raf = requestAnimationFrame(frame); }
+  else { if (raf) { cancelAnimationFrame(raf); raf = 0; } hideGlow(); }
+}
+check.n = 0;
+function far(a, b) {
+  var x = a.match(/\d+/g), y = b.match(/\d+/g);
+  return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) > 36;
+}
+// only while a video glows: keep the ring on the player (it scrolls), draw a new picture 5 times a second
 function frame(t) {
-  raf = requestAnimationFrame(frame);
-  // which video: 4 times a second is enough. where it is: every frame (so the glow sticks to it while scrolling)
-  if (t - lastPick > 250) {
-    lastPick = t;
-    cur = document.hidden || document.fullscreenElement ? null : pick();
-  }
+  raf = 0;
   var v = cur && cur.isConnected && !cur.paused ? cur : null;
-  if (t - lastTint > 450) {
-    lastTint = t;
-    mine = v ? tint(v) : '';
-    if (top) publish();
-    else if (mine) try { window.top.postMessage({ __eywaTint: mine }, '*'); } catch (e) {}
-  }
-  if (!top || !v) return hideGlow();
+  if (!v) return hideGlow();
+  raf = requestAnimationFrame(frame);
   if (!box || !box.isConnected) make();
   place(v);
-  if (t - last >= 80) {
-    last = t;
+  if (t - lastDraw >= 200) {
+    lastDraw = t;
     try { ctx.drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { return hideGlow(); }
   }
   box.style.opacity = '0.55';
@@ -122,9 +138,11 @@ if (top) window.addEventListener('message', function (e) {
 });
 window.__eywaAmbient = function (v) {
   on = !!v;
-  cancelAnimationFrame(raf);
-  if (on) raf = requestAnimationFrame(frame);
-  else { mine = ''; fromFrame = ''; if (top) window.__eywaTint = ''; if (box) { box.remove(); box = null; } }
+  cancelAnimationFrame(raf); raf = 0;
+  clearTimeout(timer); timer = 0;
+  // tiny frames (ads, buttons, trackers) can't hold a video worth glowing for: they stay out of it
+  if (on && (top || (innerWidth >= 240 && innerHeight >= 135))) check();
+  if (!on) { mine = ''; sent = ''; fromFrame = ''; if (top) window.__eywaTint = ''; if (box) { box.remove(); box = null; } }
 };
 window.__eywaAmbient(window.__eywaAmbientStart === true);
 })();"#;

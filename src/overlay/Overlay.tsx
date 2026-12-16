@@ -2166,6 +2166,7 @@ function WinToast({ t }: { t: ToastData }) {
     const x = setTimeout(finish, t.ttl ?? 9000);
     return () => clearTimeout(x);
   }, []);
+  if (t.hero === "default") return <DefaultToast t={t} finish={finish} />;
   return (
     <div className="note-card win-toast relative flex h-full flex-col overflow-hidden">
       <div className="win-toast-head">
@@ -2205,6 +2206,82 @@ function WinToast({ t }: { t: ToastData }) {
     </div>
   );
 }
+/** "open your links with eywa", in the comet look: the teal sky with its orbits, links from other apps
+ *  flying into the comet, a teal button. the ⋯ has "don't ask again" */
+function DefaultToast({ t, finish }: { t: ToastData; finish: () => void }) {
+  const [more, setMore] = useState(false);
+  const never = () => {
+    try {
+      localStorage.setItem(t.remember ?? "eywa.default-asked", String(Date.now() + 3650 * 86_400_000));
+    } catch {
+      /* fine */
+    }
+    close();
+  };
+  return (
+    <div className="dt relative flex h-full flex-col overflow-hidden">
+      <div className="dt-sky relative h-[142px] shrink-0 overflow-hidden">
+        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 380 132" preserveAspectRatio="none" fill="none" aria-hidden>
+          <defs>
+            <linearGradient id="dt-o1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#3fc6d6" stopOpacity="0" /><stop offset=".4" stopColor="#3fc6d6" stopOpacity=".55" /><stop offset="1" stopColor="#3fc6d6" stopOpacity="0" /></linearGradient>
+            <linearGradient id="dt-o2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e8c86a" stopOpacity="0" /><stop offset=".5" stopColor="#e8c86a" stopOpacity=".5" /><stop offset="1" stopColor="#e8c86a" stopOpacity="0" /></linearGradient>
+          </defs>
+          <ellipse className="dt-orbit" cx="190" cy="80" rx="260" ry="40" stroke="url(#dt-o1)" strokeWidth="1.2" transform="rotate(-6 190 80)" />
+          <ellipse className="dt-orbit" cx="300" cy="110" rx="150" ry="58" stroke="url(#dt-o2)" strokeWidth="1.2" transform="rotate(-18 300 110)" style={{ animationDelay: ".25s" }} />
+        </svg>
+        <span className="dt-grain absolute inset-0" />
+        {/* like comet's "make it your default" step: a little copy of windows' default apps page */}
+        <div className="dt-win absolute inset-x-0 top-[38px] mx-auto w-[300px]">
+          <p className="px-4 pb-2 pt-3 text-[15px] font-light text-black/50">
+            Apps <span className="mx-1 text-black/35">›</span> Default apps <span className="mx-1 text-black/35">›</span> <span className="text-black">Eywa</span>
+          </p>
+          <div className="mx-3 mb-3 flex items-center justify-between gap-2 rounded-md bg-white px-3 py-2.5">
+            <span className="min-w-0 truncate text-[11.5px] text-black/80">Make Eywa your default browser</span>
+            <span className="dt-set relative shrink-0 rounded-md border border-black/15 px-2.5 py-1 text-[11px] text-black">
+              Set default
+              <svg className="dt-cursor absolute -bottom-4 right-0 h-5 w-5" viewBox="0 0 24 24" aria-hidden>
+                <path d="M5 3l14 8-6 1.5L10.5 19z" fill="#fff" stroke="#123" strokeWidth="1.5" strokeLinejoin="round" />
+              </svg>
+            </span>
+          </div>
+        </div>
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+          <button className="dt-x" title="More" onClick={() => setMore(!more)}>
+            <L.Ellipsis size={15} />
+          </button>
+          <button className="dt-x" title="Close" onClick={finish}>
+            <L.X size={14} />
+          </button>
+        </div>
+        {more && (
+          <button className="dt-more absolute right-2 top-10 z-10 flex items-center gap-2 rounded-lg px-3 py-2 text-[12.5px]" onClick={never}>
+            <L.BellOff size={14} /> Don't ask again
+          </button>
+        )}
+      </div>
+      <div className="px-5 pt-4">
+        <p className="dt-title">{t.title}</p>
+        {t.body && <p className="mt-1 text-[13px] leading-snug text-fg/60">{t.body}</p>}
+      </div>
+      <div className="mt-auto flex gap-2 px-5 pb-5">
+        {t.actions?.map((a) => (
+          <button
+            key={a.label}
+            className={a.primary ? "dt-btn dt-btn-main" : "dt-btn"}
+            onClick={() => {
+              if (a.cmd) invoke(a.cmd, a.args ?? {}).catch(() => {});
+              finish();
+            }}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+      <span className="note-time" style={{ animationDuration: `${t.ttl ?? 9000}ms` }} />
+    </div>
+  );
+}
+
 /** the picture in the middle of a notification: a little eywa window with the comet (like firefox's fox one) */
 function ToastHero({ kind, file }: { kind: "default" | "download" | "update"; file?: string | null }) {
   return (

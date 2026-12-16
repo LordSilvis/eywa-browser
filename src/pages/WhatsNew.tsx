@@ -29,6 +29,17 @@ const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
   {
+    id: "devtools2",
+    card: "DevTools in your style",
+    title: ["Eywa's DevTools look like", "your browser's"],
+    text: "In the Chrome, Brave, Vivaldi, Opera, DuckDuckGo and Arc styles they look like Chrome's DevTools, in Edge like Edge's, in Firefox, LibreWolf, Tor and Zen like Firefox's (with Inspector), in Safari like Safari's Web Inspector. Eywa and Comet keep the comet look.",
+    steps: ["Press F12 on any website.", "Pick a browser style: the DevTools follow it."],
+    try: { label: "Browser styles", run: go("eywa://settings/appearance") },
+    tint: ["#1a1a1f", "#05060a"],
+    shot: "/whatsnew/v-devtools.jpg",
+    focus: "50% 80%",
+  },
+  {
     id: "eqall",
     card: "EQ on more sites, lighter",
     title: ["The equalizer works", "on a lot more sites"],

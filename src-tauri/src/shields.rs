@@ -31,6 +31,38 @@ const LISTS: &[(&str, &str)] = &[
     ("Peter Lowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"),
     ("Brave unbreak", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt"),
 ];
+/// more of what brave and ublock have on the "aggressive" level
+const AGGRESSIVE_LISTS: &[(&str, &str)] = &[
+    ("AdGuard Base", "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt"),
+    ("AdGuard Tracking Protection", "https://filters.adtidy.org/extension/ublock/filters/3.txt"),
+    ("AdGuard URL Tracking", "https://filters.adtidy.org/extension/ublock/filters/17.txt"),
+    ("uBlock resource abuse", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt"),
+    ("Online Malicious URL Blocklist", "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-ag-online.txt"),
+    ("Phishing URL Blocklist", "https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt"),
+];
+/// share buttons and embeds that follow you from site to site
+const SOCIAL_LISTS: &[(&str, &str)] = &[("Fanboy Social", "https://easylist.to/easylist/fanboy-social.txt")];
+/// "open in app", newsletter boxes, chat bubbles, notification asks
+const ANNOYANCE_LISTS: &[(&str, &str)] = &[
+    ("uBlock annoyances", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-others.txt"),
+    ("Fanboy Annoyances", "https://secure.fanboy.co.nz/fanboy-annoyance.txt"),
+];
+/// which extra lists are in (from the settings). the engine cache is per combination
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Lists {
+    pub cookies: bool,
+    pub aggressive: bool,
+    pub social: bool,
+    pub annoyances: bool,
+}
+impl Lists {
+    pub fn of(s: &crate::store::Settings) -> Self {
+        Lists { cookies: s.block_cookie_banners, aggressive: s.shields_level == "aggressive", social: s.block_social, annoyances: s.block_annoyances }
+    }
+    fn key(&self) -> String {
+        [(self.cookies, 'c'), (self.aggressive, 'a'), (self.social, 's'), (self.annoyances, 'n')].iter().filter(|(on, _)| *on).map(|(_, c)| *c).collect()
+    }
+}
 /// against "we use cookies" popups (on when "block cookie banners" is on)
 const COOKIE_LISTS: &[(&str, &str)] = &[
     ("EasyList Cookie", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"),
@@ -104,15 +136,15 @@ pub static ENGINE: Lazy<RwLock<Option<Arc<Engine>>>> = Lazy::new(|| RwLock::new(
 /// how many filters are in the engine right now (for the settings page)
 pub static INFO: Lazy<RwLock<(usize, u64)>> = Lazy::new(|| RwLock::new((0, 0)));
 
-fn cache_file(dir: &Path) -> PathBuf {
+fn cache_file(dir: &Path, l: Lists) -> PathBuf {
     // the name changes when the lists change (new lists / eywa's own rules): a fresh download then
-    dir.join("shields").join("engine-3.dat")
+    dir.join("shields").join(format!("engine-4-{}.dat", l.key()))
 }
 
 /// load the cached engine right away, then refresh the lists in the background when they're old
-pub fn start(dir: PathBuf, cookies: bool) {
+pub fn start(dir: PathBuf, lists: Lists) {
     std::thread::spawn(move || {
-        let cache = cache_file(&dir);
+        let cache = cache_file(&dir, lists);
         let fresh = fs::metadata(&cache).and_then(|m| m.modified()).map(|t| SystemTime::now().duration_since(t).unwrap_or_default() < MAX_AGE).unwrap_or(false);
         if let Ok(bytes) = fs::read(&cache) {
             let mut e = Engine::default();
@@ -132,7 +164,7 @@ pub fn start(dir: PathBuf, cookies: bool) {
         }
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
         rt.block_on(async {
-            if let Err(e) = refresh(&dir, cookies).await {
+            if let Err(e) = refresh(&dir, lists).await {
                 eprintln!("shields: list update failed: {e}");
             }
         });
@@ -140,12 +172,13 @@ pub fn start(dir: PathBuf, cookies: bool) {
 }
 
 /// download every list (a failed one is skipped, the old cache stays if all fail), build + cache the engine
-pub async fn refresh(dir: &Path, cookies: bool) -> Result<(), String> {
+pub async fn refresh(dir: &Path, lists: Lists) -> Result<(), String> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(40)).user_agent("eywa-browser").build().map_err(|e| e.to_string())?;
     let mut set = FilterSet::new(false);
     let mut count = 0usize;
-    let extra: &[(&str, &str)] = if cookies { COOKIE_LISTS } else { &[] };
-    for (name, url) in LISTS.iter().chain(extra.iter()) {
+    let pick = |on: bool, l: &'static [(&'static str, &'static str)]| if on { l } else { &[][..] };
+    let all = LISTS.iter().chain(pick(lists.cookies, COOKIE_LISTS)).chain(pick(lists.aggressive, AGGRESSIVE_LISTS)).chain(pick(lists.social, SOCIAL_LISTS)).chain(pick(lists.annoyances, ANNOYANCE_LISTS));
+    for (name, url) in all {
         match client.get(*url).send().await.and_then(|r| r.error_for_status()) {
             Ok(r) => match r.text().await {
                 Ok(text) => {
@@ -172,7 +205,16 @@ pub async fn refresh(dir: &Path, cookies: bool) -> Result<(), String> {
             }
         }
     }
-    let _ = fs::write(cache_file(dir), engine.serialize());
+    // only the newest combination is kept (old ones are big)
+    if let Ok(rd) = fs::read_dir(dir.join("shields")) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.starts_with("engine-") && n.ends_with(".dat") {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+    let _ = fs::write(cache_file(dir, lists), engine.serialize());
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     *INFO.write() = (count, now);
     let _ = fs::write(dir.join("shields").join("info.json"), serde_json::to_vec(&(count, now)).unwrap_or_default());

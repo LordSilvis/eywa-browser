@@ -14,6 +14,7 @@ import { TorMark } from "@/overlay/Overlay";
 import { PrivateTab } from "./PrivateStart";
 import { ChristmasGround, ChristmasScene } from "./ChristmasScene";
 import { ChromeTab, EdgeTab, FirefoxTab, PhotoTab } from "./NewTabBrowsers";
+import { FourhowMark } from "@/lib/assistants";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -125,6 +126,10 @@ function SearchBox({ placeholder, dark }: { placeholder: string; dark?: boolean 
       <label className={`flex h-12 items-center gap-3 rounded-full px-5 ${dark ? "bg-black/40 ring-1 ring-white/15" : "glass"}`}>
         <MagnifyingGlass size={18} className={`shrink-0 ${dark ? "text-white/70" : "text-fg/70"}`} />
         <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} spellCheck={false} className={`h-full flex-1 bg-transparent text-[15px] outline-none ${dark ? "text-white placeholder:text-white/60" : "text-fg placeholder:text-fg/60"}`} />
+        {/* the same text as a question for 4how: he searches, reads the pages and answers with sources */}
+        <button type="button" disabled={!q.trim()} onClick={() => invoke("go", { input: `https://eywa.lol/ask?q=${encodeURIComponent(q.trim())}` })} title="Ask 4how" className={`-mr-2 flex h-8 shrink-0 items-center gap-1.5 rounded-full pl-1.5 pr-3 text-[12.5px] font-medium transition-opacity disabled:opacity-40 ${dark ? "bg-white/10 text-white" : "bg-fg/[0.07] text-fg"}`}>
+          <FourhowMark size={18} /> Ask 4how
+        </button>
       </label>
     </form>
   );
@@ -346,7 +351,7 @@ const MODES = [
 /** a launch pad: the wordmark, one big search card with modes, your sites as pills underneath */
 function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps & { pixelated: boolean; google: boolean }) {
   const [q, setQ] = useState("");
-  const [mode, setMode] = useState<(typeof MODES)[number]["k"]>("all");
+  const [mode, setMode] = useState<(typeof MODES)[number]["k"] | "4how">("all");
   const input = useRef<HTMLTextAreaElement>(null);
   const mini = useContext(Mini);
   useEffect(() => {
@@ -355,7 +360,8 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
   const go = () => {
     const t = q.trim();
     if (!t) return;
-    if (google && mode !== "all") invoke("go", { input: `https://www.google.com/search?tbm=${mode}&q=${encodeURIComponent(t)}` });
+    if (mode === "4how") invoke("go", { input: `https://eywa.lol/ask?q=${encodeURIComponent(t)}` });
+    else if (google && mode !== "all") invoke("go", { input: `https://www.google.com/search?tbm=${mode}&q=${encodeURIComponent(t)}` });
     else invoke("go", { input: t });
   };
   return (
@@ -388,7 +394,7 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
                 go();
               }
             }}
-            placeholder={`Search with ${engine} or type a web address`}
+            placeholder={mode === "4how" ? "Ask 4how anything…" : `Search with ${engine} or type a web address`}
             spellCheck={false}
             className="w-full resize-none bg-transparent px-2 pt-1 text-[16px] text-fg outline-none placeholder:text-fg/45"
           />
@@ -399,6 +405,9 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
                   {m.l}
                 </button>
               ))}
+            <button type="button" onClick={() => setMode(mode === "4how" ? "all" : "4how")} className={`flex h-8 items-center gap-1.5 rounded-full pl-1.5 pr-3 text-[12.5px] transition-colors ${mode === "4how" ? "font-semibold" : "text-fg/55 hover:bg-fg/[0.06]"}`} style={mode === "4how" ? { background: "color-mix(in srgb, var(--accent) 22%, transparent)", color: "var(--accent)" } : undefined}>
+              <FourhowMark size={17} /> Ask 4how
+            </button>
             <div className="flex-1" />
             <button type="submit" disabled={!q.trim()} className="grid h-9 w-9 place-items-center rounded-full transition-opacity disabled:opacity-40" style={{ background: "var(--accent)", color: "var(--page)" }} title="Search">
               <MagnifyingGlass size={17} weight="bold" />

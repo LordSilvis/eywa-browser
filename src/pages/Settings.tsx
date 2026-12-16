@@ -395,6 +395,18 @@ function ImportRow() {
 
 function Start({ s, set }: P) {
   const [asked, setAsked] = useState(false);
+  // windows says what opens links: checked now, and again when you come back from its settings
+  const [isDef, setIsDef] = useState(false);
+  useEffect(() => {
+    const check = () => invoke<boolean>("is_default").then(setIsDef).catch(() => {});
+    check();
+    window.addEventListener("focus", check);
+    const t = setInterval(check, asked ? 3000 : 30000);
+    return () => {
+      window.removeEventListener("focus", check);
+      clearInterval(t);
+    };
+  }, [asked]);
   const q = useContext(Query);
   return (
     <>
@@ -410,16 +422,22 @@ function Start({ s, set }: P) {
       <Part id="default">
         <H>Default browser</H>
         <div className="card">
-          <Row icon={<CometMark size={18} />} title="Make Eywa your default browser" sub="Windows opens its Default apps page, pick Eywa under Web browser.">
-            <button
-              className="btn primary"
-              onClick={() => {
-                invoke("make_default");
-                setAsked(true);
-              }}
-            >
-              {asked ? "Opened Windows settings" : "Make default"}
-            </button>
+          <Row icon={<CometMark size={18} />} title={isDef ? "Eywa is your default browser" : "Make Eywa your default browser"} sub={isDef ? "Links from other apps open here." : "Windows opens its Default apps page, pick Eywa under Web browser."}>
+            {isDef ? (
+              <span className="flex items-center gap-1.5 text-[13px] font-medium" style={{ color: "var(--accent)" }}>
+                <L.CircleCheck size={16} /> Default
+              </span>
+            ) : (
+              <button
+                className="btn primary"
+                onClick={() => {
+                  invoke("make_default");
+                  setAsked(true);
+                }}
+              >
+                {asked ? "Opened Windows settings" : "Make default"}
+              </button>
+            )}
           </Row>
         </div>
       </Part>
@@ -1241,6 +1259,26 @@ function Privacy({ s, set }: P) {
         </Row>
         <Row icon={<L.Braces size={18} />} title="Block JavaScript" sub="On every site. Most sites stop working without it: allow it for a site in its site settings.">
           <Switch on={!!customOf(s).noJs} onChange={(v) => set({ custom: { ...customOf(s), noJs: v } } as Partial<Settings>)} />
+        </Row>
+        <Row icon={<L.ShieldHalf size={18} />} title="Trackers and ads blocking" sub={s.shields_level === "aggressive" ? "Aggressive: more lists (AdGuard, malware and phishing lists), first-party ads too. A site may break now and then." : "Standard: the lists Brave uses. Blocks ads and trackers, sites keep working."}>
+          <Select
+            width={170}
+            value={s.shields_level ?? "standard"}
+            options={[
+              { id: "standard", name: "Standard" },
+              { id: "aggressive", name: "Aggressive" },
+            ]}
+            onChange={(v) => set({ shields_level: v as Settings["shields_level"] })}
+          />
+        </Row>
+        <Row icon={<L.Fingerprint size={18} />} title="Block fingerprinting" sub="Canvas, audio and your CPU look a little different to every site, so they can't recognise you without cookies.">
+          <Switch on={s.block_fingerprinting ?? true} onChange={(v) => set({ block_fingerprinting: v })} />
+        </Row>
+        <Row icon={<L.Share2 size={18} />} title="Block social media buttons" sub="Like and share buttons and embeds from Facebook, X and LinkedIn that follow you from site to site.">
+          <Switch on={s.block_social ?? true} onChange={(v) => set({ block_social: v })} />
+        </Row>
+        <Row icon={<L.BellOff size={18} />} title="Block annoyances" sub="“Open in app” bars, newsletter boxes, chat bubbles and “allow notifications?” asks.">
+          <Switch on={!!s.block_annoyances} onChange={(v) => set({ block_annoyances: v })} />
         </Row>
         <Row
           icon={<Cookie size={18} />}

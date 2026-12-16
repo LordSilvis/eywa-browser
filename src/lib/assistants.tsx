@@ -6,6 +6,8 @@ import { Favicon } from "./ui";
 
 /** chatbots the sidebar assistant can be (each opens its own site in the panel; you sign in there) */
 export const ASSISTANTS = [
+  // eywa's own: 4how searches the web or reads the page you have open, and answers with sources
+  { id: "4how", name: "4how", url: "https://eywa.lol/ask?panel=1", by: "eywa" },
   { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/", by: "OpenAI" },
   { id: "gemini", name: "Gemini", url: "https://gemini.google.com/app", by: "Google" },
   { id: "copilot", name: "Copilot", url: "https://copilot.microsoft.com/", by: "Microsoft" },
@@ -17,9 +19,20 @@ export const ASSISTANTS = [
 /** an assistant's own mark (bundled, so it shows even before its site was ever opened), else its site's icon */
 const AI_MARK: Record<string, [IconType, string | undefined]> = { chatgpt: [SiOpenai, undefined], gemini: [SiGooglegemini, "#8E75B2"], perplexity: [SiPerplexity, "#20B8CD"] };
 export function AiIcon({ a, size }: { a: (typeof ASSISTANTS)[number]; size: number }) {
+  if (a.id === "4how") return <FourhowMark size={size} />;
   const m = AI_MARK[a.id];
   if (!m) return <Favicon url={a.url} size={size} />;
   const [I, color] = m;
   return <I size={size} color={color} className="shrink-0" />;
 }
 
+
+/** 4how's mark: a little blue disc with a 4 on it (drawn here, so it works offline too) */
+export function FourhowMark({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className="shrink-0" aria-hidden>
+      <circle cx="12" cy="12" r="11" fill="#a5c8ff" />
+      <path d="M13.6 5.5h2.2v8.1h1.9v1.9h-1.9v3h-2.2v-3H6.6v-1.7l6.4-8.3h.6Zm0 3.4-4.1 4.7h4.1V8.9Z" fill="#0b0d12" />
+    </svg>
+  );
+}

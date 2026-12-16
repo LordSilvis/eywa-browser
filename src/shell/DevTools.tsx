@@ -7,6 +7,18 @@ import * as L from "lucide-react";
 import { invoke, on } from "@/lib/api";
 import { CometMark } from "@/lib/ui";
 import { tr } from "@/lib/i18n";
+import { useSettings } from "@/lib/hooks";
+import { customOf } from "@/lib/custom";
+
+/** which browser's devtools these look like: the style you picked (eywa and comet keep the comet look) */
+type Skin = "eywa" | "chrome" | "edge" | "fox" | "safari";
+function skinOf(style?: string | null): Skin {
+  if (style === "edge") return "edge";
+  if (style === "firefox" || style === "librewolf" || style === "tor" || style === "zen") return "fox";
+  if (style === "safari") return "safari";
+  if (style && style !== "eywa" && style !== "comet") return "chrome";
+  return "eywa";
+}
 
 type Pane = "elements" | "console" | "network" | "storage";
 export type Dock = "bottom" | "right";
@@ -108,22 +120,28 @@ export function DevTools({ tab, url, dock, setDock, onClose }: { tab: number; ur
     window.addEventListener("pointerup", up);
   };
 
+  const [settings] = useSettings();
+  const skin = skinOf(customOf(settings).style);
+  // the names the real ones use: firefox calls elements "inspector", chrome and edge "application" for storage
   const PANES: [Pane, string, React.ReactNode][] = [
-    ["elements", "Elements", <L.Code2 key="e" size={14} />],
+    ["elements", skin === "fox" ? "Inspector" : "Elements", skin === "fox" ? <L.SquareMousePointer key="e" size={14} /> : <L.Code2 key="e" size={14} />],
     ["console", "Console", <L.Terminal key="c" size={14} />],
-    ["network", "Network", <L.Activity key="n" size={14} />],
-    ["storage", "Storage", <L.Database key="s" size={14} />],
+    ["network", "Network", skin === "fox" ? <L.ArrowDownUp key="n" size={14} /> : <L.Activity key="n" size={14} />],
+    ["storage", skin === "chrome" || skin === "edge" ? "Application" : "Storage", <L.Database key="s" size={14} />],
   ];
+  // chrome and edge show the tabs as words (edge with its icons), firefox and safari with icons
+  const showIcon = skin !== "chrome";
 
   return (
-    <div className={`dt page-frame relative flex shrink-0 flex-col overflow-hidden ${dock === "right" ? "h-full" : "w-full"}`} style={dock === "bottom" ? { height: size } : { width: size }}>
+    <div className={`dt dt-${skin} page-frame relative flex shrink-0 flex-col overflow-hidden ${dock === "right" ? "h-full" : "w-full"}`} style={dock === "bottom" ? { height: size } : { width: size }}>
       <div className={`dt-grip ${dock === "bottom" ? "dt-grip-y" : "dt-grip-x"}`} onPointerDown={drag} />
-      <div className="dt-head flex h-[38px] shrink-0 items-center gap-1 px-2.5">
-        <CometMark size={15} />
-        {!narrow && <span className="dt-title mr-3 text-[15px]">DevTools</span>}
+      <div className="dt-head flex shrink-0 items-center gap-1 px-2.5">
+        {skin === "eywa" && <CometMark size={15} />}
+        {skin === "eywa" && !narrow && <span className="dt-title mr-3 text-[15px]">DevTools</span>}
+        {skin === "safari" && <div className="flex-1" />}
         {PANES.map(([id, name, icon]) => (
           <button key={id} className={`dt-tab ${pane === id ? "on" : ""}`} title={narrow ? tr(name) : undefined} onClick={() => setPane(id)}>
-            {icon}
+            {(showIcon || narrow) && icon}
             {!narrow && name}
             {id === "console" && errors > 0 && <span className="dt-count">{errors > 99 ? "99+" : errors}</span>}
           </button>

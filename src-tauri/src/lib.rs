@@ -91,6 +91,21 @@ fn cursor_js(custom: &serde_json::Value) -> String {
     format!("(function(){{function a(){{if(document.getElementById('__eywa_cursor'))return;var s=document.createElement('style');s.id='__eywa_cursor';s.textContent={css};(document.head||document.documentElement).appendChild(s)}}if(document.documentElement)a();document.addEventListener('DOMContentLoaded',a)}})();")
 }
 
+/// fingerprinting protection, brave style ("farbling"): what canvas, audio and the cpu count tell a site is a tiny
+/// bit different per site and per session. it looks normal, but it can't be used to recognise you across sites
+const FARBLE_JS: &str = r#"(function(){try{if(window.__eywaFp)return;window.__eywaFp=1;var h=location.hostname.replace(/^www\./,'');var off=__OFF__;if(off.some(function(s){return h===s||h.endsWith('.'+s)}))return;
+var k='__eywa_fp_seed';var seed;try{seed=sessionStorage.getItem(k)}catch(e){}if(!seed){seed=String(Math.floor(Math.random()*4294967295));try{sessionStorage.setItem(k,seed)}catch(e){}}
+var x=0;for(var i=0;i<h.length;i++)x=(x*31+h.charCodeAt(i))|0;x=(x^Number(seed))>>>0;function rnd(){x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x/4294967296}
+function mark(f,o){try{Object.defineProperty(f,'toString',{value:function(){return o.toString()},configurable:true})}catch(e){}return f}
+function noise(d){var n=Math.min(10,Math.floor(d.length/4));var s=x;for(var j=0;j<n;j++){var p=Math.floor(rnd()*(d.length/4))*4;d[p]=d[p]^1}x=s}
+var C=CanvasRenderingContext2D.prototype,gid=C.getImageData;C.getImageData=mark(function(){var r=gid.apply(this,arguments);try{noise(r.data)}catch(e){}return r},gid);
+function copy(c){if(!c.width||!c.height||c.width*c.height>4e6)return c;var t=document.createElement('canvas');t.width=c.width;t.height=c.height;var g=t.getContext('2d');try{g.drawImage(c,0,0);var d=gid.call(g,0,0,t.width,t.height);noise(d.data);g.putImageData(d,0,0);return t}catch(e){return c}}
+var H=HTMLCanvasElement.prototype,tdu=H.toDataURL,tb=H.toBlob;H.toDataURL=mark(function(){return tdu.apply(copy(this),arguments)},tdu);H.toBlob=mark(function(){return tb.apply(copy(this),arguments)},tb);
+if(window.AudioBuffer){var gcd=AudioBuffer.prototype.getChannelData;var done=new WeakSet();AudioBuffer.prototype.getChannelData=mark(function(){var a=gcd.apply(this,arguments);try{if(!done.has(a)){done.add(a);for(var j=0;j<a.length;j+=97)a[j]+=(rnd()-.5)*1e-7}}catch(e){}return a},gcd)}
+if(window.AnalyserNode){var gf=AnalyserNode.prototype.getFloatFrequencyData;AnalyserNode.prototype.getFloatFrequencyData=mark(function(a){gf.apply(this,arguments);try{for(var j=0;j<a.length;j+=7)a[j]+=(rnd()-.5)*.1}catch(e){}},gf)}
+var hc=navigator.hardwareConcurrency;if(hc>2){var fake=2+Math.floor(rnd()*(hc-1));Object.defineProperty(Navigator.prototype,'hardwareConcurrency',{get:function(){return fake},configurable:true})}
+}catch(e){}})();"#;
+
 pub fn page_init_js(s: &store::Settings) -> String {
     let mut js = ambient::script(ambient::is_on(&s.custom));
     // window.open() with no address first and the address set afterwards (trading sites, payment pages do that):
@@ -109,6 +124,11 @@ pub fn page_init_js(s: &store::Settings) -> String {
     // a site that says "turn off your ad blocker": eywa notices and asks if shields should go down for it
     if s.shields {
         js.push_str(ADWALL_JS);
+    }
+    // fingerprinting protection (like brave's): not on sites with shields down
+    if s.shields && s.block_fingerprinting {
+        let off = serde_json::to_string(&s.shields_off).unwrap_or_else(|_| "[]".into());
+        js.push_str(&FARBLE_JS.replace("__OFF__", &off));
     }
     let langs = store::clean_languages(&s.languages);
     if !langs.is_empty() {
@@ -218,7 +238,7 @@ function abs(x){try{return new URL(String(x),location.href).href}catch(e){return
 function send(x,user){try{W().postMessage(JSON.stringify({__eywa:'popup',url:abs(x),user:!!user}))}catch(e){}}
 function stub(user,f){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){if(!x||String(x)==='about:blank'||w.closed)return;if(W()&&!(f&&/width|height/i.test(String(f))))send(x,user);else o.call(window,abs(x),'_blank',f||'')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});return w}
 var last=0;['pointerdown','pointerup','click','keydown','touchend'].forEach(function(ev){window.addEventListener(ev,function(e){if(e.isTrusted)last=Date.now()},true)});
-window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive||ua.hasBeenActive&&Date.now()-last<5000;else act=Date.now()-last<5000;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
+window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive||ua.hasBeenActive&&Date.now()-last<12000;else act=Date.now()-last<12000;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
 
 /// finds a site's "please turn off your ad blocker" box: a big box on top of the page (fixed / absolute or a
 /// dialog) whose text says so. looks four times in the first 16 seconds, when the page is idle, and only at the
@@ -1848,13 +1868,13 @@ async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings)
             b.changed(&app);
         }
     }
-    // the cookie-banner lists switched: build the ad blocker again
-    if old.block_cookie_banners != settings.block_cookie_banners {
+    // other filter lists (cookie banners, aggressive, social, annoyances): build the ad blocker again
+    if shields::Lists::of(&old) != shields::Lists::of(&settings) {
         let dir = b.store.dir.clone();
-        let cookies = settings.block_cookie_banners;
+        let lists = shields::Lists::of(&settings);
         std::thread::spawn(move || {
             if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                let _ = rt.block_on(shields::refresh(&dir, cookies));
+                let _ = rt.block_on(shields::refresh(&dir, lists));
             }
         });
     }
@@ -2435,6 +2455,28 @@ async fn pw_add(wv: Webview, url: String, user: String, password: String) -> R<(
     vault()?.save_login(&site, &full, user.trim(), &password)
 }
 
+/// logins from another browser's password export (a csv file). returns (added, skipped)
+#[tauri::command]
+async fn pw_import_csv(wv: Webview, text: String) -> R<Value> {
+    guard(&wv)?;
+    if text.len() > 20_000_000 {
+        return Err("That file is too big.".into());
+    }
+    let v = vault()?;
+    let (mut added, mut skipped) = (0, 0);
+    for (url, user, pass) in import::csv_logins(&text) {
+        let full = if url.contains("://") { url.clone() } else { format!("https://{url}") };
+        match shields::site_of(&full) {
+            Some(site) if full.starts_with("http") && v.save_login(&site, &full, user.trim(), &pass).is_ok() => added += 1,
+            _ => skipped += 1,
+        }
+    }
+    if added == 0 && skipped == 0 {
+        return Err("That doesn't look like a password export (it needs url and password columns).".into());
+    }
+    Ok(json!({ "added": added, "skipped": skipped }))
+}
+
 // ───────────── tab groups ─────────────
 
 /// a new group with these tabs (they move next to the first one). returns its id
@@ -2754,11 +2796,11 @@ async fn shields_site(wv: Webview, app: AppHandle, b: B<'_>, site: String, on: b
 async fn shields_update(wv: Webview, b: B<'_>) -> R<Value> {
     guard(&wv)?;
     let dir = b.store.dir.clone();
-    let cookies = b.store.settings.lock().block_cookie_banners;
+    let lists = shields::Lists::of(&b.store.settings.lock());
     // the download runs on its own thread (tokio runtime of its own, the lists are big)
     let res = tauri::async_runtime::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
-        rt.block_on(shields::refresh(&dir, cookies))
+        rt.block_on(shields::refresh(&dir, lists))
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -2962,22 +3004,37 @@ async fn make_default(wv: Webview, app: AppHandle) -> R<()> {
     app.opener().open_url("ms-settings:defaultapps?registeredAppUser=eywa", None::<&str>).map_err(|e| e.to_string())
 }
 
-/// is eywa what opens links on this pc? (windows keeps the pick per user, for http and https)
-#[tauri::command]
-async fn is_default(wv: Webview) -> R<bool> {
-    guard(&wv)?;
+/// is eywa what opens links on this pc? windows keeps the pick per user. newer windows 11 writes it to
+/// "UserChoiceLatest" and leaves the old "UserChoice" behind, so both are read (the newer one wins)
+pub fn eywa_is_default() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let out = std::process::Command::new("reg")
-            .args(["query", r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "/v", "ProgId"])
-            .creation_flags(0x0800_0000)
-            .output()
-            .map_err(|e| e.to_string())?;
-        return Ok(String::from_utf8_lossy(&out.stdout).contains("eywaURL"));
+        let pick = |scheme: &str, key: &str| -> Option<String> {
+            let out = std::process::Command::new("reg")
+                .args(["query", &format!(r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\{scheme}\{key}"), "/v", "ProgId"])
+                .creation_flags(0x0800_0000)
+                .output()
+                .ok()?;
+            let text = String::from_utf8_lossy(&out.stdout).to_string();
+            let line = text.lines().find(|l| l.trim_start().starts_with("ProgId"))?;
+            Some(line.split_whitespace().last()?.to_string())
+        };
+        for scheme in ["https", "http"] {
+            if let Some(p) = pick(scheme, "UserChoiceLatest").or_else(|| pick(scheme, "UserChoice")) {
+                return p.to_ascii_lowercase().starts_with("eywa");
+            }
+        }
+        return false;
     }
     #[allow(unreachable_code)]
-    Ok(true)
+    true
+}
+
+#[tauri::command]
+async fn is_default(wv: Webview) -> R<bool> {
+    guard(&wv)?;
+    Ok(tauri::async_runtime::spawn_blocking(eywa_is_default).await.unwrap_or(false))
 }
 
 // ───────────── import from other browsers ─────────────
@@ -3241,6 +3298,25 @@ async fn webpanel_show(wv: Webview, app: AppHandle, url: String, x: f64, y: f64,
     Ok(())
 }
 
+/// tells 4how (eywa.lol/ask in the side panel) which page is open now. only when the panel is really on
+/// eywa.lol, and the frame already left out private tabs and eywa:// pages
+#[tauri::command]
+async fn webpanel_page(wv: Webview, app: AppHandle, url: String, title: String) -> R<()> {
+    guard(&wv)?;
+    let Some(p) = app.get_webview("webpanel") else { return Ok(()) };
+    let on_eywa = p.url().map(|u| u.scheme() == "https" && matches!(u.host_str(), Some("eywa.lol" | "www.eywa.lol"))).unwrap_or(false);
+    if !on_eywa {
+        return Ok(());
+    }
+    let web = url.starts_with("https://") || url.starts_with("http://");
+    let data = serde_json::json!({
+        "url": if web { url.chars().take(600).collect::<String>() } else { String::new() },
+        "title": if web { title.chars().take(200).collect::<String>() } else { String::new() },
+    });
+    let _ = p.eval(&format!("window.__eywaPage && window.__eywaPage({data})"));
+    Ok(())
+}
+
 #[tauri::command]
 async fn webpanel_layout(wv: Webview, app: AppHandle, x: f64, y: f64, w: f64, h: f64) -> R<()> {
     guard(&wv)?;
@@ -3491,12 +3567,13 @@ fn linux_render_fixes() {
             unsafe { std::env::set_var(k, v) };
         }
     };
+    // the same two switches that fixed rimalcord's grey window: on many setups (nvidia, amd on wayland, VMs)
+    // webkitgtk's gpu path draws only a grey window. this path always draws. EYWA_GPU=1 turns it back on
     set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
     // nvidia: explicit sync on wayland breaks webkit windows (flicker / freezes)
-    let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
-    if nvidia {
+    if std::path::Path::new("/proc/driver/nvidia/version").exists() {
         set("__NV_DISABLE_EXPLICIT_SYNC", "1");
-        set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
     }
     // the appimage brings its own libraries: tell gtk to prefer x11 under wayland only when the session can do it
     // (XWayland). fixes empty windows on some wayland compositors, keeps pure wayland where there is no x11
@@ -3505,7 +3582,31 @@ fn linux_render_fixes() {
     }
 }
 
+/// when something does go wrong, it's written down (in the eywa data folder, crash.log, newest last, at most
+/// ~200 KB) so it can be found and fixed, instead of eywa just being gone
+fn crash_log() {
+    let prev = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(dir) = dirs::data_local_dir() {
+            let path = dir.join("eywa").join("crash.log");
+            let _ = std::fs::create_dir_all(path.parent().unwrap_or(&dir));
+            if std::fs::metadata(&path).map(|m| m.len() > 200_000).unwrap_or(false) {
+                let _ = std::fs::remove_file(&path);
+            }
+            let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let thread = std::thread::current().name().unwrap_or("?").to_string();
+            let line = format!("[{when}] v{} thread {thread}: {info}\n", env!("CARGO_PKG_VERSION"));
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
+        prev(info);
+    }));
+}
+
 pub fn run() {
+    crash_log();
     #[cfg(target_os = "linux")]
     linux_render_fixes();
     let args: Vec<String> = std::env::args().collect();
@@ -3569,7 +3670,7 @@ pub fn run() {
             if let Some(days) = store.settings.lock().custom["historyDays"].as_u64().filter(|d| *d > 0) {
                 store.prune_history(days);
             }
-            shields::start(data.clone(), store.settings.lock().block_cookie_banners);
+            shields::start(data.clone(), shields::Lists::of(&store.settings.lock()));
             let browser = Arc::new(Browser::new(store.clone(), downloads));
             app.manage(browser.clone());
             let _ = VAULT.set(passwords::Vault::new(&store));
@@ -3975,6 +4076,7 @@ pub fn run() {
             is_pinned,
             import_sources,
             import_run,
+            pw_import_csv,
             update_install,
             page_key,
             dialog_answer,
@@ -4012,6 +4114,7 @@ pub fn run() {
             ext_popup_close,
             webpanel_show,
             webpanel_layout,
+            webpanel_page,
             webpanel_hide,
             glance_open,
             glance_close,

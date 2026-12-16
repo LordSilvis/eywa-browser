@@ -45,6 +45,10 @@ export type Settings = {
   memory_saver: boolean;
   site_theme: "auto" | "dark" | "light";
   block_cookie_banners: boolean;
+  shields_level?: "standard" | "aggressive";
+  block_social?: boolean;
+  block_annoyances?: boolean;
+  block_fingerprinting?: boolean;
   compact: boolean;
   permissions: Record<string, boolean>;
   workspaces: Workspace[];
@@ -127,6 +131,7 @@ export function on<T>(ev: string, cb: (payload: T) => void): () => void {
 export const SEARCH_ENGINES: { id: string; name: string; url: string }[] = [
   { id: "google", name: "Google", url: "https://www.google.com/search?q=" },
   { id: "eywa", name: "Eywa search", url: "https://eywa.lol/search?q=" },
+  { id: "4how", name: "4how (answers with sources)", url: "https://eywa.lol/ask?q=" },
   { id: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/?q=" },
   { id: "brave", name: "Brave Search", url: "https://search.brave.com/search?q=" },
   { id: "startpage", name: "Startpage", url: "https://www.startpage.com/do/search?q=" },

@@ -50,8 +50,9 @@ function note(text: string) {
 type ToastAction = { label: string; cmd: string; args?: Record<string, unknown>; primary?: boolean };
 export function toast(t: { id: string; title: string; body?: string; hero?: "default" | "download" | "update" | null; file?: string | null; actions?: ToastAction[]; ttl?: number; remember?: string }) {
   const page = document.getElementById("content")?.getBoundingClientRect() ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-  const w = 364;
-  const h = 82 + (t.body ? 20 : 0) + (t.hero ? 100 : 0) + (t.actions?.length ? 48 : 0);
+  const big = t.hero === "default";
+  const w = big ? 400 : 364;
+  const h = big ? 328 : 82 + (t.body ? 20 : 0) + (t.hero ? 100 : 0) + (t.actions?.length ? 48 : 0);
   openPanel({ kind: "winnote", winnote: t }, new DOMRect(page.right - w - 14, page.bottom - h - 14, 0, 0), w, h, "left");
 }
 
@@ -141,7 +142,24 @@ export function Shell() {
   useEffect(() => {
     if (!aiOpen) setAiAsk(null);
   }, [aiOpen]);
-  const aiUrl = ai ? (aiAsk ?? ai.url) : null;
+  // 4how gets the page you have open (normal web pages only, never private tabs or eywa:// pages).
+  // the panel's address stays the same while you switch tabs, so the chat isn't lost; the page goes in by
+  // webpanel_page below. a question from the address bar opens in the small panel version of 4how search
+  const share4 = (t: typeof tab) => (t && !t.private && /^https?:\/\//.test(t.url) ? t : null);
+  const aiUrl = ai ? (ai.id === "4how" ? (aiAsk ? `${aiAsk}&panel=1` : ai.url) : (aiAsk ?? ai.url)) : null;
+  useEffect(() => {
+    if (!aiOpen || ai?.id !== "4how") return;
+    const t = share4(tab);
+    const send = () => invoke("webpanel_page", { url: t?.url ?? "", title: t?.title ?? "" }).catch(() => {});
+    send();
+    // the panel may still be loading (first open, or a new question from the address bar): tell it again
+    const a = setTimeout(send, 1500);
+    const b = setTimeout(send, 4000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [aiOpen, aiUrl, ai?.id, tab?.id, tab?.url, tab?.title]);
   // a panel that was taken off the sidebar closes too
   useEffect(() => {
     if (openWeb && settings && !(settings.panels ?? []).includes(openWeb) && !(aiOpen && aiUrl && openWeb === aiUrl)) setOpenWeb(null);

@@ -296,21 +296,138 @@
       .white:hover { background: #e4e4e7; }
       .err { margin-top: 14px; max-width: 520px; padding: 10px 14px; border-radius: 12px; background: rgba(255,90,90,.08); border: 1px solid rgba(255,90,90,.25); color: #ffb4b4; font-size: 13px; }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+      /* ── the comet look (same as the browser's welcome) ── */
+      body { background: #040506; }
+      .csky { position: fixed; inset: 0; background:
+        radial-gradient(60% 55% at 18% 38%, rgba(26,92,104,.6), transparent 70%),
+        radial-gradient(45% 40% at 86% 92%, rgba(72,74,38,.38), transparent 70%),
+        radial-gradient(40% 35% at 70% 30%, rgba(14,40,48,.55), transparent 70%),
+        linear-gradient(180deg, #071114 0%, #040506 100%); animation: cbreath 16s ease-in-out infinite alternate; }
+      @keyframes cbreath { to { filter: hue-rotate(-8deg) brightness(1.08); } }
+      /* the old installer's comet picture, tinted teal, under the glow */
+      .cphoto { position: fixed; inset: -4%; background: url("sky.jpg") 0% 26% / cover no-repeat; filter: hue-rotate(-24deg) saturate(.95); mix-blend-mode: screen; opacity: .78; animation: skydrift 40s ease-in-out infinite alternate; }
+      /* shooting comets: a glowing head, a teal tail fading out */
+      .cshoot { position: fixed; width: 220px; height: 2px; border-radius: 2px; opacity: 0; pointer-events: none;
+        background: linear-gradient(90deg, transparent, rgba(63,198,214,.35) 55%, rgba(205,246,250,.95));
+        filter: drop-shadow(0 0 6px rgba(120,220,235,.8)); animation: cshoot 9s cubic-bezier(.3,.1,.6,1) infinite; }
+      .cshoot::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px 3px rgba(158,234,244,.9), 0 0 24px 8px rgba(63,198,214,.45); }
+      .cshoot.gold { background: linear-gradient(90deg, transparent, rgba(232,200,106,.35) 55%, rgba(255,240,200,.95)); filter: drop-shadow(0 0 6px rgba(232,200,106,.7)); }
+      .cshoot.gold::after { box-shadow: 0 0 10px 3px rgba(255,226,150,.9), 0 0 24px 8px rgba(232,200,106,.4); }
+      @keyframes cshoot { 0%, 80% { opacity: 0; transform: rotate(24deg) translateX(-80px) scaleX(.4); } 84% { opacity: 1; } 100% { opacity: 0; transform: rotate(24deg) translateX(380px) scaleX(1); } }
+      .cgrain { position: fixed; inset: 0; pointer-events: none; background: url("grain.svg") 0 0 / 160px; opacity: .32; mix-blend-mode: overlay; }
+      .corbits { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: cdrift 60s ease-in-out infinite alternate; transform-origin: 50% 60%; }
+      @keyframes cdrift { to { transform: rotate(2.5deg) scale(1.03); } }
+      .co { stroke-dasharray: 2600; stroke-dashoffset: 2600; animation: cdraw 2.8s cubic-bezier(.16,1,.3,1) 1.7s forwards; }
+      @keyframes cdraw { to { stroke-dashoffset: 0; } }
+      .cintro { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #000; animation: cout .6s ease 1.7s forwards; }
+      @keyframes cout { to { opacity: 0; visibility: hidden; } }
+      .cintro img { position: relative; width: 70px; height: 70px; animation: cmark 1.3s cubic-bezier(.16,1,.3,1) both; }
+      @keyframes cmark { from { opacity: 0; transform: scale(.6) rotate(-12deg); filter: blur(8px); } }
+      .cglow { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; margin: -130px; border-radius: 50%; background: radial-gradient(closest-side, rgba(160,210,255,.28), transparent); animation: cgl 2s ease-in-out infinite alternate; }
+      @keyframes cgl { to { transform: scale(1.15); opacity: .7; } }
+      .cst { position: absolute; inset: 0; animation: ctw 3s ease-in-out infinite alternate; }
+      .cst.a { background-image: radial-gradient(1px 1px at 20px 30px, #fff 50%, transparent 51%), radial-gradient(1px 1px at 120px 80px, rgba(255,255,255,.7) 50%, transparent 51%), radial-gradient(1px 1px at 60px 140px, rgba(255,255,255,.6) 50%, transparent 51%), radial-gradient(1px 1px at 170px 170px, rgba(190,220,255,.8) 50%, transparent 51%); background-size: 190px 190px; opacity: .8; }
+      .cst.b { background-image: radial-gradient(1.6px 1.6px at 40px 60px, #cfe6ff 50%, transparent 51%), radial-gradient(2px 2px at 300px 200px, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 520px 90px, #bfe0ff 50%, transparent 51%); background-size: 640px 420px; animation-direction: alternate-reverse; animation-duration: 4.5s; }
+      @keyframes ctw { from { opacity: .45; } }
+      .chero { display: flex; flex-direction: column; align-items: center; padding-top: 96px; text-align: center; overflow: hidden; }
+      .chero h1 { position: relative; z-index: 2; margin: 0; font: 400 72px/1 "Instrument Serif", Georgia, serif; letter-spacing: -.01em; color: #f4f6f7; }
+      .chero h1 em { color: #9eeaf4; }
+      .chero .sub { position: relative; z-index: 2; margin: 14px 0 0; font-size: 16px; color: rgba(236,241,242,.6); max-width: 520px; }
+      .cin { animation: cin .9s cubic-bezier(.16,1,.3,1) both; }
+      .screen.on .cin { animation-name: cin; }
+      @keyframes cin { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } }
+      .cfeats { position: relative; z-index: 2; display: flex; gap: 22px; margin-top: 22px; font-size: 13px; color: rgba(236,241,242,.72); transition: opacity .3s, transform .3s; }
+      .cfeats.feats { width: auto; max-width: none; border: 0; padding: 0; background: none; }
+      .cfeats span { display: flex; align-items: center; gap: 7px; white-space: nowrap; border: 0; padding: 0; }
+      .cfeats svg { flex-shrink: 0; width: 16px !important; height: 16px !important; fill: none; stroke: #3fc6d6; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .cfeats.off { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+      .chero .opts { top: 214px; z-index: 5; background: rgba(8,12,14,.78); backdrop-filter: blur(14px); border-radius: 18px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px -30px rgba(0,0,0,.9); }
+      .cplanet { position: absolute; left: 50%; top: 330px; width: 560px; height: 560px; margin-left: -280px; animation: crise 1.4s cubic-bezier(.16,1,.3,1) .2s both; }
+      @keyframes crise { from { transform: translateY(90px); opacity: 0; } }
+      .cball { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+        background: radial-gradient(circle at 34% 78%, #d4691f 0%, #9a3a14 28%, #4a160c 55%, #170605 78%), #170605;
+        box-shadow: inset -40px -30px 80px rgba(0,0,0,.75), inset 20px 14px 50px rgba(255,180,120,.12), 0 0 0 1px rgba(255,255,255,.05), 0 40px 120px -40px rgba(210,90,40,.45);
+        animation: cfloat 9s ease-in-out infinite; }
+      @keyframes cfloat { 50% { transform: translateY(-8px); } }
+      .clight { position: absolute; inset: 0; background: radial-gradient(60% 50% at 30% 85%, rgba(255,150,70,.35), transparent 70%); animation: clt 14s ease-in-out infinite alternate; }
+      @keyframes clt { to { transform: translate(8%, -6%); } }
+      .cgr { position: absolute; inset: 0; background: url("grain.svg") 0 0 / 160px; opacity: .45; mix-blend-mode: overlay; }
+      .cgo { position: absolute; left: 50%; top: 418px; transform: translateX(-50%); z-index: 4; display: inline-flex; align-items: center; gap: 20px; height: 72px; padding: 0 40px 0 9px; border: 0; border-radius: 999px; font: 500 20px Inter, "Segoe UI", sans-serif; color: #fff; cursor: pointer;
+        background: linear-gradient(180deg, rgba(32,34,38,.94), rgba(14,15,17,.94)); box-shadow: 0 18px 50px -14px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.08); transition: transform .2s; animation: cpop .9s cubic-bezier(.16,1,.3,1) .55s both; }
+      @keyframes cpop { from { opacity: 0; transform: translateX(-50%) translateY(16px) scale(.96); } }
+      .cgo:hover { transform: translateX(-50%) scale(1.03); }
+      .cgo:active { transform: translateX(-50%) scale(.98); }
+      .cgo-c { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #f4f1ea; color: #111; transition: transform .2s; }
+      .cgo:hover .cgo-c { transform: translateX(3px); }
+      .cfoot { position: absolute; left: 0; right: 0; bottom: 22px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+      .cfoot .optbtn { color: rgba(255,255,255,.75); }
+      .cfoot .legal { margin: 0; font-size: 11.5px; color: rgba(255,255,255,.4); }
+      .split .left { background: linear-gradient(90deg, rgba(4,5,6,.55), rgba(4,5,6,.15)) !important; }
+      .split .right { background: rgba(4,8,10,.35) !important; }
+      .fill { background: linear-gradient(90deg, #3fc6d6, #9eeaf4) !important; box-shadow: 0 0 14px rgba(63,198,214,.6); }
+      .dots i.on { background: #3fc6d6 !important; }
+      .slide-t em { color: #9eeaf4; }
+      @media (prefers-reduced-motion: reduce) { .co, .cin, .cplanet, .cgo, .cintro, .cintro img { animation-duration: .01s !important; animation-delay: 0s !important; } }
+
+      /* ── comet's onboarding, like their screenshots: near-black with a teal haze on the left, a warm olive glow
+         bottom right, coarse coloured grain, thin orbits, one big planet lit from below-left ── */
+      .csky { background:
+        radial-gradient(48% 55% at 18% 34%, rgba(46,112,120,.55), transparent 70%),
+        radial-gradient(40% 45% at 38% 78%, rgba(24,66,72,.55), transparent 72%),
+        radial-gradient(38% 38% at 90% 92%, rgba(92,92,52,.42), transparent 70%),
+        radial-gradient(30% 35% at 78% 62%, rgba(30,74,80,.35), transparent 70%),
+        linear-gradient(160deg, #0d1b1e 0%, #070b0c 45%, #030404 100%) !important; animation: none !important; }
+      .cvig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(110% 90% at 40% 50%, transparent 50%, rgba(0,0,0,.7) 100%), linear-gradient(200deg, rgba(0,0,0,.55), transparent 40%); }
+      .cgrain { background: url("noise.svg") 0 0 / 220px !important; opacity: .5 !important; mix-blend-mode: soft-light !important; }
+      .chero { padding-top: 64px !important; }
+      .chero h1 { font-size: 66px !important; letter-spacing: -.015em !important; }
+      .chero h1 em { font-style: normal !important; color: #f4f6f7 !important; }
+      .chero .sub { display: none; }
+      .cplanet { top: 166px !important; width: 372px !important; height: 372px !important; margin-left: -186px !important; }
+      .cball { background:
+          radial-gradient(75% 60% at 30% 100%, #c2571f 0%, #9c3b16 30%, rgba(120,40,20,0) 62%),
+          radial-gradient(60% 70% at 100% 42%, rgba(0,0,0,.92) 0%, rgba(0,0,0,.6) 40%, transparent 70%),
+          radial-gradient(90% 80% at 34% 18%, #5a1d17 0%, #3c1311 45%, #260b0a 75%, #170606 100%) !important;
+        box-shadow: inset 0 0 0 1px rgba(255,170,130,.08), inset 6px 8px 30px rgba(255,150,110,.08), 0 30px 80px -30px rgba(200,80,30,.35) !important; }
+      .clight { inset: -12% !important; background: radial-gradient(50% 30% at 40% 82%, rgba(255,150,80,.22), transparent 70%) !important; }
+      .cgr { inset: -12% !important; background: url("noise.svg") 0 0 / 180px !important; opacity: .55 !important; mix-blend-mode: soft-light !important; }
+      .cgo { top: 326px !important; height: 52px !important; gap: 18px !important; padding: 0 30px 0 6px !important; font-size: 15.5px !important; font-weight: 500 !important;
+        background: linear-gradient(180deg, rgba(36,38,42,.96), rgba(16,17,19,.96)) !important; box-shadow: 0 14px 34px -12px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.07) !important; }
+      .cgo-c { width: 40px !important; height: 40px !important; }
+      .cgo-c svg { width: 18px; height: 18px; }
+      .cfoot { bottom: 18px !important; }
+      .cfoot .legal { color: rgba(255,255,255,.55) !important; }
+      .chero .opts { top: 160px !important; }
+      .co { stroke-opacity: .85; }
+      .cside { position: absolute; top: 236px; z-index: 3; display: flex; flex-direction: column; gap: 26px; width: 230px; text-align: left; transition: opacity .3s; }
+      .cside.feats { margin-top: 0; max-width: none; border: 0; }
+      .cside.left { left: 34px; } .cside.right { right: 34px; }
+      .cside.left .cf { flex-direction: row-reverse; text-align: right; }
+      .feats.off, .feats.off ~ .cside { opacity: 0; pointer-events: none; }
+      .cf { display: flex; align-items: center; gap: 12px; animation: cin .9s cubic-bezier(.16,1,.3,1) both; }
+      .cf b { display: block; font-size: 13.5px; font-weight: 600; color: #f1f4f5; }
+      .cf small { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.35; color: rgba(236,241,242,.5); }
+      .ct { flex-shrink: 0; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(8,10,11,.7); box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); backdrop-filter: blur(6px); }
+      .ct svg { width: 20px; height: 20px; fill: none; stroke: #3fc6d6; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
     </style>
   </head>
   <body>
-    <div class="sky"></div>
-    <div class="shade"></div>
-    <div class="bgp p1"><i></i></div>
-    <div class="bgp p2"><i></i></div>
-    <svg class="orbits" viewBox="0 0 940 640" preserveAspectRatio="none" fill="none">
-      <path d="M-20 570 C 200 330, 570 280, 980 200" stroke="rgba(34,184,207,.22)" stroke-width="1" />
-      <path d="M250 660 C 150 480, 370 390, 560 430 S 800 590, 760 690" stroke="rgba(140,90,255,.2)" stroke-width="1" />
+    <div class="csky"></div>
+    <div class="cvig"></div>
+    <svg class="corbits" viewBox="0 0 940 640" preserveAspectRatio="xMidYMid slice" fill="none">
+      <defs>
+        <linearGradient id="o1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3fc6d6" stop-opacity="0" /><stop offset=".35" stop-color="#3fc6d6" stop-opacity=".6" /><stop offset="1" stop-color="#3fc6d6" stop-opacity="0" /></linearGradient>
+        <linearGradient id="o2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a4e" stop-opacity=".65" /><stop offset=".55" stop-color="#ff5a4e" stop-opacity="0" /></linearGradient>
+        <linearGradient id="o3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8c86a" stop-opacity="0" /><stop offset=".45" stop-color="#d9d36a" stop-opacity=".6" /><stop offset="1" stop-color="#e8c86a" stop-opacity="0" /></linearGradient>
+      </defs>
+      <ellipse class="co" cx="470" cy="250" rx="660" ry="92" stroke="url(#o1)" stroke-width="1.2" transform="rotate(-6 470 250)" />
+      <ellipse class="co" cx="300" cy="470" rx="260" ry="118" stroke="url(#o2)" stroke-width="1.2" transform="rotate(8 300 470)" style="animation-delay:.3s" />
+      <ellipse class="co" cx="720" cy="430" rx="320" ry="130" stroke="url(#o3)" stroke-width="1.2" transform="rotate(-24 720 430)" style="animation-delay:.6s" />
     </svg>
-    <span class="streak" style="left: 6%; top: 18%; animation-delay: 1.2s"></span>
-    <span class="streak" style="left: 55%; top: 8%; animation-delay: 5.5s; animation-duration: 10s"></span>
-    <div id="twinkle"></div>
-    <div class="grain"></div>
+    <div class="cgrain"></div>
+    <!-- the first second: stars, and the mark coming out of them -->
+    <div class="cintro" id="intro"><span class="cst a"></span><span class="cst b"></span><span class="cglow"></span><img src="icon-comet.svg" alt="" /></div>
     <svg width="0" height="0" style="position:absolute"><defs><linearGradient id="glossy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset=".5" stop-color="#cfeff4" /><stop offset="1" stop-color="#5f9aa5" /></linearGradient></defs></svg>
     <div class="bar" data-tauri-drag-region>
       <div class="logo" data-tauri-drag-region><img src="icon.png" alt="" /><b style="font-weight:600">eywa<span>.lol</span></b></div>
@@ -320,37 +437,28 @@
       </div>
     </div>
 
-    <!-- 1. welcome: text + button left, a real screenshot of eywa right -->
-    <section class="screen duo" id="s1" data-tauri-drag-region>
-      <div class="d-left" data-tauri-drag-region>
-        <h1 id="h1">Welcome to <em>Eywa.</em></h1>
-        <p class="sub" id="sub1">The browser that blocks the junk and looks the way you want.</p>
-        <div class="slot">
-        <div class="feats" id="feats">
-          <div class="feat"><span class="g"><svg viewBox="0 0 256 256"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm-34.32,69.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"></path></svg></span><div><b>Blocks ads and trackers</b><small>Before the page even loads.</small></div></div>
-          <div class="feat"><span class="g"><svg viewBox="0 0 256 256"><path d="M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89ZM84,168a12,12,0,1,1,12-12A12,12,0,0,1,84,168Zm0-56a12,12,0,1,1,12-12A12,12,0,0,1,84,112Zm44-24a12,12,0,1,1,12-12A12,12,0,0,1,128,88Zm44,24a12,12,0,1,1,12-12A12,12,0,0,1,172,112Z"></path></svg></span><div><b>Looks like your old browser</b><small>Comet, Brave, Zen, Chrome, Firefox or ours.</small></div></div>
-          <div class="feat"><span class="g"><svg viewBox="0 0 256 256"><path d="M245.11,60.68c-7.65-13.19-27.85-16.16-58.5-8.66A96,96,0,0,0,32.81,140.3C5.09,169,5.49,186,10.9,195.32,16,204.16,26.64,208,40.64,208a124.11,124.11,0,0,0,28.79-4,96,96,0,0,0,153.78-88.25c12.51-13,20.83-25.35,23.66-35.92C248.83,72.51,248.24,66.07,245.11,60.68Zm-13.69,15c-6.11,22.78-48.65,57.31-87.52,79.64-67.81,39-113.62,41.52-119.16,32-1.46-2.51-.65-7.24,2.22-13a80.06,80.06,0,0,1,10.28-15.05,95.53,95.53,0,0,0,6.23,14.18,4,4,0,0,0,4,2.12,122.14,122.14,0,0,0,16.95-3.32c21.23-5.55,46.63-16.48,71.52-30.78s47-30.66,62.45-46.15A122.74,122.74,0,0,0,209.7,82.45a4,4,0,0,0,.17-4.52,96.26,96.26,0,0,0-9.1-12.46c14.21-2.35,27.37-2.17,30.5,3.24C232.19,70.28,232.24,72.63,231.42,75.69Z"></path></svg></span><div><b>Your eywa page in every tab</b><small>Bookmarks and passwords come along.</small></div></div>
-        </div>
-        <div class="opts" id="opts">
-          <div class="opt" data-sw="opt-default"><div><b>Make Eywa my default browser</b><small>Links you click open in Eywa.</small></div><span class="sw" id="opt-default"></span></div>
-          <div class="opt" data-sw="opt-all"><div><b>Install for everyone on this PC</b><small>Windows asks for admin rights.</small></div><span class="sw" id="opt-all"></span></div>
-        </div>
-        </div>
-        <div class="cta">
-          <button class="go" id="go"><span id="go-label">Start install</span><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" /></svg></span></button>
-          <button class="optbtn" id="opts-btn">Options</button>
-        </div>
-        <p class="legal" id="legal">By installing you agree to the Terms and Privacy Policy on eywa.lol.</p>
+    <!-- 1. welcome: like comet's hello screen, a serif title, the grainy planet with the pill on it -->
+    <section class="screen chero" id="s1" data-tauri-drag-region>
+      <h1 id="h1" class="cin">Welcome to <em>Eywa.</em></h1>
+      <p class="sub cin" id="sub1" style="animation-delay:.12s">Blocks the junk, looks the way you want.</p>
+      <!-- what eywa does, on both sides of the planet: comet's dark tiles with a teal line icon -->
+      <div class="feats cside left" id="feats">
+        <div class="cf" style="animation-delay:.7s"><span class="ct"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z" /><path d="m9 12 2 2 4-4" /></svg></span><div><b>Shields up</b><small>Ads and trackers gone before the page loads</small></div></div>
+        <div class="cf" style="animation-delay:.8s"><span class="ct"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2M8.5 11h5M11 8.5v5" /></svg></span><div><b>4how answers</b><small>Ask anything, with sources</small></div></div>
       </div>
-      <div class="d-right" data-tauri-drag-region>
-        <div class="frame">
-          <div class="corners"><i style="left:-6px;top:-6px"></i><i style="right:-6px;top:-6px"></i><i style="left:-6px;bottom:-6px"></i><i style="right:-6px;bottom:-6px"></i></div>
-          <div class="pic"><span class="beam"></span><img src="shots/newtab.jpg" alt="" /></div>
-          <span class="cap">New tab</span>
-          <span class="chip" style="right: -34px; top: -22px; animation-delay: .5s, 0s"><svg width="14" height="14" fill="currentColor" viewBox="0 0 256 256"><path d="M208,40H48A16,16,0,0,0,32,56v56c0,52.72,25.52,84.67,46.93,102.19,23.06,18.86,46,25.26,47,25.53a8,8,0,0,0,4.2,0c1-.27,23.91-6.67,47-25.53C198.48,196.67,224,164.72,224,112V56A16,16,0,0,0,208,40Zm-34.32,69.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z"></path></svg>Shields up</span>
-          <span class="chip" style="left: -40px; top: 38%; animation-delay: .65s, -2s"><svg width="14" height="14" fill="currentColor" viewBox="0 0 256 256"><path d="M216,40H72A16,16,0,0,0,56,56V72H40A16,16,0,0,0,24,88V200a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V184h16a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM184,88v16H40V88Zm32,80H200V88a16,16,0,0,0-16-16H72V56H216Z"></path></svg>Tabs your way</span>
-          <span class="chip" style="right: -26px; bottom: 18px; animation-delay: .8s, -4s"><svg width="14" height="14" fill="currentColor" viewBox="0 0 256 256"><path d="M208,144a15.78,15.78,0,0,1-10.42,14.94L146,178l-19,51.62a15.92,15.92,0,0,1-29.88,0L78,178l-51.62-19a15.92,15.92,0,0,1,0-29.88L78,110l19-51.62a15.92,15.92,0,0,1,29.88,0L146,110l51.62,19A15.78,15.78,0,0,1,208,144ZM152,48h16V64a8,8,0,0,0,16,0V48h16a8,8,0,0,0,0-16H184V16a8,8,0,0,0-16,0V32H152a8,8,0,0,0,0,16Zm88,32h-8V72a8,8,0,0,0-16,0v8h-8a8,8,0,0,0,0,16h8v8a8,8,0,0,0,16,0V96h8a8,8,0,0,0,0-16Z"></path></svg>Comet powered</span>
-        </div>
+      <div class="cside right">
+        <div class="cf" style="animation-delay:.75s"><span class="ct"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3" /><path d="M3.5 9h17M7 7h.01M9.5 7h.01" /></svg></span><div><b>Your old browser's look</b><small>Chrome, Brave, Arc or Zen</small></div></div>
+        <div class="cf" style="animation-delay:.85s"><span class="ct"><svg viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg></span><div><b>Light and fast</b><small>Built in Rust, tabs sleep when you don't need them</small></div></div>
+      </div>
+      <div class="opts" id="opts">
+        <div class="opt" data-sw="opt-default"><div><b>Make Eywa my default browser</b><small>Links you click open in Eywa.</small></div><span class="sw" id="opt-default"></span></div>
+        <div class="opt" data-sw="opt-all"><div><b>Install for everyone on this PC</b><small>Windows asks for admin rights.</small></div><span class="sw" id="opt-all"></span></div>
+      </div>
+      <div class="cplanet"><span class="cball"><i class="clight"></i><i class="cgr"></i></span></div>
+      <button class="cgo" id="go"><span class="cgo-c"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span id="go-label">Install Eywa</span></button>
+      <div class="cfoot">
+        <button class="optbtn" id="opts-btn">Options</button>
+        <p class="legal" id="legal">By installing you agree to the Terms and Privacy Policy on eywa.lol.</p>
       </div>
     </section>
 
@@ -369,20 +477,12 @@
       </div>
     </section>
 
-    <!-- 3. done -->
-    <section class="screen duo" id="s3" data-tauri-drag-region>
-      <div class="d-left" data-tauri-drag-region>
-        <h1>You're all <em>set.</em></h1>
-        <p class="sub">Eywa is in your Start menu. Open it, pick a look and bring your bookmarks over.</p>
-        <div class="cta"><button class="go" id="open"><span>Open Eywa</span><span class="ic"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span></button></div>
-      </div>
-      <div class="d-right" data-tauri-drag-region>
-        <div class="frame">
-          <div class="corners"><i style="left:-6px;top:-6px"></i><i style="right:-6px;top:-6px"></i><i style="left:-6px;bottom:-6px"></i><i style="right:-6px;bottom:-6px"></i></div>
-          <div class="pic"><span class="beam"></span><img src="shots/styles.jpg" alt="" /></div>
-          <span class="cap">Make it yours</span>
-        </div>
-      </div>
+    <!-- 3. done: the planet again -->
+    <section class="screen chero" id="s3" data-tauri-drag-region>
+      <h1 class="cin">You're all <em>set.</em></h1>
+      <p class="sub cin" style="animation-delay:.12s">Eywa opens in a moment. Pick a look and bring your stuff over.</p>
+      <div class="cplanet"><span class="cball"><i class="clight"></i><i class="cgr"></i></span></div>
+      <button class="cgo" id="open"><span class="cgo-c"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span>Open Eywa</span></button>
     </section>
 
     <!-- something went wrong -->
@@ -419,6 +519,37 @@
     </div>
 
     <script>
+      // german windows gets the installer in german (text nodes swapped, the same way the browser does it)
+      const DE = {
+        "Welcome to": "Willkommen bei", "Blocks the junk, looks the way you want.": "Blockt den Müll, sieht aus, wie du willst.",
+        "Blocks ads and trackers": "Blockt Werbung und Tracker", "Looks like your old browser": "Sieht aus wie dein alter Browser", "Brings your stuff over": "Holt deine Sachen rüber",
+        "Make Eywa my default browser": "Eywa als Standardbrowser", "Links you click open in Eywa.": "Links, die du anklickst, öffnen sich in Eywa.",
+        "Install for everyone on this PC": "Für alle auf diesem PC installieren", "Windows asks for admin rights.": "Windows fragt nach Adminrechten.",
+        "Install Eywa": "Eywa installieren", "Update Eywa": "Eywa aktualisieren", "Options": "Optionen", "Done": "Fertig",
+        "By installing you agree to the Terms and Privacy Policy on eywa.lol.": "Mit der Installation stimmst du den Nutzungsbedingungen und dem Datenschutz auf eywa.lol zu.",
+        "You're all": "Alles", "set.": "fertig.", "Eywa opens in a moment. Pick a look and bring your stuff over.": "Eywa öffnet sich gleich. Such dir einen Look aus und hol deine Sachen rüber.",
+        "Open Eywa": "Eywa öffnen", "That didn't": "Das hat nicht", "work.": "geklappt.", "Try again": "Nochmal versuchen",
+        "Stop the": "Installation", "install?": "abbrechen?", "Eywa isn't fully on your PC yet. You can start the setup again any time.": "Eywa ist noch nicht ganz auf deinem PC. Du kannst das Setup jederzeit neu starten.",
+        "Keep going": "Weiter", "Quit": "Beenden", "A fresh": "Ein frisches", "Your tabs, bookmarks and settings stay as they are.": "Deine Tabs, Lesezeichen und Einstellungen bleiben, wie sie sind.",
+        "Installing…": "Installiere…", "Updating…": "Aktualisiere…", "Done.": "Fertig.", "Done. Opening Eywa…": "Fertig. Eywa öffnet sich…", "Installing… Windows will ask for admin rights.": "Installiere… Windows fragt gleich nach Adminrechten.",
+        "Blocks": "Blockt", "the junk.": "den Müll.", "Ads, trackers and cookie banners are gone before the page even loads.": "Werbung, Tracker und Cookie-Banner sind weg, bevor die Seite überhaupt lädt.",
+        "Looks like": "Sieht aus wie", "you.": "du.", "The look of Eywa, Comet, Brave, Zen, Chrome or Firefox. Switch any time.": "Der Look von Eywa, Comet, Brave, Zen, Chrome oder Firefox. Jederzeit wechselbar.",
+        "A new tab": "Ein neuer Tab,", "that's yours.": "der dir gehört.", "The comet sky, your shortcuts, your search. Or one of the other worlds.": "Der Kometenhimmel, deine Shortcuts, deine Suche. Oder eine der anderen Welten.",
+        "Feels like": "Fühlt sich an wie", "home.": "Zuhause.", "Coming from another browser? Its themes are here, and your bookmarks and passwords come along.": "Kommst du von einem anderen Browser? Seine Themes sind hier, und Lesezeichen und Passwörter kommen mit.",
+        "Shields": "Shields", "Shields up": "Shields an", "Ads and trackers gone before the page loads": "Werbung und Tracker weg, bevor die Seite lädt", "4how answers": "4how antwortet", "Ask anything, with sources": "Frag alles, mit Quellen", "Your old browser's look": "Der Look deines alten Browsers", "Chrome, Brave, Arc or Zen": "Chrome, Brave, Arc oder Zen", "Light and fast": "Leicht und schnell", "Built in Rust, tabs sleep when you don't need them": "In Rust gebaut, Tabs schlafen, wenn du sie nicht brauchst", "Browser style": "Browser-Stil", "New tab": "Neuer Tab", "Like your old browser": "Wie dein alter Browser",
+      };
+      if ((navigator.language || "").toLowerCase().startsWith("de")) {
+        document.documentElement.lang = "de";
+        const swap = (root) => {
+          const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          for (let n; (n = w.nextNode()); ) {
+            const raw = n.nodeValue, k = raw.trim().replace(/\u2026/g, "…");
+            if (k && DE[k]) n.nodeValue = raw.replace(raw.trim(), DE[k]);
+          }
+        };
+        swap(document.body);
+        new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((x) => (x.nodeType === 3 ? swap(x.parentNode) : x.nodeType === 1 && swap(x))))).observe(document.body, { childList: true, subtree: true, characterData: false });
+      }
       const T = window.__TAURI__;
       const invoke = (c, a) => T.core.invoke(c, a);
       const win = T.window.getCurrentWindow();
@@ -494,6 +625,8 @@
           $("veil").classList.remove("on");
           if (isOn("opt-default")) invoke("default_browser");
           show("s3");
+          // like comet: eywa opens by itself after a moment and its welcome starts (the button is there if not)
+          setTimeout(() => { if (!document.hidden) invoke("launch").catch(() => {}); }, 2600);
         } catch (e) {
           clearInterval(tick);
           clearInterval(slideTimer);
@@ -510,6 +643,7 @@
       // started by eywa for an update ("restart to update"): straight to the installing screen, then eywa opens again
       invoke("update_mode").then((u) => {
         if (!u) return;
+        $("intro").remove();
         document.title = "Updating Eywa";
         $("again").onclick = () => invoke("launch");
         $("again").lastChild.textContent = "Open Eywa";
@@ -545,6 +679,7 @@
     <script>
       (function () {
         var box = document.getElementById("twinkle");
+        if (!box) return;
         for (var i = 0; i < 45; i++) {
           var d = document.createElement("span");
           d.style.left = Math.random() * 100 + "%";

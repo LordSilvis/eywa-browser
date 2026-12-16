@@ -344,6 +344,49 @@ mod imp {
                         let Some(args) = args else { return Ok(()) };
                         let op = args.DownloadOperation()?;
                         let (b, app) = (b.clone(), app.clone());
+                        // done / broken off: straight from edge's own download, so the list never stays on
+                        // "13.4 MB of 13.4 MB" when the url changed on the way (github's downloads redirect)
+                        {
+                            let (b, app) = (b.clone(), app.clone());
+                            let mut tok2 = 0i64;
+                            let _ = op.add_StateChanged(
+                                &StateChangedEventHandler::create(Box::new(move |sender, _| {
+                                    let Some(op) = sender else { return Ok(()) };
+                                    let mut st = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
+                                    op.State(&mut st)?;
+                                    let done = st == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED;
+                                    if !done && st != COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED {
+                                        return Ok(());
+                                    }
+                                    let (mut got, mut total) = (0i64, 0i64);
+                                    let _ = op.BytesReceived(&mut got);
+                                    let _ = op.TotalBytesToReceive(&mut total);
+                                    let mut p = PWSTR::null();
+                                    let _ = op.ResultFilePath(&mut p);
+                                    let path = take_pwstr(p);
+                                    let hit = {
+                                        let mut log = b.download_log.lock();
+                                        match log.iter_mut().find(|e| e["state"] == "running" && e["path"].as_str().map(|x| x.eq_ignore_ascii_case(&path)).unwrap_or(false)) {
+                                            Some(e) => {
+                                                e["state"] = serde_json::json!(if done { "done" } else { "failed" });
+                                                if done {
+                                                    let size = got.max(total).max(0);
+                                                    e["got"] = serde_json::json!(size);
+                                                    e["total"] = serde_json::json!(size);
+                                                }
+                                                true
+                                            }
+                                            None => false,
+                                        }
+                                    };
+                                    if hit {
+                                        b.emit_all(&app, "downloads", b.download_log.lock().clone());
+                                    }
+                                    Ok(())
+                                })),
+                                &mut tok2,
+                            );
+                        }
                         let last = std::cell::Cell::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
                         let mut tok = 0i64;
                         let _ = op.add_BytesReceivedChanged(
@@ -640,9 +683,9 @@ mod imp {
                             crate::pw_message(&app, &b, id, &src, &m);
                         } else if m.len() < 4000 && m.contains("\"__eywa\":\"pk\"") {
                             crate::pk_message(&app, &b, id, &src, &m);
-                        } else if m.len() < 4000 && m.contains("\"__eywa\":\"popup\"") {
+                        } else if m.len() < 24000 && m.contains("\"__eywa\":\"popup\"") {
                             crate::popup_message(&app, &b, id, &src, &m);
-                        } else if m.len() < 4000 && m.contains("\"__eywa\":\"dl\"") {
+                        } else if m.len() < 24000 && m.contains("\"__eywa\":\"dl\"") {
                             crate::dl_message(&app, &b, &m);
                         } else if m.len() < 200 && m.contains("\"__eywa\":\"adwall\"") {
                             crate::adwall_message(&app, &b, id, &src);
@@ -1239,7 +1282,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let method = method.to_string();
         let r = wv.with_webview(move |pv| unsafe {
             let fin = move |r: Result<String, String>| {
-                if let Some(d) = d2.lock().unwrap().take() {
+                if let Some(d) = d2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(r);
                 }
             };
@@ -1254,7 +1297,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             }
         });
         if r.is_err() {
-            if let Some(d) = done.lock().unwrap().take() {
+            if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 d(Err("no page".into()));
             }
         }
@@ -1288,7 +1331,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let d2 = done.clone();
         let r = wv.with_webview(move |pv| unsafe {
             let fin = move |v: Option<u64>| {
-                if let Some(d) = d2.lock().unwrap().take() {
+                if let Some(d) = d2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(v);
                 }
             };
@@ -1336,7 +1379,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             }
         });
         if r.is_err() {
-            if let Some(d) = done.lock().unwrap().take() {
+            if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 d(None);
             }
         }
@@ -1371,14 +1414,14 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let d2 = done.clone();
         let r = wv.with_webview(move |pv| unsafe {
             let fin = |ok: bool| {
-                if let Some(d) = d2.lock().unwrap().take() {
+                if let Some(d) = d2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(ok);
                 }
             };
             let Some(c3) = core_of(&pv).and_then(|c| c.cast::<ICoreWebView2_3>().ok()) else { return fin(false) };
             let d3 = d2.clone();
             let r = c3.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(move |hr, ok| {
-                if let Some(d) = d3.lock().unwrap().take() {
+                if let Some(d) = d3.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(hr.is_ok() && ok);
                 }
                 Ok(())
@@ -1388,7 +1431,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             }
         });
         if r.is_err() {
-            if let Some(d) = done.lock().unwrap().take() {
+            if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 d(false);
             }
         }
@@ -1503,7 +1546,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let d2 = done.clone();
         let r = wv.with_webview(move |pv| unsafe {
             let finish = |ok: bool| {
-                if let Some(d) = d2.lock().unwrap().take() {
+                if let Some(d) = d2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(ok);
                 }
             };
@@ -1521,7 +1564,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             let r = p.ClearBrowsingData(
                 kinds,
                 &ClearBrowsingDataCompletedHandler::create(Box::new(move |hr| {
-                    if let Some(d) = d3.lock().unwrap().take() {
+                    if let Some(d) = d3.lock().unwrap_or_else(|e| e.into_inner()).take() {
                         d(hr.is_ok());
                     }
                     Ok(())
@@ -1532,7 +1575,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             }
         });
         if r.is_err() {
-            if let Some(d) = done.lock().unwrap().take() {
+            if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                 d(false);
             }
         }
@@ -1558,7 +1601,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let done = std::sync::Mutex::new(Some(done));
         let _ = wv.with_webview(move |pv| unsafe {
             let Some(p) = profile(&pv) else {
-                if let Some(d) = done.lock().unwrap().take() {
+                if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(Err("this WebView2 version can't load extensions, update Microsoft Edge".into()));
                 }
                 return;
@@ -1568,7 +1611,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             let r = p.AddBrowserExtension(
                 &HSTRING::from(path.as_path()),
                 &ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |hr, ext| {
-                    if let Some(d) = d3.lock().unwrap().take() {
+                    if let Some(d) = d3.lock().unwrap_or_else(|e| e.into_inner()).take() {
                         match (hr.is_ok(), ext) {
                             (true, Some(e)) => d(Ok(info(&e).id)),
                             _ => d(Err(format!("couldn't load it ({:?})", hr))),
@@ -1578,7 +1621,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
                 })),
             );
             if let Err(e) = r {
-                if let Some(d) = done2.lock().unwrap().take() {
+                if let Some(d) = done2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(Err(e.message().to_string()));
                 }
             }
@@ -1589,7 +1632,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let done = std::sync::Mutex::new(Some(done));
         let _ = wv.with_webview(move |pv| unsafe {
             let Some(p) = profile(&pv) else {
-                if let Some(d) = done.lock().unwrap().take() {
+                if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(vec![]);
                 }
                 return;
@@ -1607,7 +1650,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
                         }
                     }
                 }
-                if let Some(d) = d2.lock().unwrap().take() {
+                if let Some(d) = d2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(out);
                 }
                 Ok(())
@@ -1620,7 +1663,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
         let done = std::sync::Arc::new(std::sync::Mutex::new(Some(done)));
         let _ = wv.with_webview(move |pv| unsafe {
             let finish = |ok: bool| {
-                if let Some(d) = done.lock().unwrap().take() {
+                if let Some(d) = done.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     d(ok);
                 }
             };
@@ -1628,7 +1671,7 @@ a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-
             let done2 = done.clone();
             let _ = p.GetBrowserExtensions(&ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |_, list| {
                 let fin = |ok: bool| {
-                    if let Some(d) = done2.lock().unwrap().take() {
+                    if let Some(d) = done2.lock().unwrap_or_else(|e| e.into_inner()).take() {
                         d(ok);
                     }
                 };

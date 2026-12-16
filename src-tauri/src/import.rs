@@ -41,24 +41,63 @@ struct Chromium {
     single: bool,
 }
 
+/// every chromium browser we know, with its beta/dev/canary channels. one that isn't installed just finds nothing
 fn chromiums() -> Vec<Chromium> {
     let local = dirs::data_local_dir();
     let roaming = dirs::data_dir();
     let at = |base: &Option<PathBuf>, rel: &str| base.as_ref().map(|b| b.join(rel));
+    let l = |key, name, rel: &str| Chromium { key, name, root: at(&local, rel), single: false };
     let mut v = vec![
-        Chromium { key: "chrome", name: "Google Chrome", root: at(&local, "Google/Chrome/User Data"), single: false },
-        Chromium { key: "brave", name: "Brave", root: at(&local, "BraveSoftware/Brave-Browser/User Data"), single: false },
-        Chromium { key: "edge", name: "Microsoft Edge", root: at(&local, "Microsoft/Edge/User Data"), single: false },
-        Chromium { key: "vivaldi", name: "Vivaldi", root: at(&local, "Vivaldi/User Data"), single: false },
+        l("chrome", "Google Chrome", "Google/Chrome/User Data"),
+        l("chrome", "Chrome Beta", "Google/Chrome Beta/User Data"),
+        l("chrome", "Chrome Dev", "Google/Chrome Dev/User Data"),
+        l("chrome", "Chrome Canary", "Google/Chrome SxS/User Data"),
+        l("chromium", "Chromium", "Chromium/User Data"),
+        l("brave", "Brave", "BraveSoftware/Brave-Browser/User Data"),
+        l("brave", "Brave Beta", "BraveSoftware/Brave-Browser-Beta/User Data"),
+        l("brave", "Brave Nightly", "BraveSoftware/Brave-Browser-Nightly/User Data"),
+        l("edge", "Microsoft Edge", "Microsoft/Edge/User Data"),
+        l("edge", "Edge Beta", "Microsoft/Edge Beta/User Data"),
+        l("edge", "Edge Dev", "Microsoft/Edge Dev/User Data"),
+        l("edge", "Edge Canary", "Microsoft/Edge SxS/User Data"),
+        l("vivaldi", "Vivaldi", "Vivaldi/User Data"),
+        l("comet", "Comet", "Perplexity/Comet/User Data"),
+        l("yandex", "Yandex", "Yandex/YandexBrowser/User Data"),
+        l("thorium", "Thorium", "Thorium/User Data"),
+        l("whale", "Naver Whale", "Naver/Naver Whale/User Data"),
+        l("coccoc", "Cốc Cốc", "CocCoc/Browser/User Data"),
+        l("epic", "Epic", "Epic Privacy Browser/User Data"),
+        l("iridium", "Iridium", "Iridium/User Data"),
+        l("supermium", "Supermium", "Supermium/User Data"),
+        l("dia", "Dia", "Dia/User Data"),
+        l("sidekick", "Sidekick", "Sidekick/User Data"),
+        l("wavebox", "Wavebox", "WaveboxApp/User Data"),
+        l("360", "360 Browser", "360Chrome/Chrome/User Data"),
         Chromium { key: "opera", name: "Opera", root: at(&roaming, "Opera Software/Opera Stable"), single: true },
         Chromium { key: "operagx", name: "Opera GX", root: at(&roaming, "Opera Software/Opera GX Stable"), single: true },
-        Chromium { key: "arc", name: "Arc", root: at(&local, "Packages/TheBrowserCompany.Arc_ttt1ap7aakyb4/LocalCache/Local/Arc/User Data"), single: false },
+        Chromium { key: "opera", name: "Opera Air", root: at(&roaming, "Opera Software/Opera Air Stable"), single: true },
+        Chromium { key: "opera", name: "Opera Beta", root: at(&roaming, "Opera Software/Opera Next"), single: true },
     ];
+    // arc comes from the microsoft store; its folder name ends in a code that can change
+    if let Some(pk) = local.as_ref().map(|b| b.join("Packages")) {
+        if let Ok(rd) = fs::read_dir(&pk) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if n.starts_with("TheBrowserCompany.Arc_") {
+                    v.push(Chromium { key: "arc", name: "Arc", root: Some(e.path().join("LocalCache/Local/Arc/User Data")), single: false });
+                }
+            }
+        }
+    }
     // linux / mac test machines
     if !cfg!(windows) {
         let conf = dirs::config_dir();
         v.push(Chromium { key: "chrome", name: "Google Chrome", root: at(&conf, "google-chrome"), single: false });
+        v.push(Chromium { key: "chromium", name: "Chromium", root: at(&conf, "chromium"), single: false });
         v.push(Chromium { key: "brave", name: "Brave", root: at(&conf, "BraveSoftware/Brave-Browser"), single: false });
+        v.push(Chromium { key: "edge", name: "Microsoft Edge", root: at(&conf, "microsoft-edge"), single: false });
+        v.push(Chromium { key: "vivaldi", name: "Vivaldi", root: at(&conf, "vivaldi"), single: false });
+        v.push(Chromium { key: "opera", name: "Opera", root: at(&conf, "opera"), single: true });
     }
     v
 }
@@ -72,7 +111,9 @@ fn read_json(p: &Path) -> Option<Value> {
 fn chromium_profiles(c: &Chromium) -> Vec<(String, String, PathBuf)> {
     let Some(root) = &c.root else { return vec![] };
     if c.single {
-        return if root.join("Bookmarks").is_file() || root.join("History").is_file() { vec![("Default".into(), "Default".into(), root.clone())] } else { vec![] };
+        // newer opera keeps the profile one folder down, in "Default"
+        let dir = if root.join("Default/Bookmarks").is_file() || root.join("Default/History").is_file() { root.join("Default") } else { root.clone() };
+        return if dir.join("Bookmarks").is_file() || dir.join("History").is_file() { vec![("Default".into(), "Default".into(), dir)] } else { vec![] };
     }
     let names = read_json(&root.join("Local State")).map(|v| v["profile"]["info_cache"].clone()).unwrap_or(Value::Null);
     let Ok(rd) = fs::read_dir(root) else { return vec![] };
@@ -90,21 +131,48 @@ fn chromium_profiles(c: &Chromium) -> Vec<(String, String, PathBuf)> {
     out
 }
 
-fn firefox_profiles() -> Vec<(String, PathBuf)> {
-    let mut roots = vec![];
+/// firefox and the browsers built on it: (key, name, profiles folder)
+fn geckos() -> Vec<(&'static str, &'static str, PathBuf)> {
+    let mut v = vec![];
     if let Some(r) = dirs::data_dir() {
-        roots.push(r.join("Mozilla/Firefox/Profiles"));
-        roots.push(r.join("zen/Profiles"));
+        for (k, n, rel) in [
+            ("firefox", "Firefox", "Mozilla/Firefox/Profiles"),
+            ("zen", "Zen", "zen/Profiles"),
+            ("librewolf", "LibreWolf", "librewolf/Profiles"),
+            ("waterfox", "Waterfox", "Waterfox/Profiles"),
+            ("floorp", "Floorp", "Floorp/Profiles"),
+            ("mullvad", "Mullvad Browser", "Mullvad/MullvadBrowser/Profiles"),
+            ("palemoon", "Pale Moon", "Moonchild Productions/Pale Moon/Profiles"),
+        ] {
+            v.push((k, n, r.join(rel)));
+        }
+    }
+    // firefox from the microsoft store
+    if let Some(pk) = dirs::data_local_dir().map(|b| b.join("Packages")) {
+        if let Ok(rd) = fs::read_dir(&pk) {
+            for e in rd.flatten() {
+                if e.file_name().to_string_lossy().starts_with("Mozilla.Firefox_") {
+                    v.push(("firefox", "Firefox", e.path().join("LocalCache/Roaming/Mozilla/Firefox/Profiles")));
+                }
+            }
+        }
     }
     if let Some(h) = dirs::home_dir() {
-        roots.push(h.join(".mozilla/firefox"));
+        v.push(("firefox", "Firefox", h.join(".mozilla/firefox")));
+        v.push(("librewolf", "LibreWolf", h.join(".librewolf")));
+        v.push(("zen", "Zen", h.join(".zen")));
     }
+    v
+}
+
+/// (key, browser name, profile folder name, folder)
+fn firefox_profiles() -> Vec<(&'static str, &'static str, String, PathBuf)> {
     let mut out = vec![];
-    for r in roots {
+    for (k, n, r) in geckos() {
         let Ok(rd) = fs::read_dir(&r) else { continue };
         for e in rd.flatten() {
             if e.path().join("places.sqlite").is_file() {
-                out.push((e.file_name().to_string_lossy().to_string(), e.path()));
+                out.push((k, n, e.file_name().to_string_lossy().to_string(), e.path()));
             }
         }
     }
@@ -150,6 +218,10 @@ fn app_dirs(key: &str) -> Vec<PathBuf> {
         "opera" => &["Programs/Opera", "Opera"],
         "operagx" => &["Programs/Opera GX", "Opera GX"],
         "firefox" => &["Mozilla Firefox", "Programs/Mozilla Firefox"],
+        "comet" => &["Perplexity/Comet/Application"],
+        "chromium" => &["Chromium/Application"],
+        "thorium" => &["Thorium/Application"],
+        "yandex" => &["Yandex/YandexBrowser/Application"],
         _ => &[],
     };
     let mut roots: Vec<PathBuf> = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|k| std::env::var_os(k)).map(PathBuf::from).collect();
@@ -187,21 +259,32 @@ fn logo(key: &str) -> Option<String> {
     (bytes.len() < 400_000).then(|| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
+/// the id part for a browser: its key, plus the channel ("chrome-beta") so two channels don't mix
+fn chan(c: &Chromium) -> String {
+    let extra = c.name.rsplit(' ').next().unwrap_or("").to_lowercase();
+    if ["beta", "dev", "canary", "nightly", "air"].contains(&extra.as_str()) { format!("{}-{extra}", c.key) } else { c.key.to_string() }
+}
+
 pub fn sources() -> Vec<Source> {
     let mut out = vec![];
     let mut seen = std::collections::HashSet::new();
     for c in chromiums() {
         for (folder, shown, dir) in chromium_profiles(&c) {
-            let id = format!("{}:{}", c.key, folder);
+            let id = format!("{}:{}", chan(&c), folder);
             if !seen.insert(id.clone()) {
                 continue;
             }
             out.push(Source { id, browser: c.name.into(), profile: shown, bookmarks: dir.join("Bookmarks").is_file(), history: dir.join("History").is_file(), extensions: chromium_extensions(&dir).len(), icon: logo(c.key) });
         }
     }
-    for (folder, _dir) in firefox_profiles() {
+    for (key, name, folder, dir) in firefox_profiles() {
+        let id = format!("{key}:{folder}");
+        if !seen.insert(id.clone()) {
+            continue;
+        }
         let shown = folder.split_once('.').map(|(_, n)| n.to_string()).unwrap_or(folder.clone());
-        out.push(Source { id: format!("firefox:{folder}"), browser: "Firefox".into(), profile: shown, bookmarks: true, history: true, extensions: 0, icon: logo("firefox") });
+        out.push(Source { id, browser: name.into(), profile: shown, bookmarks: true, history: true, extensions: 0, icon: logo(key) });
+        let _ = dir;
     }
     out
 }
@@ -251,9 +334,9 @@ pub fn read(id: &str, want_bookmarks: bool, want_history: bool, want_extensions:
     let mut found = Found::default();
     let web = |u: &str| u.starts_with("http://") || u.starts_with("https://");
 
-    if key == "firefox" {
-        let (_, dir) = firefox_profiles().into_iter().find(|(f, _)| f == folder).ok_or("that Firefox profile is gone")?;
-        let (db, tmp) = open_copy(&dir.join("places.sqlite")).ok_or("couldn't read Firefox's data")?;
+    if let Some((_, name, _, dir)) = firefox_profiles().into_iter().find(|(k, _, f, _)| *k == key && f == folder) {
+        let _ = name;
+        let (db, tmp) = open_copy(&dir.join("places.sqlite")).ok_or("couldn't read that browser's data, close it and try again")?;
         if want_bookmarks {
             if let Ok(mut st) = db.prepare("SELECT p.url, COALESCE(b.title, p.title, '') FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE b.type = 1 ORDER BY b.parent, b.position") {
                 found.bookmarks = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map(|it| it.flatten().filter(|(u, _)| web(u)).collect()).unwrap_or_default();
@@ -269,7 +352,7 @@ pub fn read(id: &str, want_bookmarks: bool, want_history: bool, want_extensions:
         return Ok(found);
     }
 
-    let c = chromiums().into_iter().find(|c| c.key == key && chromium_profiles(c).iter().any(|p| p.0 == folder)).ok_or("that browser isn't on this PC anymore")?;
+    let c = chromiums().into_iter().find(|c| chan(c) == key && chromium_profiles(c).iter().any(|p| p.0 == folder)).ok_or("that browser isn't on this PC anymore")?;
     let (_, _, dir) = chromium_profiles(&c).into_iter().find(|p| p.0 == folder).ok_or("that profile is gone")?;
     if want_bookmarks {
         if let Some(v) = read_json(&dir.join("Bookmarks")) {
@@ -316,8 +399,69 @@ pub fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// the rows of a csv file (quotes, commas and line breaks inside quotes all handled)
+pub fn csv_rows(text: &str) -> Vec<Vec<String>> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let (mut rows, mut row, mut cell, mut quoted) = (vec![], vec![], String::new(), false);
+    let mut it = text.chars().peekable();
+    while let Some(c) = it.next() {
+        match (c, quoted) {
+            ('"', true) if it.peek() == Some(&'"') => {
+                cell.push('"');
+                it.next();
+            }
+            ('"', true) => quoted = false,
+            ('"', false) if cell.is_empty() => quoted = true,
+            (',', false) => row.push(std::mem::take(&mut cell)),
+            ('\r', false) => {}
+            ('\n', false) => {
+                row.push(std::mem::take(&mut cell));
+                if row.iter().any(|c| !c.is_empty()) {
+                    rows.push(std::mem::take(&mut row));
+                } else {
+                    row.clear();
+                }
+            }
+            _ => cell.push(c),
+        }
+    }
+    row.push(cell);
+    if row.iter().any(|c| !c.is_empty()) {
+        rows.push(row);
+    }
+    rows
+}
+
+/// logins from a password export (chrome, edge, brave, opera, firefox, bitwarden, 1password all write one):
+/// (url, user, password)
+pub fn csv_logins(text: &str) -> Vec<(String, String, String)> {
+    let rows = csv_rows(text);
+    let Some(head) = rows.first() else { return vec![] };
+    let col = |names: &[&str]| head.iter().position(|h| names.contains(&h.trim().to_lowercase().as_str()));
+    let (Some(u), Some(p)) = (col(&["url", "login_uri", "website", "web site", "origin", "hostname"]), col(&["password", "login_password"])) else { return vec![] };
+    let user = col(&["username", "login_username", "user", "email", "login"]);
+    rows.iter()
+        .skip(1)
+        .filter_map(|r| {
+            let url = r.get(u)?.trim().to_string();
+            let pass = r.get(p)?.to_string();
+            (!url.is_empty() && !pass.is_empty()).then(|| (url, user.and_then(|i| r.get(i)).cloned().unwrap_or_default(), pass))
+        })
+        .take(20_000)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_password_csv() {
+        let t = "name,url,username,password,note\r\nx,https://a.com/login,me,\"p,\"\"q\",\r\ny,https://b.com,,pw2,\"two\nlines\"\r\n";
+        let l = super::csv_logins(t);
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0], ("https://a.com/login".into(), "me".into(), "p,\"q".into()));
+        assert_eq!(l[1].2, "pw2");
+    }
+
     use super::*;
 
     #[test]

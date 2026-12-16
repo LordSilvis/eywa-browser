@@ -24,7 +24,30 @@ export function DownloadsPage() {
         </button>
       }
     >
-      {!list.length && <p className="py-16 text-center text-[14px] text-fg/40">Nothing downloaded since Eywa started.</p>}
+      {!list.length && (
+        // a little heap of file types, tumbling a bit (like comet's empty downloads page)
+        <div className="dl-empty flex flex-col items-center py-24 text-center">
+          <svg width="150" height="150" viewBox="0 0 150 150" aria-hidden className="text-fg/45">
+            <g className="dl-empty-a" transform="rotate(8 70 40)">
+              <path d="M58 18h18l12 12v28a4 4 0 0 1-4 4H58a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4Z" fill="currentColor" />
+              <path d="M76 18v12h12" fill="none" style={{ stroke: "var(--page)" }} strokeWidth="3" />
+            </g>
+            <g className="dl-empty-b" transform="rotate(32 110 70)">
+              <rect x="92" y="52" width="38" height="38" rx="6" fill="currentColor" />
+              <path d="m100 82 9-12 6 8 4-5 7 9Z" style={{ fill: "var(--page)" }} />
+            </g>
+            <g className="dl-empty-c" transform="rotate(-24 42 92)">
+              <rect x="24" y="74" width="38" height="38" rx="7" fill="currentColor" />
+              <path d="M43 83a10 10 0 1 0 10 10h-8" fill="none" style={{ stroke: "var(--page)" }} strokeWidth="4" strokeLinecap="round" />
+            </g>
+            <g className="dl-empty-d" transform="rotate(-8 90 122)">
+              <rect x="70" y="108" width="40" height="30" rx="4" fill="currentColor" />
+              <path d="M70 108l6-8h8l-6 8m6 0 6-8h8l-6 8m6 0 6-8h4v8" fill="currentColor" />
+            </g>
+          </svg>
+          <p className="mt-4 text-[15px] text-fg/55">Downloaded files show up here</p>
+        </div>
+      )}
       {list.length > 0 && (
         <div className="card p-1.5">
           {list.map((d) => (

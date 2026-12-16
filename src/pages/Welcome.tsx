@@ -1,142 +1,243 @@
-// eywa://welcome — first start. four short steps: hello, bring your stuff, pick a look, default browser
+// eywa://welcome — first start, the comet way: a star field with the mark, then one screen at a time on the
+// dark teal sky with the orbit lines. hello (a big planet, the button in its middle), bring your stuff, make it
+// yours (name, picture, light / dark), search, default browser, a last step
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check } from "@phosphor-icons/react";
+import { ArrowRight, Check, ShieldCheck, ClockCounterClockwise, Lightning, Sun, Moon, Laptop, PencilSimple } from "@phosphor-icons/react";
 import { invoke, SEARCH_ENGINES } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
-import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
+import { LAYOUTS } from "@/lib/layouts";
 import { background, themeById, THEMES, useTheme } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
 import { lookLike } from "@/lib/looklike";
 import { CometMark, Favicon, Switch } from "@/lib/ui";
+import { AVATARS, AvatarArt } from "@/lib/avatars";
 
 const PICKS = ["comet", "nova", "eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
-const STEPS = ["Hello", "Import", "Look", "Search", "Default"];
+const STEPS = ["Hello", "Import", "You", "Search", "Default", "Last"];
+
+/** the dark teal sky of every step: soft light, film grain, three thin orbit lines (teal, red, gold) */
+function CometSky() {
+  return (
+    <div aria-hidden className="cw-sky pointer-events-none absolute inset-0 overflow-hidden">
+      <span className="cw-sky-glow absolute inset-0" />
+      <svg className="cw-orbits absolute inset-0 h-full w-full" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <linearGradient id="cw-o1" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor="#3fc6d6" stopOpacity="0" />
+            <stop offset=".35" stopColor="#3fc6d6" stopOpacity=".55" />
+            <stop offset="1" stopColor="#3fc6d6" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="cw-o2" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ff5a4e" stopOpacity=".6" />
+            <stop offset=".5" stopColor="#ff5a4e" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="cw-o3" x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#e8c86a" stopOpacity="0" />
+            <stop offset=".45" stopColor="#d9d36a" stopOpacity=".6" />
+            <stop offset="1" stopColor="#e8c86a" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <ellipse className="cw-orbit" cx="800" cy="420" rx="1100" ry="150" stroke="url(#cw-o1)" strokeWidth="1.4" transform="rotate(-6 800 420)" />
+        <ellipse className="cw-orbit" cx="560" cy="760" rx="420" ry="190" stroke="url(#cw-o2)" strokeWidth="1.4" transform="rotate(8 560 760)" style={{ animationDelay: ".3s" }} />
+        <ellipse className="cw-orbit" cx="1220" cy="700" rx="520" ry="210" stroke="url(#cw-o3)" strokeWidth="1.4" transform="rotate(-24 1220 700)" style={{ animationDelay: ".6s" }} />
+      </svg>
+      <span className="cw-grain absolute inset-0" />
+    </div>
+  );
+}
+
+/** the first second: stars, and the mark coming out of them */
+function Intro({ onDone }: { onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 2300);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <button type="button" aria-label="Start" onClick={onDone} className="cw-intro fixed inset-0 z-50 grid cursor-default place-items-center">
+      <span className="cw-stars cw-stars-a absolute inset-0" />
+      <span className="cw-stars cw-stars-b absolute inset-0" />
+      <span className="cw-intro-mark relative">
+        <span className="cw-intro-glow absolute -inset-10 rounded-full" />
+        <CometMark size={96} />
+      </span>
+    </button>
+  );
+}
+
+/** the big planet on the hello screen: grainy, warm, a slow light moving over it */
+function Planet({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="cw-planet relative grid place-items-center">
+      <span className="cw-planet-ball absolute inset-0 rounded-full">
+        <span className="cw-planet-light absolute inset-0 rounded-full" />
+        <span className="cw-grain absolute inset-0 rounded-full" />
+      </span>
+      <span className="relative">{children}</span>
+    </div>
+  );
+}
 
 export function Welcome() {
   const [s, set] = useSettings();
+  const [intro, setIntro] = useState(true);
   const [step, setStep] = useState(0);
   const [imported, setImported] = useState(false);
   const [askedDefault, setAskedDefault] = useState(false);
+  const [morePicks, setMorePicks] = useState(false);
+  // already the default browser? then that step is skipped (checked again while it's open)
+  const [isDef, setIsDef] = useState(false);
+  useEffect(() => {
+    const check = () => invoke<boolean>("is_default").then(setIsDef).catch(() => {});
+    check();
+    if (step !== 4) return;
+    const t = setInterval(check, 2500);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", check);
+    };
+  }, [step]);
+  const nameRef = useRef<HTMLInputElement>(null);
   if (!s) return null;
   const finish = () => {
     set({ welcomed: true });
     invoke("go", { input: "eywa://newtab" });
   };
-  const next = () => (step < STEPS.length - 1 ? setStep(step + 1) : finish());
+  // light / dark / like windows: the browser's look and what websites get
+  const mode = (m: "light" | "dark" | "auto") => {
+    const dark = m === "dark" || (m === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    set({ site_theme: m, theme: dark ? "comet" : "paper" });
+  };
+  const next = () => (step < STEPS.length - 1 ? setStep(step + 1 === 4 && isDef ? 5 : step + 1) : finish());
+  const p = s.profile ?? {};
+  const pic = p.picture?.startsWith("preset:") ? p.picture.slice(7) : AVATARS[0].id;
+
+  const TITLE = ["", "Bring your browser over", "Make it your own", "Where should searches go?", "Make Eywa your default", "One last step…"];
+  const SUB = [
+    "",
+    "Pick up where you left off: your bookmarks, history and extensions come with you. It takes a few seconds.",
+    "Pick a name and a picture, and how bright Eywa should be.",
+    "Whatever you type in the address bar that isn't a web address goes here. 4how answers with sources.",
+    "Then links from Discord, mails and other apps open here. Windows opens its settings, pick Eywa under Web browser.",
+    "",
+  ];
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden" style={{ background: "var(--page)" }}>
-      <Backdrop />
-      <header className="relative z-10 flex h-16 items-center gap-2.5 px-8">
-        <CometMark size={24} />
-        <span className="text-[15px] font-semibold">Eywa</span>
+    <div className="cw relative flex min-h-screen flex-col overflow-hidden text-white">
+      <CometSky />
+      {intro && <Intro onDone={() => setIntro(false)} />}
+
+      <header className="relative z-10 flex h-20 items-center px-9">
+        <span className="flex items-center gap-2 text-[22px] font-medium tracking-tight text-white/85">
+          <CometMark size={26} /> eywa
+        </span>
         <div className="flex-1" />
-        {/* where you are: four little bars that fill up (like comet's onboarding) */}
-        <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
-          {STEPS.map((name, i) => (
-            <span key={name} title={name} className="h-[4px] overflow-hidden rounded-full transition-all duration-500" style={{ width: i === step ? 34 : 18, background: "rgb(var(--fg) / 0.14)" }}>
-              <span className="block h-full rounded-full transition-all duration-500" style={{ width: i <= step ? "100%" : "0%", background: i === step ? "var(--accent)" : "rgb(var(--fg) / 0.55)" }} />
-            </span>
-          ))}
-        </div>
-        <button className="text-[12.5px] text-fg/45 hover:text-fg/80" onClick={finish}>
-          Skip setup
+        <button className="cw-icon-btn text-[12.5px]" onClick={finish} title="Skip setup">
+          Skip
         </button>
       </header>
 
       {step === 0 ? (
-        // the first screen: one big centered hello, like a launch page
-        <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-8 pb-24 text-center">
-          <span className="welcome-rise relative grid place-items-center">
-            <span className="welcome-halo absolute h-40 w-40 rounded-full" />
-            <CometMark size={84} className="welcome-float relative" />
-          </span>
-          <p className="welcome-rise mt-12 text-[15px] text-fg/55" style={{ animationDelay: "0.08s" }}>
-            A new browser from eywa.lol
-          </p>
-          <h1 className="serif welcome-rise mt-4 text-[96px] leading-[0.92]" style={{ animationDelay: "0.14s" }}>
-            Welcome to <em style={{ color: "var(--accent)" }}>Eywa</em>
+        <main key="hello" className="relative z-10 flex flex-1 flex-col items-center px-8 pb-10 text-center">
+          <h1 className="cw-title cw-in mt-2 text-[clamp(56px,8vw,104px)]">
+            Welcome to Eywa
           </h1>
-          <p className="welcome-rise mt-6 max-w-[460px] text-[16px] leading-relaxed text-fg/60" style={{ animationDelay: "0.2s" }}>
-            A minute of setup and you're in. Shields are already on, ads and trackers are gone from the first page.
+          <div className="cw-in mt-8 flex flex-1 items-center" style={{ animationDelay: ".12s" }}>
+            <Planet>
+              <button className="cw-go" onClick={next}>
+                <span className="cw-go-c">
+                  <ArrowRight size={20} weight="bold" />
+                </span>
+                Get started
+              </button>
+            </Planet>
+          </div>
+          <p className="cw-in mt-8 text-[13.5px] leading-relaxed text-white/55" style={{ animationDelay: ".2s" }}>
+            Shields are already on: ads and trackers are gone from the first page.
+            <br />
+            By going on you agree to the <b className="text-white/80">terms</b> and the <b className="text-white/80">privacy policy</b> of eywa.lol.
           </p>
-          <button className="welcome-rise pill mt-10" style={{ animationDelay: "0.28s" }} onClick={next}>
-            <span className="pill-c">
-              <ArrowRight size={18} weight="bold" />
-            </span>
-            Get started
-          </button>
         </main>
       ) : (
-        // the other steps: one centered column, a glass card in the middle, the buttons under it
-        <main key={step} className="relative z-10 mx-auto flex w-full max-w-[780px] flex-1 flex-col items-center justify-center px-8 pb-14 text-center">
-          <p className="welcome-rise text-[13px] font-medium uppercase tracking-[0.14em]" style={{ color: "var(--accent)" }}>
-            {`Step ${step} of ${STEPS.length - 1}`}
-          </p>
-          <h1 className="serif welcome-rise mt-3 text-[58px] leading-[0.95]" style={{ animationDelay: "0.05s" }}>
-            {step === 1 ? "Coming from another browser?" : step === 2 ? "Make it yours" : step === 3 ? "Where should searches go?" : "Open links with Eywa?"}
-          </h1>
-          <p className="welcome-rise mt-3 max-w-[520px] text-[15px] leading-relaxed text-fg/60" style={{ animationDelay: "0.1s" }}>
-            {step === 1 ? "Bring your bookmarks, history and extensions over. It takes a few seconds." : step === 2 ? "Pick where your tabs go and a theme. You can change both any time." : step === 3 ? "Whatever you type in the address bar that isn't a web address goes to this search engine." : "Then links from Discord, mails and other apps open here. Windows shows its Default apps page, pick Eywa under Web browser."}
-          </p>
+        <main key={step} className="relative z-10 mx-auto flex w-full max-w-[860px] flex-1 flex-col items-center px-8 pb-32 text-center">
+          <h1 className="cw-title cw-in text-[clamp(44px,6vw,78px)]">{TITLE[step]}</h1>
+          {SUB[step] && (
+            <p className="cw-in mt-4 max-w-[560px] text-[16px] leading-relaxed text-white/65" style={{ animationDelay: ".06s" }}>
+              {SUB[step]}
+            </p>
+          )}
 
-          <div className="welcome-rise welcome-card mt-8 w-full rounded-[24px] p-5 text-left" style={{ animationDelay: "0.16s" }}>
-            {step === 1 && <ImportFrom big onDone={() => setImported(true)} onLook={(id) => { const p = lookLike(s, id); if (p) set(p); }} />}
+          <div className="cw-in mt-10 w-full" style={{ animationDelay: ".12s" }}>
+            {step === 1 && (
+              <div className="cw-card mx-auto max-w-[620px] p-5 text-left">
+                <ImportFrom big onDone={() => setImported(true)} onLook={(id) => { const l = lookLike(s, id); if (l) set(l); }} />
+              </div>
+            )}
 
             {step === 2 && (
-              <div className="flex gap-6">
-                <div className="min-w-0 flex-1">
-                  <p className="mb-2.5 text-[12.5px] font-medium text-fg/55">Tabs</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {LAYOUTS.map((l) => (
-                      <button key={l.id} onClick={() => set({ tabs: l.id })} className="welcome-tile rounded-xl p-2 text-left" data-on={s.tabs === l.id ? "" : undefined}>
-                        <LayoutPreview id={l.id} h={46} />
-                        <p className="mt-1.5 text-[12.5px] font-medium">{l.name}</p>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mb-2.5 mt-5 text-[12.5px] font-medium text-fg/55">Theme</p>
-                  <div className="grid grid-cols-5 gap-2">
-                    {PICKS.map((id) => {
-                      const t = THEMES.find((x) => x.id === id)!;
-                      const bg = background(t, null);
-                      return (
-                        <button key={id} title={t.name} onClick={() => set({ theme: id })} className="group flex flex-col items-center gap-1">
-                          <span className={`welcome-swatch block h-11 w-full overflow-hidden rounded-lg ring-2 transition ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css, ["--tw-ring-color" as string]: s.theme === id ? "var(--accent)" : "rgb(var(--fg) / 0.08)" }}>
-                            <img src={`/previews/theme-${id}.jpg`} alt="" draggable={false} className="h-full w-full object-cover object-left-top" onError={(e) => (e.currentTarget.style.display = "none")} />
-                          </span>
-                          <span className={`text-[10.5px] ${s.theme === id ? "text-fg" : "text-fg/45 group-hover:text-fg/70"}`}>{t.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+              <div className="flex flex-col items-center">
+                {/* the name field with the picture in it, in a ring like comet's */}
+                <label className="cw-name">
+                  <AvatarArt id={pic} size={44} />
+                  <input
+                    ref={nameRef}
+                    defaultValue={p.name ?? ""}
+                    maxLength={40}
+                    placeholder="Your profile name…"
+                    onBlur={(e) => set({ profile: { ...p, name: e.target.value.trim() || undefined } })}
+                    className="min-w-0 flex-1 bg-transparent text-center text-[17px] text-white outline-none placeholder:text-white/40"
+                  />
+                </label>
+                <div className="cw-avatars mt-16 flex w-[min(1080px,94vw)] shrink-0 self-center flex-wrap justify-center gap-3.5">
+                  {AVATARS.slice(0, 10).map((a, i) => (
+                    <button key={a.id} title={a.name} onClick={() => set({ profile: { ...p, picture: `preset:${a.id}` } })} className="cw-avatar" data-on={pic === a.id ? "" : undefined} style={{ animationDelay: `${0.15 + i * 0.04}s` }}>
+                      <AvatarArt id={a.id} size={80} />
+                    </button>
+                  ))}
                 </div>
-                <div className="w-[46%] shrink-0">
-                  <Preview />
+                {/* the looks, under the pictures: little windows of eywa in that look, the name on the glass */}
+                <div className="cw-looks mt-10 flex w-[min(940px,94vw)] shrink-0 flex-wrap justify-center gap-3">
+                  {(morePicks ? PICKS : PICKS.slice(0, 7)).map((id, i) => {
+                    const t = THEMES.find((x) => x.id === id);
+                    if (!t) return null;
+                    const bg = background(t, null);
+                    const on = s.theme === id;
+                    return (
+                      <button key={id} title={t.name} onClick={() => set({ theme: id })} className="cw-look" data-on={on ? "" : undefined} style={{ animationDelay: `${0.35 + i * 0.04}s` }}>
+                        <span className={`cw-look-pic ${bg.pixelated ? "pixelated" : ""}`} style={{ background: bg.css }}>
+                          <img src={`/previews/theme-${id}.jpg`} alt="" draggable={false} onError={(e) => (e.currentTarget.style.display = "none")} />
+                        </span>
+                        <span className="cw-look-name">
+                          {t.name}
+                          {on && <Check size={12} weight="bold" />}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
             {step === 3 && (
-              <div>
-                <div className="grid grid-cols-3 gap-2">
+              <div className="cw-card mx-auto max-w-[720px] p-4 text-left">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {SEARCH_ENGINES.map((e, i) => (
-                    <button key={e.id} onClick={() => set({ search: e.id })} className="welcome-tile welcome-engine stagger flex items-center gap-3 rounded-xl p-2.5 text-left" data-on={s.search === e.id ? "" : undefined} style={{ animationDelay: `${i * 22}ms` }}>
+                    <button key={e.id} onClick={() => set({ search: e.id })} className="cw-row stagger flex items-center gap-3 rounded-xl p-2.5 text-left" data-on={s.search === e.id ? "" : undefined} style={{ animationDelay: `${i * 22}ms` }}>
                       <span className="grid h-9 w-7 shrink-0 place-items-center">
                         <Favicon url={e.url} size={20} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium">{e.name}</span>
-                        <span className="block truncate text-[11px] text-fg/40">{e.url.replace(/^https:\/\/(www\.)?/, "").split(/[/?]/)[0]}</span>
+                        <span className="block truncate text-[13.5px] font-medium">{e.name}</span>
+                        <span className="block truncate text-[11px] text-white/40">{e.url.replace(/^https:\/\/(www\.)?/, "").split(/[/?]/)[0]}</span>
                       </span>
-                      {s.search === e.id && <Check size={15} weight="bold" style={{ color: "var(--accent)" }} />}
+                      {s.search === e.id && <Check size={15} weight="bold" className="text-[#3fc6d6]" />}
                     </button>
                   ))}
                 </div>
-                <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-fg/[0.04]">
+                <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-white/[0.04]">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-medium">Suggestions while you type</span>
-                    <span className="block text-[11.5px] text-fg/45">What you type is sent to DuckDuckGo for the suggestions.</span>
+                    <span className="block text-[13.5px] font-medium">Suggestions while you type</span>
+                    <span className="block text-[12px] text-white/45">What you type is sent to DuckDuckGo for the suggestions.</span>
                   </span>
                   <Switch on={s.search_suggestions ?? true} label="Suggestions while you type" onChange={(v) => set({ search_suggestions: v })} />
                 </label>
@@ -144,40 +245,98 @@ export function Welcome() {
             )}
 
             {step === 4 && (
-              <div className="flex items-center gap-6">
-                <div className="w-[48%] shrink-0">
-                  <Preview />
-                </div>
-                <div className="flex-1">
-                  <p className="text-[15px] font-medium">One click, then pick Eywa</p>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-fg/55">Windows opens its own settings for this, Eywa can't switch it for you. Under “Web browser”, choose Eywa.</p>
-                  <button
-                    className="pill mt-5 !text-[14.5px]"
-                    onClick={() => {
-                      invoke("make_default");
-                      setAskedDefault(true);
-                    }}
-                  >
-                    <span className="pill-c !h-9 !w-9">{askedDefault ? <Check size={16} weight="bold" /> : <ArrowRight size={16} weight="bold" />}</span>
-                    {askedDefault ? "Opened Windows settings" : "Set as default browser"}
-                  </button>
+              // a drawn copy of windows' default apps page, with the button to press
+              <div className="cw-card mx-auto max-w-[760px] overflow-hidden p-8">
+                <div className="mx-auto max-w-[620px] rounded-xl bg-[#eef2f8] text-left text-[#1b1b1b] shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]">
+                  <p className="px-8 pb-4 pt-6 text-[28px] font-light text-black/55">
+                    Apps <span className="mx-2 text-black/40">›</span> Default apps <span className="mx-2 text-black/40">›</span> <span className="text-black">Eywa</span>
+                  </p>
+                  <div className="mx-6 mb-6 flex items-center justify-between rounded-md bg-white px-5 py-4">
+                    <span className="text-[16px]">Make Eywa your default browser</span>
+                    <span className="relative rounded-md border border-black/15 px-4 py-1.5 text-[15px] ring-2 ring-[#3fc6d6] ring-offset-2">
+                      Set default
+                      <svg className="absolute -bottom-6 right-2 h-7 w-7 drop-shadow" viewBox="0 0 24 24" aria-hidden>
+                        <path d="M5 3l14 8-6 1.5L10.5 19z" fill="#fff" stroke="#123" strokeWidth="1.5" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
-          </div>
 
-          <div className="welcome-rise mt-8 flex items-center gap-3" style={{ animationDelay: "0.22s" }}>
-            <button className="welcome-ghost h-12 rounded-full px-6 text-[14.5px]" onClick={() => setStep(step - 1)}>
-              Back
-            </button>
-            <button className="pill !text-[15px]" onClick={next}>
-              <span className="pill-c">
-                <ArrowRight size={18} weight="bold" />
-              </span>
-              {step === 1 && !imported ? "Skip for now" : step === STEPS.length - 1 ? "Start browsing" : "Continue"}
-            </button>
+            {step === 5 && (
+              <div className="mx-auto flex max-w-[560px] flex-col gap-3 text-left">
+                {[
+                  { icon: ShieldCheck, title: "Shields on every site", sub: "Ads, trackers and known bad sites are blocked before they load.", on: s.shields, set: (v: boolean) => set({ shields: v }) },
+                  { icon: ClockCounterClockwise, title: "Open my tabs from last time", sub: "Eywa starts where you left off.", on: s.restore_session, set: (v: boolean) => set({ restore_session: v }) },
+                  { icon: Lightning, title: "Memory saver", sub: "Tabs you haven't looked at in a while sleep, so the PC stays fast.", on: s.memory_saver, set: (v: boolean) => set({ memory_saver: v }) },
+                ].map((r, i) => (
+                  <button key={r.title} type="button" onClick={() => r.set(!r.on)} className="cw-check stagger flex items-center gap-4 rounded-2xl p-3 text-left" style={{ animationDelay: `${0.1 + i * 0.06}s` }}>
+                    <span className="cw-check-ic grid h-14 w-14 shrink-0 place-items-center rounded-2xl">
+                      <r.icon size={22} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[16px] font-medium">{r.title}</span>
+                      <span className="block text-[13px] text-white/50">{r.sub}</span>
+                    </span>
+                    <span className="cw-box grid h-6 w-6 shrink-0 place-items-center rounded-md" data-on={r.on ? "" : undefined}>
+                      {r.on && <Check size={14} weight="bold" />}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </main>
+      )}
+
+      {step > 0 && (
+        // comet's bottom row: back on the left, the next step on the right
+        <footer className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 px-9 pb-8">
+          <button className="cw-back" onClick={() => setStep(step - 1 === 4 && isDef ? 3 : step - 1)}>
+            Back
+          </button>
+          <div className="flex-1" />
+          {/* comet's bar at the bottom: light / dark / like windows, and the pencil for all the looks */}
+          {step === 2 && (
+            <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2">
+              <div className="cw-seg flex items-center gap-1 rounded-xl p-1">
+                {(
+                  [
+                    ["light", "Light", Sun],
+                    ["dark", "Dark", Moon],
+                    ["auto", "Device", Laptop],
+                  ] as const
+                ).map(([id, label, I]) => (
+                  <button key={id} className="cw-seg-btn flex items-center gap-2 rounded-lg px-4 py-2 text-[14px] font-medium" data-on={(s.site_theme ?? "auto") === id ? "" : undefined} onClick={() => mode(id)}>
+                    <I size={16} weight={(s.site_theme ?? "auto") === id ? "fill" : "regular"} /> {label}
+                  </button>
+                ))}
+              </div>
+              <button className="cw-seg grid h-[46px] w-[46px] place-items-center rounded-xl" data-on={morePicks ? "" : undefined} title={morePicks ? "Fewer looks" : "More looks"} onClick={() => setMorePicks(!morePicks)}>
+                <PencilSimple size={17} />
+              </button>
+            </div>
+          )}
+          {step === 4 && (
+            <button className="cw-back" onClick={next}>
+              Skip
+            </button>
+          )}
+          <button
+            className="cw-next"
+            onClick={() => {
+              if (step === 4 && !askedDefault && !isDef) {
+                invoke("make_default");
+                setAskedDefault(true);
+                return;
+              }
+              next();
+            }}
+          >
+            {step === 1 && !imported ? "Do it later" : step === 4 ? (askedDefault || isDef ? "Continue" : "Open settings") : step === STEPS.length - 1 ? "Start Eywa" : "Continue"}
+          </button>
+        </footer>
       )}
     </div>
   );

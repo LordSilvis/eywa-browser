@@ -293,7 +293,12 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
           { id: "chrome:Default", browser: "Google Chrome", profile: "Person 1", bookmarks: true, history: true, extensions: 4 },
           { id: "edge:Default", browser: "Microsoft Edge", profile: "Profile 1", bookmarks: true, history: true, extensions: 0 },
           { id: "firefox:x.default-release", browser: "Firefox", profile: "default-release", bookmarks: true, history: true, extensions: 0 },
+          { id: "comet:Default", browser: "Comet", profile: "Default", bookmarks: true, history: true, extensions: 2 },
+          { id: "opera:Default", browser: "Opera GX", profile: "Default", bookmarks: true, history: true, extensions: 1 },
+          { id: "zen:abc.Default", browser: "Zen", profile: "Default", bookmarks: true, history: true, extensions: 0 },
         ];
+      case "pw_import_csv":
+        return { added: 37, skipped: 2 };
       case "import_run":
         return { bookmarks: 42, history: 1830, extensions: 3 };
       case "update_check":

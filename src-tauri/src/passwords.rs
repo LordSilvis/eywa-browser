@@ -110,7 +110,7 @@ impl Vault {
         if g.is_none() {
             *g = Some(fs::read(&self.path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
         }
-        f(g.as_mut().unwrap())
+        f(g.get_or_insert_with(File::default))
     }
     fn save(&self) {
         let g = self.data.lock();

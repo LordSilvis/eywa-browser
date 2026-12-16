@@ -13,6 +13,7 @@ export type Item = { kind: "go" | "search" | "past" | "history" | "bookmark" | "
 /** the chatbots you can ask straight from the address bar (the one picked for the sidebar, else perplexity),
  * and how each takes a question in its address. the ones without that just open */
 const ASK: Record<string, { name: string; url: (q: string) => string }> = {
+  "4how": { name: "4how", url: (q) => `https://eywa.lol/ask?q=${encodeURIComponent(q)}` },
   chatgpt: { name: "ChatGPT", url: (q) => `https://chatgpt.com/?q=${encodeURIComponent(q)}` },
   perplexity: { name: "Perplexity", url: (q) => `https://www.perplexity.ai/search?q=${encodeURIComponent(q)}` },
   copilot: { name: "Copilot", url: (q) => `https://copilot.microsoft.com/?q=${encodeURIComponent(q)}` },
@@ -106,7 +107,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     // like brave: "what you typed – Google" first, "what you typed – Ask Perplexity" last
     const engine = SEARCH_ENGINES.find((e) => e.id === settings?.search)?.name ?? "Google";
     const first: Item = looksLikeUrl(q) ? { kind: "go", label: q, input: q } : { kind: "search", label: q, sub: engine, input: q };
-    const botId = ASK[customOf(settings).ai ?? ""] ? (customOf(settings).ai as string) : "perplexity";
+    const botId = ASK[customOf(settings).ai ?? ""] ? (customOf(settings).ai as string) : "4how";
     const bot = ASK[botId];
     const src = customOf(settings).suggest ?? {};
     const ask: Item[] = looksLikeUrl(q) || q.length > 400 || src.ai === false ? [] : [{ kind: "ai", label: q, sub: `Ask ${bot.name}`, input: bot.url(q), bot: botId }];

@@ -56,6 +56,14 @@ pub struct Settings {
     pub profile: serde_json::Value,
     /// take tracking bits (utm_source, fbclid …) off links before the page loads
     pub strip_tracking: bool,
+    /// brave's "trackers & ads blocking": "standard" or "aggressive" (more lists, first-party ads too)
+    pub shields_level: String,
+    /// facebook / x / linkedin buttons and embeds that follow you around (fanboy's social list)
+    pub block_social: bool,
+    /// "open in app" bars, newsletter boxes, chat bubbles, notification asks (annoyance lists)
+    pub block_annoyances: bool,
+    /// brave's fingerprinting protection: canvas, audio and cpu answers are a little different on every site
+    pub block_fingerprinting: bool,
     /// eywa's own app icon (window, taskbar, shortcuts): "comet", "night", "teal", "nebula", "sunrise", "aurora", "mono"
     pub app_icon: String,
     /// memory saver strength: "moderate" (1 h), "balanced" (15 min), "maximum" (5 min)
@@ -129,6 +137,10 @@ impl Default for Settings {
             clear_on_exit: false,
             animations: "lively".into(),
             strip_tracking: true,
+            shields_level: "standard".into(),
+            block_social: true,
+            block_annoyances: false,
+            block_fingerprinting: true,
             search_suggestions: true,
             search_private: String::new(),
             app_icon: "comet".into(),
@@ -157,6 +169,7 @@ impl Default for Settings {
 const ENGINES: &[(&str, &str)] = &[
     ("google", "https://www.google.com/search?q="),
     ("eywa", "https://eywa.lol/search?q="),
+    ("4how", "https://eywa.lol/ask?q="),
     ("duckduckgo", "https://duckduckgo.com/?q="),
     ("brave", "https://search.brave.com/search?q="),
     ("startpage", "https://www.startpage.com/do/search?q="),
@@ -223,6 +236,27 @@ pub struct Store {
     pub stats: Mutex<Stats>,
 }
 
+/// the history/bookmarks database. a broken file (a crash mid-write, a full disk) is put aside as
+/// eywa.db.broken and a fresh one is made; if even that fails eywa runs with one in memory instead of not starting
+fn open_db(dir: &std::path::Path) -> Connection {
+    let path = dir.join("eywa.db");
+    let ok = |c: &Connection| c.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)).map(|v| v == "ok").unwrap_or(false);
+    if let Ok(c) = Connection::open(&path) {
+        let _ = c.busy_timeout(std::time::Duration::from_secs(3));
+        if ok(&c) {
+            return c;
+        }
+        drop(c);
+        let _ = fs::rename(&path, dir.join(format!("eywa.db.broken-{}", now())));
+        let _ = fs::remove_file(dir.join("eywa.db-wal"));
+        let _ = fs::remove_file(dir.join("eywa.db-shm"));
+    }
+    match Connection::open(&path) {
+        Ok(c) => c,
+        Err(_) => Connection::open_in_memory().expect("sqlite in memory"),
+    }
+}
+
 fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -230,16 +264,15 @@ fn now() -> i64 {
 impl Store {
     pub fn open(dir: PathBuf) -> Self {
         let _ = fs::create_dir_all(&dir);
-        let db = Connection::open(dir.join("eywa.db")).expect("open db");
-        db.execute_batch(
+        let db = open_db(&dir);
+        let _ = db.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
              CREATE INDEX IF NOT EXISTS history_at ON history(at);
              CREATE INDEX IF NOT EXISTS history_url ON history(url);
              CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS favicons (host TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);",
-        )
-        .expect("db schema");
+        );
         let mut settings: Settings = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         if settings.workspaces.is_empty() {
             settings.workspaces = Settings::default().workspaces;
@@ -334,7 +367,7 @@ impl Store {
     pub fn history(&self, q: &str, limit: i64) -> Vec<HistoryItem> {
         let db = self.db.lock();
         let like = format!("%{}%", q.replace('%', "").replace('_', ""));
-        let mut st = db.prepare("SELECT id, url, title, at FROM history WHERE url LIKE ?1 OR title LIKE ?1 ORDER BY at DESC LIMIT ?2").unwrap();
+        let Ok(mut st) = db.prepare("SELECT id, url, title, at FROM history WHERE url LIKE ?1 OR title LIKE ?1 ORDER BY at DESC LIMIT ?2") else { return Vec::new() };
         st.query_map(params![like, limit], |r| Ok(HistoryItem { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, at: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
     }
     /// sites for the address bar: what you open most (and lately) first, one row per address, search result
@@ -421,15 +454,17 @@ impl Store {
     /// most visited pages of the last 30 days (new tab shortcuts)
     pub fn top_sites(&self, limit: i64) -> Vec<HistoryItem> {
         let db = self.db.lock();
-        let mut st = db
-            .prepare("SELECT MIN(id), url, MAX(title), MAX(at), COUNT(*) c FROM history WHERE at > ?1 AND url NOT LIKE '%eywa.lol/search%' GROUP BY url ORDER BY c DESC, MAX(at) DESC LIMIT ?2")
-            .unwrap();
+        let Ok(mut st) = db
+            .prepare("SELECT MIN(id), url, MAX(title), MAX(at), COUNT(*) c FROM history WHERE at > ?1 AND url NOT LIKE '%eywa.lol/search%' AND url NOT LIKE '%eywa.lol/ask%' GROUP BY url ORDER BY c DESC, MAX(at) DESC LIMIT ?2")
+        else {
+            return Vec::new();
+        };
         st.query_map(params![now() - 30 * 86_400_000, limit], |r| Ok(HistoryItem { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, at: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
     }
 
     pub fn bookmarks(&self) -> Vec<Bookmark> {
         let db = self.db.lock();
-        let mut st = db.prepare("SELECT id, url, title, pos FROM bookmarks ORDER BY pos, id").unwrap();
+        let Ok(mut st) = db.prepare("SELECT id, url, title, pos FROM bookmarks ORDER BY pos, id") else { return Vec::new() };
         st.query_map([], |r| Ok(Bookmark { id: r.get(0)?, url: r.get(1)?, title: r.get(2)?, pos: r.get(3)? })).map(|it| it.flatten().collect()).unwrap_or_default()
     }
     pub fn is_bookmarked(&self, url: &str) -> bool {

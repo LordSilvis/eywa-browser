@@ -7313,3 +7313,330 @@ button.ps-row:hover {
 html.eywa-idle .ambient-wrap {
   animation-play-state: paused;
 }
+
+/* ── eywa's devtools in the other browser styles: they look like that browser's devtools (in your theme's
+   colours). eywa / comet keep the comet look above ── */
+.dt-head {
+  height: 38px;
+}
+.dt:not(.dt-eywa) {
+  background: var(--panel);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+.dt:not(.dt-eywa) .dt-tab.on::after {
+  box-shadow: none;
+}
+
+/* chrome (brave, vivaldi, opera, duckduckgo, arc): a slim bar of words, the chosen one blue with a line */
+.dt-chrome .dt-head {
+  height: 30px;
+  gap: 0;
+  padding: 0 4px;
+  background: rgb(var(--fg) / 0.04);
+}
+.dt-chrome .dt-tab {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: rgb(var(--fg) / 0.75);
+}
+.dt-chrome .dt-tab:hover {
+  background: rgb(var(--fg) / 0.06);
+}
+.dt-chrome .dt-tab.on {
+  color: #8ab4f8;
+}
+.dt-chrome .dt-tab.on::after {
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  background: #8ab4f8;
+}
+.dt-chrome .dt-bar,
+.dt-edge .dt-bar {
+  height: 27px;
+}
+.dt-chrome .dt-btn,
+.dt-edge .dt-btn {
+  border-radius: 3px;
+}
+.dt-chrome .dt-row.sel {
+  background: rgb(138 180 248 / 0.18);
+  box-shadow: none;
+}
+.dt-chrome .dt-tag {
+  color: #5db0d7;
+}
+.dt-chrome .dt-attr {
+  color: #9bbbdc;
+}
+.dt-chrome .dt-val {
+  color: #f29766;
+}
+
+/* edge: icons and words, the chosen tab lighter with a blue line */
+.dt-edge .dt-head {
+  height: 32px;
+  gap: 0;
+  padding: 0 4px;
+  background: rgb(var(--fg) / 0.04);
+}
+.dt-edge .dt-tab {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  gap: 7px;
+  color: rgb(var(--fg) / 0.75);
+}
+.dt-edge .dt-tab.on {
+  background: var(--panel);
+  color: rgb(var(--fg));
+}
+.dt-edge .dt-tab.on::after {
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  background: #4cc2ff;
+}
+.dt-edge .dt-row.sel {
+  background: rgb(76 194 255 / 0.16);
+  box-shadow: none;
+}
+.dt-edge .dt-tag {
+  color: #569cd6;
+}
+.dt-edge .dt-attr {
+  color: #9cdcfe;
+}
+.dt-edge .dt-val {
+  color: #ce9178;
+}
+
+/* firefox (librewolf, tor, zen): icon tabs with a line on top of the chosen one */
+.dt-fox .dt-head {
+  height: 29px;
+  gap: 0;
+  padding: 0;
+  background: rgb(var(--fg) / 0.05);
+}
+.dt-fox .dt-tab {
+  height: 29px;
+  padding: 0 12px;
+  font-size: 12px;
+  gap: 6px;
+  color: rgb(var(--fg) / 0.7);
+  border-right: 1px solid var(--dt-line);
+}
+.dt-fox .dt-tab:hover {
+  background: rgb(var(--fg) / 0.07);
+}
+.dt-fox .dt-tab.on {
+  background: var(--panel);
+  color: rgb(var(--fg));
+}
+.dt-fox .dt-tab.on::after {
+  top: 0;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  border-radius: 0;
+  background: var(--accent);
+}
+.dt-fox .dt-btn {
+  border-radius: 2px;
+}
+.dt-fox .dt-row.sel {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: none;
+}
+.dt-fox .dt-tag {
+  color: #75bfff;
+}
+.dt-fox .dt-attr {
+  color: #b98eff;
+}
+.dt-fox .dt-val {
+  color: #ff7de9;
+}
+.dt-fox .dt-code {
+  font-family: Menlo, Consolas, ui-monospace, monospace;
+}
+
+/* safari: the tabs in the middle, the chosen one a soft pill */
+.dt-safari .dt-head {
+  height: 34px;
+  gap: 2px;
+}
+.dt-safari .dt-tab {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: rgb(var(--fg) / 0.7);
+}
+.dt-safari .dt-tab.on {
+  background: rgb(var(--fg) / 0.12);
+  color: rgb(var(--fg));
+}
+.dt-safari .dt-tab.on::after {
+  display: none;
+}
+.dt-safari .dt-row.sel {
+  background: #0a84ff;
+  color: #fff;
+  box-shadow: none;
+}
+.dt-safari .dt-tag {
+  color: #5dd8ff;
+}
+.dt-safari .dt-attr {
+  color: #d0bf69;
+}
+.dt-safari .dt-val {
+  color: #fc6a5d;
+}
+.dt-safari .dt-code {
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* ───────── the first start, the comet way (eywa://welcome) ───────── */
+.cw { background: #040506; font-family: inherit; }
+.cw-sky-glow {
+  background:
+    radial-gradient(60% 55% at 18% 38%, rgb(26 92 104 / 0.55), transparent 70%),
+    radial-gradient(45% 40% at 86% 92%, rgb(72 74 38 / 0.35), transparent 70%),
+    radial-gradient(40% 35% at 70% 30%, rgb(14 40 48 / 0.5), transparent 70%),
+    linear-gradient(180deg, #071114 0%, #040506 100%);
+}
+.cw-grain { background-image: url("/grain.svg"); background-size: 160px; opacity: 0.32; mix-blend-mode: overlay; }
+.cw-orbit { stroke-dasharray: 4000; stroke-dashoffset: 4000; animation: cw-orbit 2.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes cw-orbit { to { stroke-dashoffset: 0; } }
+.cw-orbits { animation: cw-drift 60s ease-in-out infinite alternate; transform-origin: 50% 60%; }
+@keyframes cw-drift { to { transform: rotate(2.5deg) scale(1.03); } }
+.cw-title { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; line-height: 0.98; letter-spacing: -0.01em; color: #f4f6f7; }
+.cw-in { animation: cw-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes cw-in { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+.cw-icon-btn { height: 40px; padding: 0 14px; border-radius: 12px; color: rgb(255 255 255 / 0.6); background: rgb(0 0 0 / 0.35); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); transition: color 0.15s; }
+.cw-icon-btn:hover { color: #fff; }
+
+/* the intro: two layers of stars (lots of tiny dots, a few bright ones), the mark coming out of them */
+.cw-intro { background: #000; animation: cw-intro-out 0.6s ease 1.8s forwards; }
+@keyframes cw-intro-out { to { opacity: 0; visibility: hidden; } }
+.cw-stars { background-repeat: repeat; }
+.cw-stars-a {
+  background-image: radial-gradient(1px 1px at 20px 30px, #fff 50%, transparent 51%), radial-gradient(1px 1px at 120px 80px, rgb(255 255 255 / 0.7) 50%, transparent 51%), radial-gradient(1px 1px at 60px 140px, rgb(255 255 255 / 0.6) 50%, transparent 51%), radial-gradient(1px 1px at 170px 170px, rgb(190 220 255 / 0.8) 50%, transparent 51%), radial-gradient(1px 1px at 90px 10px, rgb(255 255 255 / 0.5) 50%, transparent 51%);
+  background-size: 190px 190px; opacity: 0.8; animation: cw-twinkle 3s ease-in-out infinite alternate;
+}
+.cw-stars-b {
+  background-image: radial-gradient(1.6px 1.6px at 40px 60px, #cfe6ff 50%, transparent 51%), radial-gradient(2px 2px at 300px 200px, #fff 50%, transparent 51%), radial-gradient(1.4px 1.4px at 520px 90px, #bfe0ff 50%, transparent 51%);
+  background-size: 640px 420px; animation: cw-twinkle 4.5s ease-in-out infinite alternate-reverse;
+}
+@keyframes cw-twinkle { from { opacity: 0.45; } to { opacity: 1; } }
+.cw-intro-mark { animation: cw-mark 1.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes cw-mark { from { opacity: 0; transform: scale(0.6) rotate(-12deg); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+.cw-intro-glow { background: radial-gradient(closest-side, rgb(160 210 255 / 0.28), transparent); animation: cw-glow 2s ease-in-out infinite alternate; }
+@keyframes cw-glow { to { transform: scale(1.15); opacity: 0.7; } }
+
+/* the hello planet */
+.cw-planet { width: min(500px, 56vh); aspect-ratio: 1; }
+.cw-planet-ball {
+  background: radial-gradient(circle at 34% 78%, #d4691f 0%, #9a3a14 28%, #4a160c 55%, #170605 78%), #170605;
+  box-shadow: inset -40px -30px 80px rgb(0 0 0 / 0.75), inset 20px 14px 50px rgb(255 180 120 / 0.12), 0 0 0 1px rgb(255 255 255 / 0.05), 0 40px 120px -40px rgb(210 90 40 / 0.45);
+  animation: cw-float 9s ease-in-out infinite;
+}
+.cw-planet-light { background: radial-gradient(60% 50% at 30% 85%, rgb(255 150 70 / 0.35), transparent 70%); animation: cw-light 14s ease-in-out infinite alternate; }
+@keyframes cw-light { to { transform: translate(8%, -6%); } }
+@keyframes cw-float { 50% { transform: translateY(-8px); } }
+.cw-go { display: inline-flex; align-items: center; gap: 22px; height: 76px; padding: 0 42px 0 10px; border-radius: 999px; font-size: 21px; font-weight: 500; color: #fff; background: linear-gradient(180deg, rgb(32 34 38 / 0.92), rgb(14 15 17 / 0.92)); box-shadow: 0 18px 50px -14px rgb(0 0 0 / 0.9), inset 0 1px 0 rgb(255 255 255 / 0.08); transition: transform 0.2s; }
+.cw-go:hover { transform: scale(1.03); }
+.cw-go:active { transform: scale(0.98); }
+.cw-go-c { display: grid; place-items: center; height: 56px; width: 56px; border-radius: 50%; background: #f4f1ea; color: #111; transition: transform 0.2s; }
+.cw-go:hover .cw-go-c { transform: translateX(3px); }
+
+/* cards, rows, the name ring, pictures */
+.cw-card { border-radius: 22px; background: rgb(8 12 14 / 0.55); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 80px -40px rgb(0 0 0 / 0.9); backdrop-filter: blur(14px); }
+.cw-row { transition: background 0.15s; }
+.cw-row:hover { background: rgb(255 255 255 / 0.05); }
+.cw-row[data-on] { background: rgb(63 198 214 / 0.12); box-shadow: inset 0 0 0 1px rgb(63 198 214 / 0.35); }
+.cw-name { display: flex; align-items: center; gap: 12px; width: min(420px, 90vw); height: 72px; padding: 0 22px 0 14px; border-radius: 999px; background: linear-gradient(180deg, #2a2d31, #1a1c1f); box-shadow: 0 0 0 10px rgb(255 255 255 / 0.025), 0 0 0 11px rgb(255 255 255 / 0.08), 0 0 0 22px rgb(255 255 255 / 0.015), 0 0 0 23px rgb(255 255 255 / 0.06), inset 0 1px 0 rgb(255 255 255 / 0.08); }
+.cw-avatar { border-radius: 50%; animation: cw-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; transition: transform 0.2s, box-shadow 0.2s; box-shadow: 0 14px 30px -12px rgb(0 0 0 / 0.9); }
+.cw-avatar:hover { transform: translateY(-4px) scale(1.04); }
+.cw-avatar[data-on] { box-shadow: 0 0 0 3px #040506, 0 0 0 5px #3fc6d6, 0 14px 30px -12px rgb(0 0 0 / 0.9); }
+.cw-check { transition: background 0.15s; }
+.cw-check:hover { background: rgb(255 255 255 / 0.03); }
+.cw-check-ic { color: #3fc6d6; background: rgb(0 0 0 / 0.4); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
+.cw-box { color: #04181b; background: rgb(255 255 255 / 0.08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); transition: background 0.15s; }
+.cw-box[data-on] { background: #3fc6d6; box-shadow: none; }
+
+/* comet's bottom buttons */
+.cw-back { height: 48px; padding: 0 20px; border-radius: 12px; font-size: 15px; font-weight: 600; color: #fff; background: #151719; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); transition: background 0.15s; }
+.cw-back:hover { background: #202326; }
+.cw-next { height: 48px; padding: 0 26px; border-radius: 12px; font-size: 15px; font-weight: 600; color: #04181b; background: #3fc6d6; transition: background 0.15s, transform 0.15s; }
+.cw-next:hover { background: #5cd3e1; }
+.cw-next:active { transform: scale(0.98); }
+html[data-anim="off"] .cw-orbits, html[data-anim="off"] .cw-planet-ball, html[data-anim="off"] .cw-planet-light, html[data-anim="off"] .cw-stars { animation: none; }
+@media (prefers-reduced-motion: reduce) { .cw-in, .cw-avatar, .cw-intro-mark, .cw-orbit { animation-duration: 0.01s; } }
+
+/* downloads, nothing yet: the little heap of files moves a bit */
+.dl-empty svg g { animation: dl-bob 5s ease-in-out infinite; }
+.dl-empty .dl-empty-b { animation-delay: -1.2s; }
+.dl-empty .dl-empty-c { animation-delay: -2.4s; }
+.dl-empty .dl-empty-d { animation-delay: -3.6s; }
+@keyframes dl-bob { 50% { translate: 0 -4px; } }
+html[data-anim="off"] .dl-empty svg g { animation: none; }
+
+/* import: the passwords card */
+.imp-pw { background: rgb(var(--fg) / 0.035); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.06); }
+
+/* "open your links with eywa": the comet card */
+.dt { color: #eef3f4; background: #0b0f11; border-radius: 18px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), 0 24px 60px -20px rgb(0 0 0 / 0.8); font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+.dt-sky {
+  background:
+    radial-gradient(70% 90% at 22% 30%, rgb(26 92 104 / 0.75), transparent 70%),
+    radial-gradient(50% 70% at 88% 100%, rgb(72 74 38 / 0.5), transparent 70%),
+    linear-gradient(180deg, #0a1a1e, #070b0d);
+}
+.dt-grain { background-image: url("/grain.svg"); background-size: 140px; opacity: 0.35; mix-blend-mode: overlay; pointer-events: none; }
+.dt-planet { position: absolute; right: -40px; bottom: -78px; width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #d4691f 0%, #9a3a14 30%, #4a160c 58%, #170605 80%); box-shadow: inset -18px -14px 40px rgb(0 0 0 / 0.7), 0 0 50px -10px rgb(210 90 40 / 0.5); animation: dt-float 8s ease-in-out infinite; }
+@keyframes dt-float { 50% { transform: translateY(-4px); } }
+.dt-orbit { stroke-dasharray: 1400; stroke-dashoffset: 1400; animation: cw-orbit 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.dt-line { opacity: 0; animation: dt-line 0.6s ease forwards, dt-flow 1.2s linear infinite; }
+@keyframes dt-line { to { opacity: 1; } }
+@keyframes dt-flow { to { stroke-dashoffset: -16; } }
+.dt-app { opacity: 0; animation: dt-app 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes dt-app { to { opacity: 1; } }
+.dt-mark { background: radial-gradient(circle at 50% 35%, #1d3c42, #0b1416); box-shadow: 0 0 0 1px rgb(158 234 244 / 0.3), 0 0 0 7px rgb(63 198 214 / 0.07), 0 0 30px rgb(63 198 214 / 0.35); animation: dt-pulse 2.4s ease-in-out infinite; }
+@keyframes dt-pulse { 50% { box-shadow: 0 0 0 1px rgb(158 234 244 / 0.4), 0 0 0 11px rgb(63 198 214 / 0.05), 0 0 40px rgb(63 198 214 / 0.5); } }
+.dt-x { display: grid; place-items: center; width: 28px; height: 26px; border-radius: 8px; color: rgb(255 255 255 / 0.7); background: rgb(0 0 0 / 0.25); }
+.dt-x:hover { color: #fff; background: rgb(0 0 0 / 0.45); }
+.dt-more { color: #fff; background: #151a1c; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 12px 30px -10px rgb(0 0 0 / 0.8); animation: ext-acts 0.18s ease both; }
+.dt-more:hover { background: #1c2326; }
+.dt-title { font-family: "Instrument Serif", Georgia, serif; font-size: 25px; line-height: 1.05; letter-spacing: -0.005em; color: #f4f6f7; }
+.dt-btn { flex: 1; white-space: nowrap; padding: 0 14px; height: 40px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: #fff; background: #151a1c; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07); transition: background 0.15s, transform 0.15s; }
+.dt-btn:hover { background: #1d2427; }
+.dt-btn-main { flex: 1.5; color: #04181b; background: #3fc6d6; box-shadow: none; }
+.dt-btn-main:hover { background: #5cd3e1; }
+.dt-btn:active { transform: scale(0.98); }
+html[data-anim="off"] .dt-planet, html[data-anim="off"] .dt-mark, html[data-anim="off"] .dt-line { animation: none; opacity: 1; }
+.dt-win { border-radius: 12px; background: #eef2f8; box-shadow: 0 18px 40px -16px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.1); font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; animation: cw-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both; }
+.dt-set { box-shadow: 0 0 0 2px #eef2f8, 0 0 0 4px #3fc6d6; animation: dt-ring 2.4s ease-in-out 1s infinite; }
+@keyframes dt-ring { 50% { box-shadow: 0 0 0 2px #eef2f8, 0 0 0 6px rgb(63 198 214 / 0.55); } }
+.dt-cursor { filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35)); animation: dt-cur 2.4s ease-in-out 1s infinite; }
+@keyframes dt-cur { 0%, 100% { transform: translate(6px, 6px); } 45%, 60% { transform: none; } 52% { transform: scale(0.88); } }
+/* comet's light / dark / device bar */
+.cw-seg { background: rgb(14 16 18 / 0.85); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09); color: rgb(255 255 255 / 0.75); backdrop-filter: blur(10px); transition: background 0.15s; }
+button.cw-seg:hover { color: #fff; background: rgb(24 27 30 / 0.9); }
+button.cw-seg[data-on] { color: #3fc6d6; }
+.cw-seg-btn { color: rgb(255 255 255 / 0.7); transition: background 0.15s, color 0.15s; }
+.cw-seg-btn:hover { color: #fff; }
+.cw-seg-btn[data-on] { color: #3fc6d6; background: rgb(63 198 214 / 0.1); box-shadow: inset 0 0 0 1px rgb(63 198 214 / 0.25); }
+/* the looks under the profile pictures */
+.cw-look { position: relative; width: 116px; border-radius: 16px; padding: 4px; background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); animation: cw-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) both; transition: transform 0.2s, box-shadow 0.2s, background 0.2s; }
+.cw-look:hover { transform: translateY(-3px); background: rgb(255 255 255 / 0.07); }
+.cw-look[data-on] { background: rgb(63 198 214 / 0.1); box-shadow: inset 0 0 0 1.5px #3fc6d6, 0 12px 30px -14px rgb(63 198 214 / 0.6); }
+.cw-look-pic { position: relative; display: block; height: 66px; overflow: hidden; border-radius: 12px; }
+.cw-look-pic img { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.cw-look-pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); background: linear-gradient(180deg, transparent 55%, rgb(0 0 0 / 0.35)); }
+.cw-look-name { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 0 3px; font-size: 12px; font-weight: 500; color: rgb(255 255 255 / 0.6); }
+.cw-look[data-on] .cw-look-name { color: #fff; }
+.cw-look[data-on] .cw-look-name svg { color: #3fc6d6; }

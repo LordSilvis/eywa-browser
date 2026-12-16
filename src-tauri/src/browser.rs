@@ -731,8 +731,17 @@ impl Browser {
                             // the same file twice (installer (1), (2) …): match by where it's saved, else the oldest one still running
                             let by_path = path.as_ref().and_then(|p| log.iter().position(|e| e["state"] == "running" && e["path"] == serde_json::json!(p)));
                             let i = by_path.or_else(|| log.iter().rposition(|e| e["url"] == url.as_str() && e["state"] == "running"));
+                            // the url changed on the way (a redirect): the file's name still tells which one it was
+                            let name = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string());
+                            let i = i.or_else(|| name.as_ref().and_then(|n| log.iter().rposition(|e| e["state"] == "running" && e["name"].as_str() == Some(n.as_str()))));
                             if let Some(e) = i.and_then(|i| log.get_mut(i)) {
                                 e["state"] = serde_json::json!(if success { "done" } else { "failed" });
+                                if success {
+                                    if let Some(t) = e["total"].as_u64().filter(|t| *t > 0).or_else(|| e["got"].as_u64()) {
+                                        e["got"] = serde_json::json!(t);
+                                        e["total"] = serde_json::json!(t);
+                                    }
+                                }
                                 if let Some(p) = path {
                                     e["path"] = serde_json::json!(p);
                                 }

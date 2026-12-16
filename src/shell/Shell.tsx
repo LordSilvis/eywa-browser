@@ -17,7 +17,7 @@ import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download,
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { DevTools, type Dock } from "./DevTools";
-import { menuHeight, pageMenu, type PageTarget } from "@/lib/pagemenu";
+import { menuHeight, pageMenu, translateUrl, type PageTarget } from "@/lib/pagemenu";
 import { privateWindow } from "@/lib/privateWindow";
 import { CORNER_PX, customOf, FLUSH, showTool, type Custom } from "@/lib/custom";
 import * as L from "lucide-react";
@@ -26,7 +26,7 @@ import { CometMark, Favicon } from "@/lib/ui";
 import { Sky } from "@/pages/Welcome";
 import { IAmbient, IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
 import { WsIcon } from "@/lib/workspace";
-import { Omnibox } from "./Omnibox";
+import { cometLook, Omnibox } from "./Omnibox";
 import { TabList } from "./TabList";
 import { TabStrip } from "./TabStrip";
 import { MENU_FLY, MENU_W, Overlay } from "@/overlay/Overlay";
@@ -41,6 +41,10 @@ function loadPins(): string[] {
 }
 
 /** a short message in a small popup under the toolbar (alert() boxes don't work in the frame and got stuck) */
+type SpeechRec = { lang: string; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void };
+/** a little "Link copied" above a button */
+const toastAt = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y + 34), w: 150, h: 38 }).catch(() => {});
+
 function note(text: string) {
   const w = 360;
   openPanel({ kind: "note", text }, new DOMRect(Math.max(8, window.innerWidth / 2 - w / 2), 44, w, 0), w, 120, "left");
@@ -72,6 +76,9 @@ export function Shell() {
   // pinned tabs show in every workspace (like zen's essentials)
   const tabs = allTabs.filter((t) => t.pinned || t.workspace === ws.id);
   const tab = allTabs.find((t) => t.id === active) ?? null;
+  // for handlers set up once (the right-click "ask 4how"): the tab and assistant right now
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   const tabsRef = useRef(allTabs);
   tabsRef.current = allTabs;
   const activeRef = useRef(active);
@@ -129,6 +136,8 @@ export function Shell() {
   const runRef = useRef<((name: string) => unknown) | null>(null);
   const aiId = customOf(settings).ai;
   const ai = ASSISTANTS.find((a) => a.id === aiId) ?? null;
+  const aiRef = useRef(ai);
+  aiRef.current = ai;
   // a question from the address bar ("ask your assistant"): the assistant opens beside the page with it
   const [aiAsk, setAiAsk] = useState<string | null>(null);
   useEffect(() => {
@@ -150,7 +159,12 @@ export function Shell() {
   useEffect(() => {
     if (!aiOpen || ai?.id !== "4how") return;
     const t = share4(tab);
-    const send = () => invoke("webpanel_page", { url: t?.url ?? "", title: t?.title ?? "" }).catch(() => {});
+    // the address and title right away, then the text the page shows (read by the browser itself, so pages behind a
+    // login work too). the page needs a moment to build itself first
+    const send = () => {
+      invoke("webpanel_page", { url: t?.url ?? "", title: t?.title ?? "" }).catch(() => {});
+      if (t) invoke("webpanel_read").catch(() => {});
+    };
     send();
     // the panel may still be loading (first open, or a new question from the address bar): tell it again
     const a = setTimeout(send, 1500);
@@ -354,10 +368,18 @@ export function Shell() {
     const a = on<Extension[]>("extensions", setExts);
     const f = () => setPins(loadPins());
     window.addEventListener("storage", f);
-    const b = on<{ type: string; id?: string; page?: string; name?: string }>("overlay-msg", (m) => {
+    const b = on<{ type: string; id?: string; page?: string | boolean; name?: string; q?: string }>("overlay-msg", (m) => {
       if (m.type === "pins") f();
       if (m.type === "run" && m.name) runRef.current?.(m.name);
       if (m.type === "assistant") setAiOpen((o) => !o);
+      // "ask 4how about this" from the right-click menu: 4how opens beside the page with the question
+      if (m.type === "ask" && m.q) {
+        const q = encodeURIComponent(m.q.slice(0, 400));
+        const pg = m.page && tabRef.current && /^https?:\/\//.test(tabRef.current.url) && !tabRef.current.private ? `&url=${encodeURIComponent(tabRef.current.url)}&title=${encodeURIComponent(tabRef.current.title ?? "")}` : "";
+        // in the sidebar when 4how is your assistant, otherwise 4how's page in a new tab
+        if (aiRef.current?.id === "4how") window.dispatchEvent(new CustomEvent("eywa-ask", { detail: `https://eywa.lol/ask?q=${q}${pg}` }));
+        else invoke("tab_new", { url: `https://eywa.lol/ask?q=${q}${pg}` });
+      }
       if (m.type === "find") setFinding(true);
       if (m.type === "ext-open" && m.id) {
         const r = document.getElementById("ext-btn")?.getBoundingClientRect() ?? new DOMRect(window.innerWidth - 60, 40, 30, 30);
@@ -540,7 +562,7 @@ export function Shell() {
           // like other browsers: the star saves it and opens a little "edit bookmark" box (name, remove)
           if (!tab || !tab.url.startsWith("http")) return;
           const star = document.getElementById("star-btn");
-          const show = () => star && openPanel({ kind: "bookmark", url: tab.url, title: tab.title }, star, 360, 214);
+          const show = () => star && openPanel({ kind: "bookmark", url: tab.url, title: tab.title }, star, 560, 250);
           return invoke<{ url: string }[]>("bookmarks").then((all) => (all.some((b) => b.url === tab.url) ? show() : invoke("bookmark_toggle", { url: tab.url, title: tab.title }).then(show)));
         }
         case "screenshot":
@@ -711,6 +733,29 @@ export function Shell() {
   );
 
   const eqOn = !!(custom as { eq?: { on?: boolean } }).eq?.on;
+  // eywa's own look and comet: comet's toolbar (a mic, the page tools inside the address bar, a labelled Assistant button)
+  const cometBar = cometLook(custom.style);
+  const web = !!tab?.url.startsWith("http");
+  const darkSites = settings?.site_theme === "dark";
+  // talking into the address bar (only where windows' speech service is there; hidden otherwise)
+  const canTalk = typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  const [talking, setTalking] = useState(false);
+  const talk = () => {
+    if (talking) return;
+    const w = window as unknown as { SpeechRecognition?: new () => SpeechRec; webkitSpeechRecognition?: new () => SpeechRec };
+    const C = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!C) return;
+    const r = new C();
+    r.lang = navigator.language || "en-US";
+    r.onresult = (e) => {
+      const said = e.results[0]?.[0]?.transcript?.trim();
+      if (said) invoke("go", { input: said });
+    };
+    r.onend = () => setTalking(false);
+    r.onerror = () => setTalking(false);
+    setTalking(true);
+    r.start();
+  };
   // brave's own toolbar: the bookmark button left of the address bar, the shield inside it on the right
   const braveBar = (custom.style ?? custom.browser) === "brave";
   const starBtn = showTool(custom, "star") && (
@@ -726,7 +771,7 @@ export function Shell() {
           {torUp?.ready ? null : <L.LoaderCircle size={12} strokeWidth={2.6} className="animate-spin" />} Tor
         </span>
       )}
-      {tab?.url.startsWith("http") && (
+      {tab?.url.startsWith("http") && !cometBar && (
         <button className="ib !h-7 !w-7" title="Share this page" onClick={toggle("share", 300, 444, { url: tab.url, title: tab.title })}>
           <L.Share2 size={15} strokeWidth={1.75} />
         </button>
@@ -757,6 +802,28 @@ export function Shell() {
           <IReader size={16} />
         </button>
       )}
+      {cometBar && web && (
+        <button className="ib !h-7 !w-7" title="Site settings" onClick={toggle("shields", 340, 470)}>
+          <L.SlidersHorizontal size={15} strokeWidth={1.75} />
+        </button>
+      )}
+      {cometBar && (
+        <button className={`ib !h-7 !w-7 ${darkSites ? "on-state" : ""}`} title={darkSites ? "Websites dark: on" : "Make websites dark"} onClick={() => setSettings({ site_theme: darkSites ? "auto" : "dark" })}>
+          <L.Moon size={15} strokeWidth={1.75} fill={darkSites ? "currentColor" : "none"} />
+        </button>
+      )}
+      {cometBar && web && (
+        <button
+          className="ib !h-7 !w-7"
+          title="Copy link"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            void navigator.clipboard.writeText(tab!.url).then(() => toastAt("Link copied", r.left + r.width / 2, r.top));
+          }}
+        >
+          <L.Link size={15} strokeWidth={1.75} />
+        </button>
+      )}
       {braveBar ? shieldsBtn : starBtn}
     </>
   );
@@ -772,6 +839,11 @@ export function Shell() {
       <button className="ib" title={tab?.loading ? "Stop" : "Reload (Ctrl+R)"} onClick={() => invoke("nav", { id: active, action: tab?.loading ? "stop" : "reload" })}>
         {tab?.loading ? <IStop /> : <IReload />}
       </button>
+      {cometBar && canTalk && (
+        <button className={`ib ${talking ? "on-state" : ""}`} title={talking ? "Listening…" : "Search by voice"} onClick={talk}>
+          <L.Mic size={17} strokeWidth={1.8} />
+        </button>
+      )}
       {settings?.show_home && (
         <button className="ib" title="Home" onClick={() => invoke("go", { input: "eywa://newtab" })}>
           <IHome />
@@ -791,7 +863,12 @@ export function Shell() {
         </div>
       )}
       {!braveBar && shieldsBtn}
-      {showTool(custom, "assistant") && (
+      {cometBar && web && trRef.current && (
+        <button className="ib" title="Translate this page" onClick={() => invoke("go", { input: translateUrl(tab!.url, trRef.current!) })}>
+          <L.Languages size={17} strokeWidth={1.8} />
+        </button>
+      )}
+      {showTool(custom, "assistant") && !cometBar && (
         <button className={`ib ai-btn ${aiOpen ? "on-state" : ""}`} title="Assistant" onClick={() => setAiOpen(!aiOpen)}>
           {braveBar ? <L.Sparkles size={18} strokeWidth={1.75} /> : <CometMark size={19} />}
         </button>
@@ -829,6 +906,15 @@ export function Shell() {
         <button className="update-btn ml-0.5 flex h-7 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold" title={update.ready ? `Eywa ${update.version} is downloaded` : `Eywa ${update.version} is out`} onClick={toggle("update", 340, 420, { update })}>
           <IUpdate size={15} /> Update
         </button>
+      )}
+      {cometBar && showTool(custom, "assistant") && (
+        <>
+          <span className="mx-1 h-5 w-px bg-fg/15" />
+          <button className={`assist-btn ${aiOpen ? "on" : ""}`} title="Assistant (Ctrl+Shift+A)" onClick={() => setAiOpen(!aiOpen)}>
+            {aiOpen ? <L.X size={16} strokeWidth={2} /> : <L.MessageCircle size={16} strokeWidth={1.9} />}
+            Assistant
+          </button>
+        </>
       )}
       <button className="ib mr-1.5" title="Menu" onClick={toggle("menu", MENU_W + MENU_FLY, Math.min(892, window.innerHeight - 56))}>
         <IMenu size={19} />

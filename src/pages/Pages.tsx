@@ -1,3 +1,4 @@
+import { CometSky } from "@/lib/space";
 // our own pages, opened in tabs as eywa://<page>
 import { useEffect } from "react";
 import * as L from "lucide-react";
@@ -63,8 +64,10 @@ const LIBRARY = [
 export function PageShell({ title, sub, right, children, search }: { title: string; sub?: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; search?: { value: string; set: (v: string) => void; placeholder: string } }) {
   const here = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];
   return (
-    <div className="min-h-screen" style={{ background: "var(--strip)" }}>
-      <header className="sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ background: "var(--strip)", borderColor: "var(--line)" }}>
+    <div className="lib-page relative min-h-screen" style={{ background: "var(--strip)" }}>
+      {/* comet's sky behind the library, a different mood on every page */}
+      <CometSky className="comet-sky-faint !fixed" />
+      <header className="lib-head sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ background: "var(--strip)", borderColor: "var(--line)" }}>
         <p className="flex w-[250px] shrink-0 items-center gap-2.5">
           <CometMark size={22} />
           <span className="text-[19px] font-semibold tracking-[-0.01em]">{title}</span>

@@ -687,6 +687,8 @@ mod imp {
                             crate::popup_message(&app, &b, id, &src, &m);
                         } else if m.len() < 24000 && m.contains("\"__eywa\":\"dl\"") {
                             crate::dl_message(&app, &b, &m);
+                        } else if m.len() < 60000 && m.contains("\"__eywa\":\"pagetext\"") {
+                            crate::pagetext_message(&app, id, &m);
                         } else if m.len() < 200 && m.contains("\"__eywa\":\"adwall\"") {
                             crate::adwall_message(&app, &b, id, &src);
                         }
@@ -1231,25 +1233,43 @@ mod imp {
 
     fn page_html(url: &str, host: &str, title: &str, text: &str, button: &str) -> String {
         let (bg, fg, accent) = crate::THEME_COLORS.lock().clone();
+        // "search with 4how" for the address (a typo like eywa.lo finds the real site)
+        let ask = format!("https://eywa.lol/ask?q={}", url::form_urlencoded::byte_serialize(host.as_bytes()).collect::<String>());
         format!(
-            r##"<!doctype html><html><head><meta charset="utf-8"><title>{host}</title><style>
+            r##"<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>{host}</title><style>
 :root{{--bg:{bg};--fg:{fg};--accent:{accent}}}
-html,body{{height:100%;margin:0}}body{{background:var(--bg);color:rgb(var(--fg));font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
-.box{{max-width:520px;padding:32px}}svg{{display:block;margin-bottom:22px}}h1{{font-size:26px;font-weight:600;margin:0 0 10px}}
-h1{{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:44px;letter-spacing:-.02em;line-height:1.05}}
+html,body{{height:100%;margin:0;overflow:hidden}}
+body{{background:radial-gradient(48% 55% at 18% 34%,rgba(46,112,120,.5),transparent 70%),radial-gradient(40% 45% at 38% 78%,rgba(24,66,72,.5),transparent 72%),radial-gradient(38% 38% at 90% 92%,rgba(92,92,52,.38),transparent 70%),linear-gradient(160deg,#0d1b1e 0%,#070b0c 45%,#030404 100%);color:rgb(var(--fg));font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;align-items:center;justify-content:center}}
+/* comet's sky, all still (it costs nothing): stars, a planet low on the right with its lit rim, one orbit */
+.stars{{position:fixed;inset:0;pointer-events:none;opacity:.55;background-image:radial-gradient(1.2px 1.2px at 12% 22%,#fff 60%,transparent),radial-gradient(1px 1px at 28% 64%,#fff 60%,transparent),radial-gradient(1.4px 1.4px at 44% 12%,#fff 60%,transparent),radial-gradient(1px 1px at 63% 38%,#fff 60%,transparent),radial-gradient(1.3px 1.3px at 78% 18%,#fff 60%,transparent),radial-gradient(1px 1px at 88% 52%,#fff 60%,transparent),radial-gradient(1px 1px at 8% 82%,#fff 60%,transparent),radial-gradient(1.2px 1.2px at 52% 86%,#fff 60%,transparent),radial-gradient(1px 1px at 35% 40%,#fff 60%,transparent),radial-gradient(1px 1px at 70% 72%,#fff 60%,transparent)}}
+.planet{{position:fixed;right:-120px;bottom:-200px;width:540px;height:540px;border-radius:50%;pointer-events:none;background:radial-gradient(75% 60% at 30% 100%,#c2571f 0%,#9c3b16 30%,rgba(120,40,20,0) 62%),radial-gradient(60% 70% at 100% 42%,rgba(0,0,0,.92) 0%,rgba(0,0,0,.6) 40%,transparent 70%),radial-gradient(90% 80% at 34% 18%,#5a1d17 0%,#3c1311 45%,#260b0a 75%,#170606 100%);box-shadow:inset 0 0 0 1px rgba(255,170,130,.08),inset 6px 8px 30px rgba(255,150,110,.08),0 30px 80px -30px rgba(200,80,30,.35)}}
+.vig{{position:fixed;inset:0;pointer-events:none;background:radial-gradient(110% 90% at 40% 50%,transparent 50%,rgba(0,0,0,.6) 100%),linear-gradient(200deg,rgba(0,0,0,.45),transparent 40%)}}
+.grain{{position:fixed;inset:0;pointer-events:none;opacity:.45;mix-blend-mode:soft-light;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.15' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1.6 0 0 0 -.3 0 1.6 0 0 -.3 0 0 1.6 0 -.3 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E") 0 0/220px}}
+.orbit{{position:fixed;inset:0;pointer-events:none}}
+.box{{position:relative;max-width:540px;padding:32px;animation:in .5s cubic-bezier(.16,1,.3,1) both}}@keyframes in{{from{{opacity:0;transform:translateY(10px)}}}}
+svg.mark{{display:block;margin-bottom:22px}}
+h1{{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:48px;letter-spacing:-.02em;line-height:1.05;margin:0 0 12px}}
 p{{font-size:15px;line-height:1.6;color:rgb(var(--fg)/.65);margin:0 0 26px}}b{{color:rgb(var(--fg));font-weight:600}}
-a.btn{{display:inline-flex;align-items:center;gap:10px;background:rgb(var(--fg));color:var(--bg);text-decoration:none;font-weight:500;font-size:14px;padding:6px 18px 6px 6px;border-radius:999px}}
+.row{{display:flex;flex-wrap:wrap;gap:10px}}
+a.btn{{display:inline-flex;align-items:center;gap:10px;background:rgb(var(--fg));color:var(--bg);text-decoration:none;font-weight:500;font-size:14px;padding:6px 18px 6px 6px;border-radius:999px;transition:filter .15s,transform .15s}}
 a.btn i{{width:30px;height:30px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-style:normal;color:rgb(var(--fg))}}
-a.btn:hover{{filter:brightness(1.08)}}small{{display:block;margin-top:30px;font-size:12px;color:rgb(var(--fg)/.35);word-break:break-all}}
-.glow{{position:fixed;left:-10%;top:-30%;width:70%;height:80%;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 18%,transparent),transparent);pointer-events:none}}
-</style></head><body><div class="glow"></div><div class="box">
-<svg width="56" height="56" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7fa8f0" stop-opacity=".1"/><stop offset=".6" stop-color="#a5c8ff" stop-opacity=".8"/><stop offset="1" stop-color="#eef4ff"/></linearGradient><radialGradient id="g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#cfe0ff" stop-opacity=".8"/><stop offset="1" stop-color="#a5c8ff" stop-opacity="0"/></radialGradient></defs><path d="M4 60 L38.5 17 L45.5 23.5 Z" fill="url(#t)"/><path d="M15 62 L44 26 L46.5 28.2 Z" fill="url(#t)" opacity=".75"/><path d="M2 49 L35.8 17.6 L38 19.8 Z" fill="url(#t)" opacity=".75"/><circle cx="42" cy="20" r="14" fill="url(#g)"/><path d="M42 5 C43.3 16.2 45.8 18.7 57 20 C45.8 21.3 43.3 23.8 42 35 C40.7 23.8 38.2 21.3 27 20 C38.2 18.7 40.7 16.2 42 5 Z" fill="#fff"/></svg>
-<h1>{title}</h1><p>{text}</p><a class="btn" href="{href}"><i>&#8635;</i>{button}</a><small>{shown}</small></div></body></html>"##,
+a.btn:hover{{filter:brightness(1.08)}}a.btn:active,a.ghost:active{{transform:scale(.97)}}
+a.ghost{{display:inline-flex;align-items:center;gap:8px;color:rgb(var(--fg)/.85);text-decoration:none;font-size:14px;padding:0 16px;height:42px;border-radius:999px;box-shadow:inset 0 0 0 1px rgb(var(--fg)/.16);transition:background .15s,transform .15s}}
+a.ghost:hover{{background:rgb(var(--fg)/.06)}}
+small{{display:block;margin-top:30px;font-size:12px;color:rgb(var(--fg)/.35);word-break:break-all}}
+</style></head><body><div class="stars"></div><div class="planet"></div><div class="vig"></div><div class="grain"></div>
+<svg class="orbit" viewBox="0 0 940 640" preserveAspectRatio="xMidYMid slice" fill="none"><defs><linearGradient id="o1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3fc6d6" stop-opacity="0"/><stop offset=".35" stop-color="#3fc6d6" stop-opacity=".55"/><stop offset="1" stop-color="#3fc6d6" stop-opacity="0"/></linearGradient><linearGradient id="o2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5a4e" stop-opacity=".6"/><stop offset=".55" stop-color="#ff5a4e" stop-opacity="0"/></linearGradient><linearGradient id="o3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8c86a" stop-opacity="0"/><stop offset=".45" stop-color="#d9d36a" stop-opacity=".55"/><stop offset="1" stop-color="#e8c86a" stop-opacity="0"/></linearGradient></defs><ellipse cx="470" cy="250" rx="660" ry="92" stroke="url(#o1)" stroke-width="1.1" transform="rotate(-6 470 250)"/><ellipse cx="300" cy="470" rx="260" ry="118" stroke="url(#o2)" stroke-width="1.1" transform="rotate(8 300 470)"/><ellipse cx="720" cy="430" rx="320" ry="130" stroke="url(#o3)" stroke-width="1.1" transform="rotate(-24 720 430)"/></svg>
+<div class="box">
+<svg class="mark" width="56" height="56" viewBox="0 0 64 64"><defs><linearGradient id="t" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7fa8f0" stop-opacity=".1"/><stop offset=".6" stop-color="#a5c8ff" stop-opacity=".8"/><stop offset="1" stop-color="#eef4ff"/></linearGradient><radialGradient id="g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#cfe0ff" stop-opacity=".8"/><stop offset="1" stop-color="#a5c8ff" stop-opacity="0"/></radialGradient></defs><path d="M4 60 L38.5 17 L45.5 23.5 Z" fill="url(#t)"/><path d="M15 62 L44 26 L46.5 28.2 Z" fill="url(#t)" opacity=".75"/><path d="M2 49 L35.8 17.6 L38 19.8 Z" fill="url(#t)" opacity=".75"/><circle cx="42" cy="20" r="14" fill="url(#g)"/><path d="M42 5 C43.3 16.2 45.8 18.7 57 20 C45.8 21.3 43.3 23.8 42 35 C40.7 23.8 38.2 21.3 27 20 C38.2 18.7 40.7 16.2 42 5 Z" fill="#fff"/></svg>
+<h1 data-t>{title}</h1><p data-t>{text}</p><div class="row"><a class="btn" href="{href}"><i>&#8635;</i><span data-t>{button}</span></a><a class="ghost" href="{ask}"><svg width="16" height="16" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11.5" fill="#34c3d6"/><path d="M16 8.6c.5 3.9 1.7 5.6 5.6 6.2-3.9.6-5.1 2.3-5.6 6.2-.5-3.9-1.7-5.6-5.6-6.2 3.9-.6 5.1-2.3 5.6-6.2Z" fill="#fff"/></svg><span data-t>Search with 4how</span></a></div><small>{shown}</small></div>
+<script>(function(){{if(!/^de/i.test(navigator.language||''))return;var D={{"Can't find this site":"Seite nicht gefunden","You're offline":"Du bist offline","This site took too long":"Die Seite hat zu lange gebraucht","Can't connect":"Keine Verbindung","The connection broke off":"Die Verbindung ist abgebrochen","This connection isn't safe":"Diese Verbindung ist nicht sicher","Too many redirects":"Zu viele Weiterleitungen","This page didn't load":"Die Seite hat nicht geladen","This page froze":"Die Seite hängt","This page crashed":"Die Seite ist abgestürzt","Try again":"Nochmal versuchen","Reload":"Neu laden","Search with 4how":"Mit 4how suchen","No server answers for ":"Kein Server antwortet für ",". Check the address for typos.":". Prüf die Adresse auf Tippfehler.","Your computer isn't connected to the internet. Check your Wi-Fi or cable.":"Dein Computer ist nicht mit dem Internet verbunden. Prüf dein WLAN oder Kabel."," didn't answer in time.":" hat nicht rechtzeitig geantwortet."," refused the connection.":" hat die Verbindung abgelehnt.","The connection to ":"Die Verbindung zu "," was interrupted.":" wurde unterbrochen."," sent a broken or wrong security certificate. Someone could be reading along, so eywa stopped here.":" hat ein kaputtes oder falsches Sicherheitszertifikat geschickt. Jemand könnte mitlesen, deshalb hat Eywa hier gestoppt."," keeps sending Eywa somewhere else. Clearing its cookies may help.":" schickt Eywa immer woandershin. Die Cookies der Seite zu löschen kann helfen.","Something went wrong while opening ":"Beim Öffnen von ","Something inside ":"Etwas in "," went wrong and the page closed. Your other tabs are fine.":" ist schiefgelaufen und die Seite wurde geschlossen. Deine anderen Tabs sind okay."," stopped answering. Reloading it usually helps.":" antwortet nicht mehr. Neu laden hilft meistens."}};document.documentElement.lang='de';document.querySelectorAll('[data-t]').forEach(function(el){{el.childNodes.forEach(function(n){{if(n.nodeType===3){{var t=n.nodeValue;if(D[t]!=null)n.nodeValue=D[t];else if(D[t.trim()]!=null)n.nodeValue=D[t.trim()]}}}})}});var p=document.querySelector('p[data-t]');if(p&&/^Beim Öffnen von /.test(p.firstChild&&p.firstChild.nodeValue||'')&&p.lastChild&&p.lastChild.nodeType===3)p.lastChild.nodeValue=' ist etwas schiefgelaufen.'}})();</script>
+</body></html>"##,
             host = esc(host),
             button = button,
             title = title,
             text = text,
             href = esc(url),
+            ask = esc(&ask),
             shown = esc(url),
         )
     }

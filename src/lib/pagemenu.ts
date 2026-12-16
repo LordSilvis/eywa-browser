@@ -17,6 +17,7 @@ export function pageMenu(t: PageTarget): MenuItem[] {
       { id: "link-qr", label: "QR code for this link" },
       { id: "link-save", label: "Save link as…" },
       { id: "link-copy", label: "Copy link address" },
+      { id: "ask-link", label: "Summarize link with 4how" },
       "sep",
     );
   }
@@ -47,10 +48,10 @@ export function pageMenu(t: PageTarget): MenuItem[] {
     out.push("sep");
   } else if (sel) {
     const short = sel.length > 24 ? `${sel.slice(0, 24)}…` : sel;
-    out.push({ id: "copy", label: "Copy", keys: "Ctrl+C" }, { id: "search", label: `Search for “${short}”` }, "sep");
+    out.push({ id: "copy", label: "Copy", keys: "Ctrl+C" }, { id: "search", label: `Search for “${short}”` }, { id: "ask-sel", label: "Ask 4how about this" }, { id: "ask-explain", label: "Explain with 4how" }, "sep");
   }
   if (!t.link && !t.src && !sel && !t.editable) {
-    out.push({ id: "back", label: "Back", keys: "Alt+←" }, { id: "forward", label: "Forward", keys: "Alt+→" }, { id: "reload", label: "Reload", keys: "Ctrl+R" }, "sep", { id: "reader", label: "Reader mode" }, { id: "split", label: "Split view" }, { id: "page-qr", label: "QR code for this page" }, ...(t.translate && /^https?:/.test(t.page) ? [{ id: "translate", label: `Translate to ${langName(t.translate)}` }] : []), { id: "shot", label: "Screenshot of the page", keys: "Ctrl+Shift+S" }, { id: "print", label: "Print…", keys: "Ctrl+P" }, "sep");
+    out.push({ id: "back", label: "Back", keys: "Alt+←" }, { id: "forward", label: "Forward", keys: "Alt+→" }, { id: "reload", label: "Reload", keys: "Ctrl+R" }, "sep", { id: "ask-page", label: "Summarize page with 4how" }, { id: "reader", label: "Reader mode" }, { id: "split", label: "Split view" }, { id: "page-qr", label: "QR code for this page" }, ...(t.translate && /^https?:/.test(t.page) ? [{ id: "translate", label: `Translate to ${langName(t.translate)}` }] : []), { id: "shot", label: "Screenshot of the page", keys: "Ctrl+Shift+S" }, { id: "print", label: "Print…", keys: "Ctrl+P" }, "sep");
   }
   out.push({ id: "inspect", label: "Inspect", keys: "F12" });
   return out;

@@ -1453,6 +1453,12 @@ async fn overlay_fit(wv: Webview, app: AppHandle, b: B<'_>, h: f64) -> R<()> {
         if (fit - r.h).abs() < 1.0 {
             return Ok(());
         }
+        // the address bar's list: the layer only grows while it's open. every resize re-lays out all of the
+        // window's webviews, and shrinking it on each key (3 rows, 9 rows, 6 …) made typing in the bar lag.
+        // the card inside is as tall as its rows, the rest of the layer is see-through
+        if fit < r.h && PANEL.lock()["kind"] == "suggest" {
+            return Ok(());
+        }
         r.h = fit;
     }
     place_overlay(&app, &b, false);
@@ -3317,6 +3323,78 @@ async fn webpanel_page(wv: Webview, app: AppHandle, url: String, title: String) 
     Ok(())
 }
 
+/// the request for the open page's text (tab, one-time word, when). only an answer from that tab with that word,
+/// within a few seconds, goes on to 4how
+static PAGE_ASK: Lazy<Mutex<Option<(u32, String, std::time::Instant)>>> = Lazy::new(|| Mutex::new(None));
+
+/// reads what the page you have open says (its text, what you selected, its headings and links) and hands it to
+/// 4how in the side panel. that way he can also read pages behind a login or ones that build themselves with
+/// javascript, which his server can't open. never for private tabs, and only when the panel is 4how on eywa.lol
+#[tauri::command]
+async fn webpanel_read(wv: Webview, app: AppHandle, b: B<'_>) -> R<()> {
+    guard(&wv)?;
+    let on_eywa = app.get_webview("webpanel").and_then(|p| p.url().ok()).map(|u| u.scheme() == "https" && matches!(u.host_str(), Some("eywa.lol" | "www.eywa.lol"))).unwrap_or(false);
+    if !on_eywa {
+        return Ok(());
+    }
+    let (id, private) = {
+        let g = b.inner.lock();
+        let Some(id) = g.active else { return Ok(()) };
+        (id, g.tabs.iter().find(|t| t.id == id).map(|t| t.private).unwrap_or(true))
+    };
+    if private {
+        return Ok(());
+    }
+    let Some(tab) = app.get_webview(&browser::label(id)) else { return Ok(()) };
+    if !tab.url().map(|u| matches!(u.scheme(), "http" | "https")).unwrap_or(false) {
+        return Ok(());
+    }
+    let mut raw = [0u8; 12];
+    let _ = getrandom::getrandom(&mut raw);
+    let word: String = raw.iter().map(|x| format!("{x:02x}")).collect();
+    *PAGE_ASK.lock() = Some((id, word.clone(), std::time::Instant::now()));
+    let _ = tab.eval(&PAGE_TEXT_JS.replace("__WORD__", &word));
+    Ok(())
+}
+
+/// runs in the open page: the main text (without menus, footers and scripts), the selection, headings and links
+const PAGE_TEXT_JS: &str = r#"(function(){try{var W=window.chrome&&chrome.webview;if(!W)return;
+var root=document.querySelector('article,main,[role=main]')||document.body;var c=root.cloneNode(true);
+c.querySelectorAll('script,style,noscript,svg,nav,footer,header,aside,iframe,form,[aria-hidden=true]').forEach(function(e){e.remove()});
+var text=(c.innerText||c.textContent||'').replace(/
+{3,}/g,'
+
+').trim();if(text.length<400)text=(document.body.innerText||'').trim();
+var heads=[].slice.call(document.querySelectorAll('h1,h2,h3')).slice(0,40).map(function(h){return h.tagName+': '+(h.innerText||'').trim().slice(0,140)}).filter(function(x){return x.length>4});
+var links=[].slice.call(document.querySelectorAll('a[href]')).filter(function(a){var t=(a.innerText||'').trim();return t.length>3&&/^https?:/.test(a.href)}).slice(0,40).map(function(a){return (a.innerText||'').trim().slice(0,80)+' -> '+a.href.slice(0,200)});
+var d=document.querySelector('meta[name=description]');
+W.postMessage(JSON.stringify({__eywa:'pagetext',word:'__WORD__',url:location.href.slice(0,600),title:document.title.slice(0,200),desc:d?(d.content||'').slice(0,300):'',sel:String(getSelection()||'').slice(0,3000),heads:heads,links:links,text:text.slice(0,16000)}))}catch(e){}})();"#;
+
+/// the page's answer to webpanel_read: on to 4how in the side panel
+pub fn pagetext_message(app: &AppHandle, tab: u32, msg: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
+    if v["__eywa"] != "pagetext" {
+        return;
+    }
+    {
+        let mut ask = PAGE_ASK.lock();
+        let ok = ask.as_ref().is_some_and(|(t, w, at)| *t == tab && v["word"].as_str() == Some(w.as_str()) && at.elapsed().as_secs() < 8);
+        if !ok {
+            return;
+        }
+        *ask = None;
+    }
+    let Some(p) = app.get_webview("webpanel") else { return };
+    let on_eywa = p.url().map(|u| u.scheme() == "https" && matches!(u.host_str(), Some("eywa.lol" | "www.eywa.lol"))).unwrap_or(false);
+    if !on_eywa {
+        return;
+    }
+    let s = |k: &str, n: usize| v[k].as_str().unwrap_or("").chars().take(n).collect::<String>();
+    let list = |k: &str| v[k].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).take(40).map(|x| x.chars().take(300).collect::<String>()).collect::<Vec<_>>()).unwrap_or_default();
+    let data = serde_json::json!({ "url": s("url", 600), "title": s("title", 200), "desc": s("desc", 300), "sel": s("sel", 3000), "heads": list("heads"), "links": list("links"), "text": s("text", 16000) });
+    let _ = p.eval(&format!("window.__eywaPageText && window.__eywaPageText({data})"));
+}
+
 #[tauri::command]
 async fn webpanel_layout(wv: Webview, app: AppHandle, x: f64, y: f64, w: f64, h: f64) -> R<()> {
     guard(&wv)?;
@@ -4115,6 +4193,7 @@ pub fn run() {
             webpanel_show,
             webpanel_layout,
             webpanel_page,
+            webpanel_read,
             webpanel_hide,
             glance_open,
             glance_close,

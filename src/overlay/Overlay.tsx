@@ -1,7 +1,7 @@
 // the popup layer: a small see-through view rust places exactly where a popup should be, above the page.
 // the frame says what to draw ({kind: …}); clicks go back to the frame as "overlay-msg"
 import { IPuzzle, IShield } from "@/lib/icons";
-import { ASSISTANTS, AiIcon } from "@/lib/assistants";
+import { ASSISTANTS, AiIcon, FourhowMark } from "@/lib/assistants";
 import { FileIcon } from "@/lib/fileicon";
 import { PanelSpace, isNativeStyle, lookClass, useLooks } from "@/lib/space";
 import { Avatar } from "@/pages/Account";
@@ -465,7 +465,11 @@ function useFit(ref: React.RefObject<HTMLElement | null>, key: unknown) {
     const el = ref.current;
     if (!el) return;
     // scrollHeight is in css px: the popup window is in screen px (× the interface size)
-    const send = () => invoke("overlay_fit", { h: Math.ceil(el.scrollHeight * uiZoom()) + 2 }).catch(() => {});
+    // a box that was swapped for another one (its look loaded a moment later) must not shrink the layer to nothing
+    const send = () => {
+      if (!el.isConnected || el.scrollHeight < 24) return;
+      invoke("overlay_fit", { h: Math.ceil(el.scrollHeight * uiZoom()) + 2 }).catch(() => {});
+    };
     send();
     const ro = new ResizeObserver(send);
     ro.observe(el);
@@ -1249,6 +1253,10 @@ function PageMenu({ t }: { t: PageTarget }) {
     "link-qr": <L.QrCode size={15} />,
     "link-save": <L.Download size={15} />,
     "link-copy": <L.Link size={15} />,
+    "ask-link": <FourhowMark size={15} />,
+    "ask-sel": <FourhowMark size={15} />,
+    "ask-explain": <L.Lightbulb size={15} />,
+    "ask-page": <FourhowMark size={15} />,
     "src-tab": <L.ImageUp size={15} />,
     "src-save": <L.Download size={15} />,
     "src-copy": <L.Link size={15} />,
@@ -1328,6 +1336,16 @@ function PageMenu({ t }: { t: PageTarget }) {
         return invoke("tab_new", { url: `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(t.src)}` });
       case "search":
         return invoke("tab_new", { url: t.selection.trim().slice(0, 300) });
+      // 4how in the sidebar, with the question already asked
+      case "ask-sel":
+      case "ask-explain": {
+        const sel = t.selection.trim().slice(0, 300);
+        return invoke("overlay_msg", { msg: { type: "ask", q: id === "ask-explain" ? `Explain this simply: "${sel}"` : `What is "${sel}"?` } });
+      }
+      case "ask-link":
+        return invoke("overlay_msg", { msg: { type: "ask", q: `Summarize what's on ${t.link.slice(0, 300)}` } });
+      case "ask-page":
+        return invoke("overlay_msg", { msg: { type: "ask", q: "Summarize this page in a few short points", page: true } });
       case "back":
         return invoke("nav", { id: tab, action: "back" });
       case "forward":
@@ -2855,7 +2873,9 @@ function UpdatePanel({ version, notes, ready: ready0 = true, error }: { version:
   }), []);
   // the box takes the height of what's in it: long notes pushed "Restart now" out of the bottom (you couldn't update)
   const box = useRef<HTMLDivElement>(null);
-  useFit(box, `${busy}-${err}-${ready}-${notes?.length ?? 0}`);
+  const style = customOf(updSettings).style ?? "eywa";
+  // the look decides which box is drawn: measure again when it changes (the settings come in a moment later)
+  useFit(box, `${busy}-${err}-${ready}-${notes?.length ?? 0}-${updSettings ? style : "-"}`);
   const lines = (notes ?? "")
     .split("\n")
     .map((l) => l.replace(/^[-*•]\s*/, "").trim())
@@ -2871,7 +2891,7 @@ function UpdatePanel({ version, notes, ready: ready0 = true, error }: { version:
       setBusy(false);
     }
   };
-  const style = customOf(updSettings).style ?? "eywa";
+  if (!updSettings) return null;
   if (isNativeStyle(style)) return <NativeUpdate style={style} version={version} lines={lines} ready={ready} busy={busy} pct={pct} err={err} go={go} box={box} />;
   // comet look: a little sky at the top (stars, a comet passing, the lit rim of a planet, eywa's comet in a glass
   // orb), then the title, what's new in an inset panel like passkeys, and the white pill. colours from your theme
@@ -3189,45 +3209,42 @@ function EditBookmark({ url, title }: { url: string; title: string }) {
     if (b && name.trim() && name !== b.title) await invoke("bookmark_edit", { id: b.id, title: name.trim(), url: b.url });
     close();
   };
+  // like comet's: the site's icon on a black square, name and folder, done (teal) and remove
   return (
-    <div className="flex h-full flex-col p-4">
-      <div className="flex items-center gap-2">
-        <L.Star size={16} fill="currentColor" style={{ color: "var(--accent)" }} />
-        <p className="flex-1 text-[14.5px] font-semibold">{b ? "Bookmark saved" : "Saving…"}</p>
-        <button className="ib !h-7 !w-7" title="Close" onClick={() => close()}>
-          <L.X size={15} />
-        </button>
-      </div>
-      <div className="mt-3 flex items-center gap-3">
-        <span className="grid h-14 w-10 shrink-0 place-items-center">
-          <Favicon url={url} size={28} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => (setName(e.target.value), setTouched(true))}
-            onKeyDown={(e) => e.key === "Enter" && save()}
-            className="field h-9 w-full text-[13.5px]"
-            placeholder="Name"
-          />
-          <p className="mt-1 truncate px-1 text-[11.5px] text-fg/45">{url.replace(/^https?:\/\/(www\.)?/, "")}</p>
+    <div className="bm-edit flex h-full items-stretch gap-6 px-6 py-6">
+      <span className="bm-thumb grid shrink-0 place-items-center">
+        <Favicon url={url} size={26} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-[19px] font-semibold leading-tight">{b ? "Bookmark added" : "Saving…"}</p>
+          <button className="bm-x" title="Close" onClick={() => close()}>
+            <L.X size={20} />
+          </button>
         </div>
-      </div>
-      <div className="mt-auto flex items-center justify-end gap-2">
-        <button
-          className="btn"
-          disabled={!b}
-          onClick={async () => {
-            if (b) await invoke("bookmark_delete", { id: b.id });
-            close();
-          }}
-        >
-          Remove
-        </button>
-        <button className="btn primary" onClick={save}>
-          Done
-        </button>
+        <div className="bm-grid mt-4">
+          <span className="bm-label">Name</span>
+          <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setTouched(true))} onKeyDown={(e) => e.key === "Enter" && save()} className="bm-field" placeholder="Name" />
+          <span className="bm-label">Folder</span>
+          <span className="bm-field bm-select">
+            Bookmarks bar <L.ChevronDown size={16} className="text-fg/60" />
+          </span>
+        </div>
+        <div className="mt-auto flex items-center justify-end gap-3 pt-5">
+          <button className="bm-done" onClick={save}>
+            Done
+          </button>
+          <button
+            className="bm-remove"
+            disabled={!b}
+            onClick={async () => {
+              if (b) await invoke("bookmark_delete", { id: b.id });
+              close();
+            }}
+          >
+            Remove
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 // eywa://settings — sections on the left like other browsers' settings
+import { CometSky } from "@/lib/space";
 import { IAmbient, IPuzzle, IShield } from "@/lib/icons";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
@@ -222,6 +223,8 @@ export function SettingsPage() {
       <Sec.Provider value={query ? "*" : sec}>
         <div className="settings-page relative min-h-screen" style={{ background: "var(--strip)" }}>
           <div aria-hidden className="settings-glow pointer-events-none absolute inset-x-0 top-0 h-[360px]" />
+          {/* comet's installer sky behind the whole page (fixed, so it stays while you scroll) */}
+          <CometSky className="comet-sky-faint !fixed" />
           {/* the bar across the top: title left, search in the middle (like comet) */}
           <header className="settings-head sticky top-0 z-20 flex h-[64px] items-center border-b px-6" style={{ borderColor: "var(--line)" }}>
             <p className="flex w-[250px] shrink-0 items-center gap-2.5">
@@ -274,7 +277,9 @@ export function SettingsPage() {
                 )}
               </nav>
             )}
-            <main data-searching={query ? "" : undefined} className="min-w-0 flex-1 px-10 pb-24 pt-8">
+            <main data-searching={query ? "" : undefined} className="relative min-w-0 flex-1 px-10 pb-24 pt-8">
+              {/* comet's quiet sky behind "you and eywa": a few still stars and a planet's glow (costs nothing) */}
+
               <SearchFilter query={query} dep={s} />
               <div id="settings-body" key={query ? "q" : sec} className="settings-body relative mx-auto max-w-[720px]">
                 {!query && INTRO[sec] && (
@@ -1760,9 +1765,9 @@ function Customize({ s, set }: P) {
             className={`flex flex-col justify-start rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
             style={c.style === st.id ? { borderColor: "var(--accent)" } : undefined}
           >
-            <StylePreview id={st.id} accent={st.set.accent ?? "#a5c8ff"} />
+            <StylePreview id={st.id} accent={st.set.accent ?? "#5fd6e4"} />
             <span className="mt-2.5 flex items-center gap-2 text-[13.5px] font-semibold" data-no-tr>
-              <StyleIcon id={st.id} accent={st.set.accent ?? "#a5c8ff"} />
+              <StyleIcon id={st.id} accent={st.set.accent ?? "#5fd6e4"} />
               {st.name}
             </span>
             <span className="mt-1 block text-[12px] text-fg/50">{st.hint}</span>

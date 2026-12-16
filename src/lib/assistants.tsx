@@ -27,12 +27,8 @@ export function AiIcon({ a, size }: { a: (typeof ASSISTANTS)[number]; size: numb
 }
 
 
-/** 4how's mark: a little blue disc with a 4 on it (drawn here, so it works offline too) */
+/** 4how's mark: a planet like comet's profile planets, in the colours of eywa's installer sky (teal, deep green,
+ * olive, a burnt orange), lit from the top left, with a thin orbit and his spark. bundled (public/4how-mark.svg) */
 export function FourhowMark({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" className="shrink-0" aria-hidden>
-      <circle cx="12" cy="12" r="11" fill="#a5c8ff" />
-      <path d="M13.6 5.5h2.2v8.1h1.9v1.9h-1.9v3h-2.2v-3H6.6v-1.7l6.4-8.3h.6Zm0 3.4-4.1 4.7h4.1V8.9Z" fill="#0b0d12" />
-    </svg>
-  );
+  return <img src="/4how-mark.svg" alt="" width={size} height={size} draggable={false} className="shrink-0 select-none" style={{ width: size, height: size }} />;
 }

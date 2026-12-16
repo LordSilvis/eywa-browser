@@ -458,13 +458,20 @@ function Backdrop({ planets: wantPlanets = true }: { planets?: boolean }) {
   );
   return (
     <div ref={root} aria-hidden className="pointer-events-none absolute inset-0">
-      {stars.map((st, i) => (
-        <span key={i} className="welcome-twinkle absolute rounded-full bg-white" style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s, animationDelay: `${st.d}s` }} />
+      {/* the stars twinkle in four groups: four animations instead of one per star (that kept old pcs busy) */}
+      {[0, 1, 2, 3].map((g) => (
+        <span key={g} className="welcome-twinkle absolute inset-0" style={{ animationDelay: `${g * 1.1}s` }}>
+          {stars
+            .filter((_, i) => i % 4 === g)
+            .map((st, i) => (
+              <span key={i} className="absolute rounded-full bg-white" style={{ left: `${st.x}%`, top: `${st.y}%`, width: st.s, height: st.s }} />
+            ))}
+        </span>
       ))}
       {planets && planet("-left-[180px] top-[18%] h-[420px] w-[420px]", "#0a1f36", "#2d86c4", "#5fb3e0", "rgba(110,180,255,0.5)", 40)}
       {planets && planet("-right-[200px] bottom-[-120px] h-[480px] w-[480px]", "#24123d", "#8a3fa8", "#d9805c", "rgba(230,140,200,0.4)", 26)}
       <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1600 900" preserveAspectRatio="none" fill="none">
-        <path d="M-40 820 C 300 430, 900 330, 1640 260" stroke="rgba(165,200,255,0.25)" strokeWidth="1.2" className="welcome-orbit" />
+        <path d="M-40 820 C 300 430, 900 330, 1640 260" stroke="rgba(95,214,228,0.25)" strokeWidth="1.2" className="welcome-orbit" />
         <path d="M420 900 C 260 620, 560 470, 860 520 S 1260 760, 1180 940" stroke="rgba(255,170,130,0.22)" strokeWidth="1.2" className="welcome-orbit" style={{ animationDelay: "0.4s" }} />
       </svg>
       {[
@@ -473,7 +480,7 @@ function Backdrop({ planets: wantPlanets = true }: { planets?: boolean }) {
         { l: "28%", t: "52%", d: 8, dur: 13 },
       ].map((st, i) => (
         <span key={i} className="welcome-streak absolute h-[2px] w-[240px]" style={{ left: st.l, top: st.t, animationDelay: `${st.d}s`, animationDuration: `${st.dur}s` }}>
-          <span className="absolute inset-0 rounded-full bg-gradient-to-r from-transparent via-[#a5c8ff]/40 to-white" />
+          <span className="absolute inset-0 rounded-full bg-gradient-to-r from-transparent via-[#5fd6e4]/40 to-white" />
           <span className="absolute -right-1.5 -top-[5px] h-3 w-3 rounded-full bg-white shadow-[0_0_14px_4px_rgba(190,215,255,0.9),0_0_40px_10px_rgba(120,160,255,0.45)]" />
         </span>
       ))}

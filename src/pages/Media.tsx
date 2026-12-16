@@ -124,7 +124,7 @@ export function MediaPage() {
         )}
 
         <div className="media-card relative mt-6 overflow-hidden rounded-[24px] px-7 pb-6 pt-7 sm:px-9">
-          <span aria-hidden className="pointer-events-none absolute -left-24 -top-28 h-64 w-64 rounded-full bg-[#a5c8ff]/[0.12] blur-3xl" />
+          <span aria-hidden className="pointer-events-none absolute -left-24 -top-28 h-64 w-64 rounded-full bg-[#5fd6e4]/[0.12] blur-3xl" />
           <span aria-hidden className="pointer-events-none absolute -bottom-32 -right-20 h-64 w-64 rounded-full bg-[#c9a2ff]/[0.08] blur-3xl" />
           <span aria-hidden className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/45 to-transparent" />
           <div className="flex items-center gap-5">
@@ -143,7 +143,7 @@ export function MediaPage() {
               </span>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate font-mono text-[11px] uppercase tracking-[0.2em] text-[#a5c8ff]/80" data-no-tr>
+              <p className="truncate font-mono text-[11px] uppercase tracking-[0.2em] text-[#5fd6e4]/80" data-no-tr>
                 {host}
               </p>
               <h1 className="serif mt-1 truncate text-[34px] leading-tight text-white" data-no-tr title={name}>
@@ -168,8 +168,8 @@ export function MediaPage() {
                   const r = e.currentTarget.getBoundingClientRect();
                   if (m && dur) m.currentTime = ((e.clientX - r.left) / r.width) * dur;
                 }}>
-                  <span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#6f92d6] via-[#a5c8ff] to-white" style={{ width: `${pct}%` }} />
-                  <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow-[0_0_12px_rgba(165,200,255,0.8)] transition-opacity group-hover:opacity-100" style={{ left: `${pct}%` }} />
+                  <span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#6f92d6] via-[#5fd6e4] to-white" style={{ width: `${pct}%` }} />
+                  <span className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow-[0_0_12px_rgba(95,214,228,0.8)] transition-opacity group-hover:opacity-100" style={{ left: `${pct}%` }} />
                 </div>
                 <div className="mt-2 flex justify-between font-mono text-[11.5px] text-white/45" data-no-tr>
                   <span>{time(cur)}</span>

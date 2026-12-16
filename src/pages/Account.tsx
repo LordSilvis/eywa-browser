@@ -20,6 +20,7 @@ const DOTS = ["#c9cfd4", "#22b8cf", "#e8846a", "#ffb3c8", "#ff5a5f", "#ffa94d", 
 export function Avatar({ p, size = 44 }: { p: Profile; size?: number }) {
   if (p.picture?.startsWith("preset:")) return <AvatarArt id={p.picture.slice(7)} size={size} />;
   if (p.picture) return <img src={p.picture} alt="" className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />;
+  if (!p.color && !p.name?.trim()) return <AvatarArt id="tide" size={size} />;
   const c = p.color ?? "#22b8cf";
   const letter = p.name?.trim()[0]?.toUpperCase();
   return (
@@ -49,6 +50,8 @@ export function AccountCard({ s, set, importRow }: { s: Settings; set: (p: Parti
   const [acct, setAcct] = useState<EywaAccount | null | undefined>(undefined);
   const [signIn, setSignIn] = useState<null | "login" | "signup">(null);
   const [note, setNote] = useState<string | null>(null);
+  const [linking, setLinking] = useState(false);
+  const [ways, setWays] = useState(false);
   useEffect(() => {
     invoke<SyncInfo>("sync_status").then(setSync).catch(() => {});
     invoke<EywaAccount | null>("account_get").then((a) => {
@@ -67,7 +70,8 @@ export function AccountCard({ s, set, importRow }: { s: Settings; set: (p: Parti
   }, []);
   return (
     <div className="flex flex-col gap-4">
-      <AccountHero acct={acct} sync={sync} note={note} onSignIn={setSignIn} />
+      {/* signed in: the big card with the account and sync. signed out: comet's one quiet row in the card below */}
+      {acct !== null && <AccountHero acct={acct} sync={sync} note={note} onSignIn={setSignIn} />}
 
       <div className="card divide-y divide-fg/10">
         <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => setEditing(true)}>
@@ -78,6 +82,34 @@ export function AccountCard({ s, set, importRow }: { s: Settings; set: (p: Parti
           </span>
           <L.ChevronRight size={17} className="text-fg/40" />
         </button>
+
+        {acct === null && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5">
+            <div className="min-w-0 flex-1 basis-[300px]">
+              <p className="text-[13.5px] font-medium">Get the most out of Eywa</p>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-fg/55">Sign in to eywa.lol to sync your bookmarks, themes and settings between your devices.</p>
+              {note && <p className="mt-2 rounded-lg bg-amber-400/10 px-2.5 py-1.5 text-[12px] text-amber-200 ring-1 ring-amber-300/20">{note}</p>}
+            </div>
+            <div className="relative flex items-center gap-1.5">
+              <button className="acct-teal" onClick={() => setLinking(true)}>
+                <CometMark size={14} /> Sign in to eywa.lol
+              </button>
+              <button className="ib" title="Other ways to sign in" onClick={() => setWays(!ways)}>
+                <L.ChevronDown size={16} />
+              </button>
+              {ways && (
+                <div className="pop pop-in absolute right-0 top-11 z-30 w-[240px] p-1.5" onMouseLeave={() => setWays(false)}>
+                  <button className="row w-full text-left text-[13px]" onClick={() => (setWays(false), setSignIn("login"))}>
+                    <L.LogIn size={15} /> Sign in with an Eywa account
+                  </button>
+                  <button className="row w-full text-left text-[13px]" onClick={() => (setWays(false), setSignIn("signup"))}>
+                    <L.UserPlus size={15} /> Create an Eywa account
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {sync?.on && !sync.account ? (
           <div className="flex items-center gap-4 px-4 py-3.5">
@@ -129,6 +161,7 @@ export function AccountCard({ s, set, importRow }: { s: Settings; set: (p: Parti
         {importRow}
       </div>
 
+      {linking && <LinkDialog via="eywa" onClose={() => setLinking(false)} />}
       {editing && <ProfileDialog s={s} set={set} onClose={() => setEditing(false)} />}
       {setup && <SyncSetup onClose={() => setSetup(false)} onOn={(v) => (setSync(v), setSetup(false))} />}
       {showCode && <CodeDialog code={showCode} onClose={() => setShowCode(null)} />}

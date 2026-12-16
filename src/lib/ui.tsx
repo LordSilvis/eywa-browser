@@ -12,17 +12,17 @@ export function CometMark({ size = 18, className = "" }: { size?: number; classN
     <svg width={size} height={size} viewBox="0 0 64 64" className={`eywa-comet ${className}`} aria-hidden>
       <defs>
         <linearGradient id="eywa-tail" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#7fa8f0" stopOpacity="0.1" />
-          <stop offset="0.6" stopColor="#a5c8ff" stopOpacity="0.8" />
-          <stop offset="1" stopColor="#eef4ff" />
+          <stop offset="0" stopColor="#2aa6b6" stopOpacity="0.1" />
+          <stop offset="0.6" stopColor="#5fd6e4" stopOpacity="0.85" />
+          <stop offset="1" stopColor="#effcff" />
         </linearGradient>
         <radialGradient id="eywa-glow" cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="#cfe0ff" stopOpacity="0.8" />
-          <stop offset="1" stopColor="#a5c8ff" stopOpacity="0" />
+          <stop offset="0" stopColor="#bff3fa" stopOpacity="0.8" />
+          <stop offset="1" stopColor="#5fd6e4" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="eywa-star" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#ffffff" />
-          <stop offset="1" stopColor="#d6e5ff" />
+          <stop offset="1" stopColor="#d4f6fa" />
         </linearGradient>
       </defs>
       <path d="M4 60 L38.5 17 L45.5 23.5 Z" fill="url(#eywa-tail)" />
@@ -42,7 +42,9 @@ export function CometMark({ size = 18, className = "" }: { size?: number; classN
             [33.2, 24.8, "#ff5a5f"],
           ] as const
         ).map(([x, y, c], i) => (
-          <g key={i} className="xmas-bulb" style={{ animationDelay: `${i * 0.37}s` }}>
+          // the comet in the toolbar keeps its lights still: blinking svg parts get redrawn on the main thread
+          // every frame, and this mark is on screen the whole time (the new tab's scene still twinkles)
+          <g key={i} opacity={i % 2 ? 0.75 : 1}>
             <circle cx={x} cy={y} r="3.6" fill={c} opacity="0.28" />
             <ellipse cx={x} cy={y + 0.4} rx="1.7" ry="2.3" fill={c} transform={`rotate(-40 ${x} ${y})`} />
           </g>

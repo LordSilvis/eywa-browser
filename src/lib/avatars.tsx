@@ -182,7 +182,7 @@ export const AVATARS: Art[] = [
           [44, 26],
         ].map(([x, y], i) => (
           <g key={i}>
-            <path d={`M${x - 10} ${y + 10} L${x} ${y}`} stroke="#a5c8ff" strokeOpacity=".6" strokeWidth="1.6" strokeLinecap="round" />
+            <path d={`M${x - 10} ${y + 10} L${x} ${y}`} stroke="#5fd6e4" strokeOpacity=".6" strokeWidth="1.6" strokeLinecap="round" />
             {star(x, y, 1.4, 1)}
           </g>
         ))}
@@ -245,7 +245,7 @@ export function AvatarArt({ id, size = 44 }: { id: string; size?: number }) {
           <stop offset="1" stopColor={a.bg[1]} />
         </radialGradient>
         <linearGradient id={`${u}t`} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#a5c8ff" stopOpacity="0" />
+          <stop offset="0" stopColor="#5fd6e4" stopOpacity="0" />
           <stop offset="1" stopColor="#dfeaff" />
         </linearGradient>
         <linearGradient id={`${u}a`} x1="0" y1="0" x2="1" y2="0">

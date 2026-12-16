@@ -126,7 +126,7 @@ export const STYLES: { id: StyleId; name: string; hint: string; set: Partial<Cus
   { id: "librewolf", name: "LibreWolf", hint: "A calm Firefox in cool blue, square and quiet.", set: { accent: "#00acff", corners: "sharp", density: "compact", tabStyle: "floating", browser: "firefox", motion: "firefox", suggestStyle: "compact" }, layout: "top", themes: { dark: "librewolf-dark", light: "librewolf-light" } },
 ];
 
-export const ACCENTS = ["#a5c8ff", "#8ab4f8", "#22b8cf", "#5ef0b4", "#9bd77a", "#f5cd30", "#ff9a6a", "#ff7a50", "#f47d5c", "#ff6b9a", "#c9a2ff", "#e0e0e0"];
+export const ACCENTS = ["#5fd6e4", "#8ab4f8", "#22b8cf", "#5ef0b4", "#9bd77a", "#f5cd30", "#ff9a6a", "#ff7a50", "#f47d5c", "#ff6b9a", "#c9a2ff", "#e0e0e0"];
 
 export function customOf(s: Settings | null | undefined): Custom {
   const c = s?.custom;

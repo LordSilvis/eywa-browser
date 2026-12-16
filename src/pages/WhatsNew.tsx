@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import { invoke } from "@/lib/api";
 import { CometMark } from "@/lib/ui";
-import { Sky } from "./Welcome";
+import { CometSky } from "@/lib/space";
+import { AvatarArt } from "@/lib/avatars";
+
+const PLANETS = ["tide", "ember", "rift", "lagoon", "saffron", "moss", "flare", "graphite"];
 
 type Feature = {
   id: string;
@@ -20,14 +23,58 @@ type Feature = {
   tint: [string, string];
   /** a real picture of that part of eywa, and the spot the camera drifts to */
   shot: string;
-  /** a real recording of it in eywa (plays instead of the picture; the picture is its poster and the small card) */
-  video?: string;
   focus: string;
 };
 
 const go = (input: string) => () => invoke("go", { input });
 
 const ALL_FEATURES: Feature[] = [
+  {
+    id: "ask-search",
+    card: "4how is your search",
+    title: ["Search is 4how now,", "with sources"],
+    text: "Type in the address bar and 4how answers: he searches the web, reads the best pages and writes the answer with numbered sources. Links and images are one click away, and eywa.lol/search leads to 4how too. Plugins search only Reddit, GitHub, YouTube or Roblox, deep research reads twice as many pages.",
+    steps: ["Type a question in the address bar and press Enter.", "Open the sources on the right, or the Links and Images tabs.", "The + in the box: plugins, skills, projects and deep research."],
+    tip: "Rather keep Google? Settings → Search engine.",
+    try: { label: "Search engine", run: go("eywa://settings/search") },
+    tint: ["#0b2a33", "#05060a"],
+    shot: "/whatsnew/n-4how-search.jpg",
+    focus: "60% 30%",
+  },
+  {
+    id: "ask-side",
+    card: "4how reads the page",
+    title: ["4how reads the page", "you have open"],
+    text: "Eywa now hands 4how the text of the page itself, so he also understands pages behind a login and ones that build themselves. New buttons next to every page: explain what you selected, an outline, important links, dates and prices, can I trust this, quiz me.",
+    steps: ["Click Assistant in the toolbar.", "Pick a button or ask about the page.", "Select text first and ask 4how to explain it."],
+    tip: "Private tabs are never shown to 4how.",
+    try: { label: "Got it", run: () => {} },
+    tint: ["#1a2440", "#05060a"],
+    shot: "/whatsnew/n-4how-side.jpg",
+    focus: "85% 40%",
+  },
+  {
+    id: "ask-plus",
+    card: "Plugins and deep research",
+    title: ["More in the box:", "plugins, skills, projects"],
+    text: "The + in 4how's box opens a menu like Comet's with a preview on the right: add text files, search only one site, keep a project's notes in mind, research deeper, or shape the answer as steps, a table or pros and cons. Save answers as artifacts and let questions run again every day.",
+    steps: ["Click the + in 4how's box.", "Rest the mouse on a row to see what it does.", "Plugins, artifacts and automations are in the sidebar too."],
+    try: { label: "Open 4how", run: go("https://eywa.lol/ask") },
+    tint: ["#2a1f10", "#05060a"],
+    shot: "/whatsnew/n-4how-plus.jpg",
+    focus: "75% 70%",
+  },
+  {
+    id: "you-eywa",
+    card: "Settings like Comet",
+    title: ["You and Eywa,", "clean and quiet"],
+    text: "Your profile with its planet picture, signing in to eywa.lol and importing from another browser now sit in one quiet card like Comet's. The update box doesn't get cut off anymore, and this page only shows real pictures.",
+    steps: ["Open Settings → You and Eywa.", "Pick a planet for your profile.", "Sign in to eywa.lol to sync."],
+    try: { label: "Open settings", run: go("eywa://settings/you") },
+    tint: ["#103038", "#05060a"],
+    shot: "/whatsnew/n-settings.jpg",
+    focus: "55% 30%",
+  },
   {
     id: "devtools2",
     card: "DevTools in your style",
@@ -49,7 +96,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Performance", run: go("eywa://settings/performance") },
     tint: ["#0b2a33", "#05060a"],
     shot: "/whatsnew/v-tools.jpg",
-    video: "/whatsnew/v-tools.mp4",
     focus: "70% 30%",
   },
   {
@@ -62,14 +108,13 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Interface size", run: go("eywa://settings/accessibility") },
     tint: ["#1a1340", "#05060a"],
     shot: "/whatsnew/v-tablist.jpg",
-    video: "/whatsnew/v-tablist.mp4",
     focus: "50% 30%",
   },
   {
     id: "updater",
     card: "Updates you can watch",
     title: ["Updating looks like", "installing now"],
-    text: "Restart to update and Eywa doesn't just vanish anymore: its own update window opens, shows the new version going in and opens Eywa again when it's done. The update box fits your browser style too, and What's new shows real recordings now.",
+    text: "Restart to update and Eywa doesn't just vanish anymore: its own update window opens, shows the new version going in and opens Eywa again when it's done. The update box fits your browser style too.",
     steps: ["Click Update in the toolbar.", "Restart now: the update window takes over.", "Eywa opens again with your tabs."],
     tip: "An old What's new tab closes by itself when the new one opens.",
     try: { label: "About Eywa", run: go("eywa://settings/about") },
@@ -87,7 +132,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "About Eywa", run: go("eywa://settings/about") },
     tint: ["#0b1a33", "#05060a"],
     shot: "/whatsnew/v-updates.jpg",
-    video: "/whatsnew/v-updates.mp4",
     focus: "70% 40%",
   },
   {
@@ -112,7 +156,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Private window", run: () => invoke("window_private").catch(() => {}) },
     tint: ["#1a0f2e", "#05060a"],
     shot: "/whatsnew/v-private.jpg",
-    video: "/whatsnew/v-private.mp4",
     focus: "50% 30%",
   },
   {
@@ -125,7 +168,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Browser styles", run: go("eywa://settings/appearance") },
     tint: ["#2a1208", "#0a0a0d"],
     shot: "/whatsnew/v-menus.jpg",
-    video: "/whatsnew/v-menus.mp4",
     focus: "50% 20%",
   },
   {
@@ -138,7 +180,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Toolbar", run: go("eywa://settings/appearance") },
     tint: ["#0f1a2a", "#0a0a0d"],
     shot: "/whatsnew/v-tools.jpg",
-    video: "/whatsnew/v-tools.mp4",
     focus: "100% 50%",
   },
   {
@@ -151,7 +192,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Browser styles", run: go("eywa://settings/appearance") },
     tint: ["#2a1208", "#0a0a0d"],
     shot: "/whatsnew/v-bravebar.jpg",
-    video: "/whatsnew/v-bars.mp4",
     focus: "50% 20%",
   },
   {
@@ -164,7 +204,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Themes", run: go("eywa://settings/appearance") },
     tint: ["#0c1a33", "#0a0a0d"],
     shot: "/whatsnew/v-themes.jpg",
-    video: "/whatsnew/v-themes2.mp4",
     focus: "50% 30%",
   },
   {
@@ -177,7 +216,6 @@ const ALL_FEATURES: Feature[] = [
     try: { label: "Browser styles", run: go("eywa://settings/appearance") },
     tint: ["#1a1a1f", "#0a0a0d"],
     shot: "/whatsnew/v-extmenu.jpg",
-    video: "/whatsnew/v-extmenu.mp4",
     focus: "50% 20%",
   },
   {
@@ -530,8 +568,8 @@ export function WhatsNew() {
   // plays through on its own, like a slideshow
   useEffect(() => {
     if (!playing) return;
-    // a recording plays to its end (they're up to ~11 s), a picture 9 s
-    const t = setTimeout(() => setI((n) => (n + 1) % FEATURES.length), f.video ? 11500 : 9000);
+    // each picture stays 9 s
+    const t = setTimeout(() => setI((n) => (n + 1) % FEATURES.length), 9000);
     return () => clearTimeout(t);
   }, [i, playing]);
   useEffect(() => {
@@ -554,11 +592,10 @@ export function WhatsNew() {
   };
   return (
     <div className="wn relative flex min-h-screen flex-col overflow-hidden text-white" style={{ background: "#05060a" }}>
-      {/* the comet sky, like the welcome page and the installer */}
-      <div className="wn-sky pointer-events-none absolute -inset-[4%]" />
-      <Sky />
-      <div className="wn-tint pointer-events-none absolute inset-0" style={{ background: `radial-gradient(60% 55% at 72% 45%, ${f.tint[0]}55, transparent 70%)` }} />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_70%_at_50%_45%,rgba(5,6,10,0.15),rgba(5,6,10,0.8))]" />
+      {/* the installer's sky: teal haze, an olive glow, grain, three thin coloured orbits, and its dark red planet
+          rising behind the picture */}
+      <CometSky />
+      <span aria-hidden className="wn-redplanet pointer-events-none absolute" />
 
       <header className="relative z-20 flex h-[64px] items-center gap-4 px-7">
         <CometMark size={24} />
@@ -610,19 +647,15 @@ export function WhatsNew() {
         </div>
 
         <div className="wn-stage relative">
-          <div className="wn-glow absolute -inset-[8%] rounded-[50%] blur-[60px]" style={{ background: `radial-gradient(closest-side, ${f.tint[0]}aa, transparent)` }} />
+          <div className="wn-glow absolute -inset-[8%] rounded-[50%] blur-[60px]" style={{ background: "radial-gradient(closest-side, rgba(46,112,120,0.55), transparent)" }} />
           <svg className="wn-orbit pointer-events-none absolute -inset-[10%] h-[120%] w-[120%]" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none">
             <ellipse cx="50" cy="52" rx="49" ry="30" stroke="rgba(165,200,255,0.18)" strokeWidth="0.15" />
           </svg>
           <span className="wn-comet pointer-events-none absolute" />
           <div key={f.id} className="wn-frame relative aspect-[16/10] w-full overflow-hidden rounded-[22px]">
-            {f.video ? (
-              // a real recording of it in eywa
-              <video src={f.video} poster={f.shot} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full select-none object-cover" />
-            ) : (
-              <img src={f.shot} alt={f.card} draggable={false} className="wn-shot absolute inset-0 h-full w-full select-none object-cover" style={{ transformOrigin: f.focus, animationPlayState: playing ? "running" : "paused" }} />
-            )}
-            {!f.video && f.focus !== "50% 50%" && <span className="wn-spot absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: f.focus.split(" ")[0], top: f.focus.split(" ")[1] }} />}
+            {/* a real picture of it in eywa (recordings didn't always load or play, so pictures only) */}
+            <img src={f.shot} alt={f.card} draggable={false} className="wn-shot absolute inset-0 h-full w-full select-none object-cover" style={{ transformOrigin: f.focus, animationPlayState: playing ? "running" : "paused" }} />
+            {f.focus !== "50% 50%" && <span className="wn-spot absolute h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: f.focus.split(" ")[0], top: f.focus.split(" ")[1] }} />}
             <span className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15" />
             <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(160deg,rgba(255,255,255,0.08),transparent_35%)]" />
           </div>
@@ -647,9 +680,13 @@ export function WhatsNew() {
               className={`wn-card relative flex h-[96px] w-[268px] shrink-0 flex-col items-start overflow-hidden rounded-[20px] p-4 text-left ${n === i ? "on" : ""}`}
               style={{ ["--t" as string]: x.tint[0], animationDelay: `${n * 50}ms` }}
             >
-              <span className="relative z-[1] max-w-[120px] text-[14px] font-medium leading-snug text-white">{x.card}</span>
+              {/* every update gets its own little planet, like comet's profile planets */}
+              <span className="relative z-[1] mb-1.5">
+                <AvatarArt id={PLANETS[n % PLANETS.length]} size={22} />
+              </span>
+              <span className="relative z-[1] max-w-[120px] text-[13.5px] font-medium leading-snug text-white">{x.card}</span>
               <img src={x.shot} alt="" draggable={false} className="wn-mini absolute -bottom-4 right-3 h-[78px] w-[124px] rounded-[10px] object-cover object-left-top ring-1 ring-white/20" />
-              {n === i && playing && <span key={i} className="wn-progress absolute bottom-0 left-0 h-[3px] bg-white/85" style={{ animationDuration: x.video ? "11.5s" : undefined }} />}
+              {n === i && playing && <span key={i} className="wn-progress absolute bottom-0 left-0 h-[3px] bg-white/85" />}
             </button>
           ))}
         </div>

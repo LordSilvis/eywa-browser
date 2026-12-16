@@ -140,7 +140,7 @@ export function ColorButton({ value, onChange, title = "Any colour" }: { value: 
       <button type="button" title={title} onClick={() => setOpen(!open)} className={`h-6 w-6 rounded-full ${open ? "ring-2 ring-fg/80 ring-offset-2 ring-offset-[var(--page)]" : ""}`} style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }} />
       {open && (
         <div className="pop-in absolute right-0 top-9 z-50">
-          <ColorPicker value={value ?? "#a5c8ff"} onChange={onChange} onDone={() => setOpen(false)} />
+          <ColorPicker value={value ?? "#5fd6e4"} onChange={onChange} onDone={() => setOpen(false)} />
         </div>
       )}
     </div>

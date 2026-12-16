@@ -314,7 +314,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         {/* not focused: host bright, the rest dim */}
         {!focused && tab && !isStart(tab.url) && (
           <div className="pointer-events-none absolute inset-0 flex items-center truncate text-[13.5px]">
-            <Pretty url={tab.url} full={!!customOf(settings).fullUrl} />
+            {cometLook(customOf(settings).style) && !customOf(settings).fullUrl && tab.url.startsWith("http") ? <SiteAndTitle url={tab.url} title={tab.title} /> : <Pretty url={tab.url} full={!!customOf(settings).fullUrl} />}
           </div>
         )}
       </div>
@@ -352,4 +352,30 @@ function Pretty({ url, full }: { url: string; full?: boolean }) {
   } catch {
     return <span className="text-fg/80">{s}</span>;
   }
+}
+
+/** eywa's own look and comet: the address bar is as comet shows it */
+export const cometLook = (style?: string | null) => !style || style === "eywa" || style === "comet";
+
+/** like comet when you're not typing: "perplexity.ai / the page's title" */
+function SiteAndTitle({ url, title }: { url: string; title: string }) {
+  let host = url;
+  try {
+    host = new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    /* */
+  }
+  const t = (title || "").trim();
+  const showT = t && t.toLowerCase() !== host.toLowerCase() && !/^https?:/.test(t);
+  return (
+    <span className="truncate">
+      <span className="text-fg/90">{host}</span>
+      {showT && (
+        <>
+          <span className="mx-1.5 text-fg/35">/</span>
+          <span className="text-fg/60">{t}</span>
+        </>
+      )}
+    </span>
+  );
 }

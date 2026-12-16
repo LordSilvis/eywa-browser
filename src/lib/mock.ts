@@ -32,7 +32,7 @@ const tabs: Tab[] = [
 ];
 // dev preview of a private window: every tab private
 if (qs("pw") === "1") tabs.forEach((t) => (t.private = true));
-let active = 4;
+let active = Number(qs("active") ?? 4);
 let next = 7;
 const history: HistoryItem[] = [
   { id: 1, url: "https://eywa.lol/", title: "eywa.lol", at: now - 60_000 },
@@ -220,7 +220,7 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         const t = tabs.find((x) => x.id === active);
         if (t) {
           const s = String(a.input);
-          t.url = s.includes("://") ? s : s.includes(".") && !s.includes(" ") ? `https://${s}` : `https://eywa.lol/search?q=${encodeURIComponent(s)}`;
+          t.url = s.includes("://") ? s : s.includes(".") && !s.includes(" ") ? `https://${s}` : `https://eywa.lol/ask?q=${encodeURIComponent(s)}`;
           t.title = "";
         }
         push();

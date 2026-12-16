@@ -114,7 +114,7 @@ pub struct Workspace {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            search: "google".into(),
+            search: "4how".into(),
             shields: true,
             shields_off: HashSet::new(),
             sidebar_collapsed: false,
@@ -168,7 +168,8 @@ impl Default for Settings {
 /// the search engines you can pick (same list as the settings page)
 const ENGINES: &[(&str, &str)] = &[
     ("google", "https://www.google.com/search?q="),
-    ("eywa", "https://eywa.lol/search?q="),
+    // eywa search became 4how (eywa.lol/search sends you there anyway)
+    ("eywa", "https://eywa.lol/ask?q="),
     ("4how", "https://eywa.lol/ask?q="),
     ("duckduckgo", "https://duckduckgo.com/?q="),
     ("brave", "https://search.brave.com/search?q="),
@@ -274,6 +275,13 @@ impl Store {
              CREATE TABLE IF NOT EXISTS favicons (host TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);",
         );
         let mut settings: Settings = fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        // "eywa search" is 4how now
+        if settings.search == "eywa" {
+            settings.search = "4how".into();
+        }
+        if settings.search_private == "eywa" {
+            settings.search_private = "4how".into();
+        }
         if settings.workspaces.is_empty() {
             settings.workspaces = Settings::default().workspaces;
         }

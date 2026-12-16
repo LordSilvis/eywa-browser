@@ -685,7 +685,13 @@ impl Browser {
                         // a tab a page opened only to start this download ("download the app" buttons): it goes away
                         // again once the download runs, like in chrome. not when a page was shown in it first (it has a title then)
                         // (not closed right away: that stopped the download with it. it goes once the download is done)
-                        if crate::just_opened_by_page(id) && { let g = me_dl.inner.lock(); g.tabs.len() > 1 && g.tabs.iter().any(|t| t.id == id && !t.can_back && t.title.is_empty()) } {
+                        // (webview2 puts the file's address in as the title while it starts the download, so a title
+                        // that is just the address or a file name still counts as "nothing shown")
+                        let bare = |t: &crate::browser::Tab| {
+                            let title = t.title.trim();
+                            title.is_empty() || t.url.contains(title.trim_end_matches('/')) || url.as_str().contains(title) || (!title.contains(' ') && (title.contains('/') || title.contains('.')))
+                        };
+                        if crate::just_opened_by_page(id) && { let g = me_dl.inner.lock(); g.tabs.len() > 1 && g.tabs.iter().any(|t| t.id == id && !t.can_back && bare(t)) } {
                             crate::CLOSE_AFTER_DL.lock().insert(id);
                         }
                         // an extension from the chrome web store / edge add-ons ("Add to Chrome"): install it instead

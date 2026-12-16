@@ -33,7 +33,7 @@
   --page: #0b0d13;
   --panel: #171b25;
   --fg: 236 238 242;
-  --accent: #a5c8ff;
+  --accent: #5fd6e4;
   --line: rgb(var(--fg) / 0.09);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -2170,7 +2170,6 @@ input.seek::-webkit-slider-thumb {
   from {
     opacity: 0;
     transform: translateY(10px);
-    filter: blur(6px);
   }
 }
 .wn-stage {
@@ -2367,7 +2366,6 @@ input.seek::-webkit-slider-thumb {
   from {
     opacity: 0;
     transform: perspective(1600px) rotateY(-16deg) rotateX(6deg) translateY(24px) scale(0.94);
-    filter: blur(8px);
   }
 }
 .wn-shot {
@@ -2385,7 +2383,7 @@ input.seek::-webkit-slider-thumb {
 .wn-spot {
   box-shadow:
     0 0 0 2px rgba(255, 255, 255, 0.7),
-    0 0 40px 8px rgba(165, 200, 255, 0.35);
+    0 0 40px 8px rgba(95, 214, 228, 0.35);
   opacity: 0;
   animation: wn-spot 2.4s 1.2s ease-out 3;
   pointer-events: none;
@@ -2414,13 +2412,13 @@ input.seek::-webkit-slider-thumb {
   color: #0b0d13;
   font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 16px 44px -12px rgba(165, 200, 255, 0.7);
+  box-shadow: 0 16px 44px -12px rgba(95, 214, 228, 0.7);
   transition:
     transform 0.15s,
     box-shadow 0.2s;
 }
 .wn-pill:hover {
-  box-shadow: 0 18px 54px -10px rgba(165, 200, 255, 0.95);
+  box-shadow: 0 18px 54px -10px rgba(95, 214, 228, 0.95);
 }
 .wn-pill:active,
 .wn-ghost:active {
@@ -2622,7 +2620,7 @@ input.seek::-webkit-slider-thumb {
 
 /* new tab "clock" and "orbit" */
 .clock-time {
-  text-shadow: 0 10px 60px rgba(165, 200, 255, 0.25);
+  text-shadow: 0 10px 60px rgba(95, 214, 228, 0.25);
 }
 .orbit-wrap {
   container-type: size;
@@ -2955,10 +2953,10 @@ input.seek::-webkit-slider-thumb {
   animation: ext-pop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 .ai-orb-ring {
-  box-shadow: inset 0 0 0 1px rgba(165, 200, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(95, 214, 228, 0.22);
 }
 .ai-orb-ring2 {
-  box-shadow: inset 0 0 0 1px rgba(165, 200, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(95, 214, 228, 0.12);
 }
 .ai-orb-moon {
   animation: orbit-spin 6s linear infinite;
@@ -3018,7 +3016,7 @@ input.seek::-webkit-slider-thumb {
 .ai-go {
   background: linear-gradient(180deg, #fff, #e2e9f6);
   color: #0b0d13;
-  box-shadow: 0 14px 34px -14px rgba(165, 200, 255, 0.8);
+  box-shadow: 0 14px 34px -14px rgba(95, 214, 228, 0.8);
   transition:
     transform 0.15s,
     opacity 0.2s;
@@ -3091,7 +3089,7 @@ body.overlay-body .pop {
   animation: wn-breathe 3.5s ease-in-out infinite alternate;
 }
 .ai-comet {
-  filter: drop-shadow(0 0 18px rgba(165, 200, 255, 0.55));
+  filter: drop-shadow(0 0 18px rgba(95, 214, 228, 0.55));
   animation:
     ai-comet-in 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) both,
     ai-float 5s 0.9s ease-in-out infinite alternate;
@@ -4409,7 +4407,7 @@ button:hover > .welcome-swatch img {
 /* what's new, comet pass: glowing headline word, glass steps, glass cards, an orbit and a comet round the shot */
 .wn-em {
   font-style: italic;
-  background: linear-gradient(100deg, #cfe0ff 10%, #8fd8ff 50%, #f3c6ff 90%);
+  background: linear-gradient(100deg, #bff3fa 10%, #8fd8ff 50%, #f3c6ff 90%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -4439,7 +4437,7 @@ button:hover > .welcome-swatch img {
   font-weight: 700;
   color: #0b0d13;
   background: linear-gradient(180deg, #fff, #cfdcf2);
-  box-shadow: 0 0 14px -2px rgba(165, 200, 255, 0.8);
+  box-shadow: 0 0 14px -2px rgba(95, 214, 228, 0.8);
 }
 .wn .wn-card {
   background:
@@ -5043,7 +5041,7 @@ body.overlay-body .menu-fly {
   color: color-mix(in srgb, var(--accent) 55%, #9ec3ff);
 }
 .sg-url b {
-  color: color-mix(in srgb, var(--accent) 35%, #cfe0ff);
+  color: color-mix(in srgb, var(--accent) 35%, #bff3fa);
 }
 .sg-what {
   color: rgb(var(--fg) / 0.5);
@@ -6222,7 +6220,7 @@ html[data-skin] .dt {
   width: 3px;
   height: 100%;
   border-radius: 2px;
-  background: linear-gradient(180deg, #fff, #a5c8ff);
+  background: linear-gradient(180deg, #fff, #5fd6e4);
   transform-origin: bottom;
   animation: media-bar 0.9s ease-in-out infinite alternate;
 }
@@ -6235,7 +6233,7 @@ html[data-skin] .dt {
   }
 }
 .media-range {
-  accent-color: #a5c8ff;
+  accent-color: #5fd6e4;
 }
 .media-ring {
   position: absolute;
@@ -6352,14 +6350,14 @@ html[data-skin] .dt {
 
 /* the cursor picker under "eywa cursor": a small piece of night sky (comet look). the pointers float on it in one
    even row (no boxes inside boxes), the picked one gets a lit ring and the planet light under it */
-.cur-pick { position: relative; overflow: hidden; box-sizing: border-box; width: calc(100% - 32px); margin: 4px auto 16px; padding: 16px 12px 20px; border-radius: 18px; border: 1px solid rgba(165, 200, 255, 0.14); background: linear-gradient(180deg, #0b1224, #05060b); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.cur-pick { position: relative; overflow: hidden; box-sizing: border-box; width: calc(100% - 32px); margin: 4px auto 16px; padding: 16px 12px 20px; border-radius: 18px; border: 1px solid rgba(95, 214, 228, 0.14); background: linear-gradient(180deg, #0b1224, #05060b); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
 .cur-glow { position: absolute; left: 50%; bottom: -168px; width: 140%; height: 180px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(60% 40% at 50% 0%, rgba(110, 168, 255, 0.28), transparent 70%); box-shadow: inset 0 1px 0 rgba(200, 230, 255, 0.25); pointer-events: none; }
 .cur-stars { position: absolute; inset: 0; opacity: .7; pointer-events: none; background-image: radial-gradient(1px 1px at 12% 22%, #fff9, transparent), radial-gradient(1px 1px at 72% 14%, #fff7, transparent), radial-gradient(1px 1px at 88% 46%, #fff6, transparent), radial-gradient(1.4px 1.4px at 46% 30%, #fff8, transparent), radial-gradient(1px 1px at 30% 60%, #fff5, transparent); }
-.cur-label { position: relative; margin-bottom: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; color: rgba(165, 200, 255, 0.85); }
+.cur-label { position: relative; margin-bottom: 12px; font-family: ui-monospace, Menlo, monospace; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; color: rgba(95, 214, 228, 0.85); }
 .cur-grid { position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
 .cur-tile { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px; border-radius: 14px; border: 1px solid transparent; transition: border-color .2s, background .2s, transform .25s cubic-bezier(.16,1,.3,1); }
 .cur-tile:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.04); }
-.cur-tile.on { border-color: rgba(165, 200, 255, 0.45); background: linear-gradient(180deg, rgba(110, 168, 255, 0.16), rgba(110, 168, 255, 0.02)); box-shadow: 0 0 26px -10px rgba(140, 190, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1); }
+.cur-tile.on { border-color: rgba(95, 214, 228, 0.45); background: linear-gradient(180deg, rgba(110, 168, 255, 0.16), rgba(110, 168, 255, 0.02)); box-shadow: 0 0 26px -10px rgba(140, 190, 255, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.1); }
 .cur-stage { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: radial-gradient(circle, rgba(140, 190, 255, 0.14), transparent 70%); }
 .cur-stage img { width: 36px; height: 36px; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.55)); }
 .cur-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; }
@@ -7640,3 +7638,307 @@ button.cw-seg[data-on] { color: #3fc6d6; }
 .cw-look-name { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 0 3px; font-size: 12px; font-weight: 500; color: rgb(255 255 255 / 0.6); }
 .cw-look[data-on] .cw-look-name { color: #fff; }
 .cw-look[data-on] .cw-look-name svg { color: #3fc6d6; }
+
+/* comet's "bookmark added" */
+.bm-edit { font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+.bm-thumb { width: 124px; align-self: center; aspect-ratio: 1; border-radius: 12px; background: #000; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); }
+.bm-x { display: grid; place-items: center; height: 32px; width: 32px; border-radius: 8px; color: rgb(var(--fg) / 0.8); transition: background 0.15s; }
+.bm-x:hover { background: rgb(var(--fg) / 0.08); color: rgb(var(--fg)); }
+.bm-grid { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px 12px; }
+.bm-label { font-size: 15px; color: rgb(var(--fg) / 0.85); }
+.bm-field { width: 100%; min-width: 0; height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15px; color: rgb(var(--fg)); background: transparent; box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.22); outline: none; transition: box-shadow 0.15s; }
+input.bm-field:focus { box-shadow: inset 0 0 0 2px rgb(var(--fg) / 0.75); }
+.bm-select { display: flex; align-items: center; justify-content: space-between; }
+.bm-done { height: 44px; padding: 0 28px; border-radius: 10px; font-size: 15.5px; font-weight: 600; color: #04181b; background: #22b8cf; transition: background 0.15s; }
+.bm-done:hover { background: #45c8db; }
+.bm-remove { height: 44px; padding: 0 14px; border-radius: 10px; font-size: 15.5px; font-weight: 500; color: #22b8cf; transition: background 0.15s; }
+.bm-remove:hover:not(:disabled) { background: rgb(34 184 207 / 0.1); }
+.bm-remove:disabled { opacity: 0.4; }
+
+/* comet's labelled Assistant button at the end of the toolbar */
+.assist-btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13.5px; font-weight: 500; color: rgb(var(--fg) / 0.85); transition: background 0.15s, color 0.15s; }
+.assist-btn:hover { background: rgb(var(--fg) / 0.08); color: rgb(var(--fg)); }
+.assist-btn.on { background: rgb(var(--fg) / 0.1); color: rgb(var(--fg)); }
+
+/* eywa://extensions like comet's */
+.xp { background: var(--strip); }
+.xp-head { background: var(--strip); box-shadow: 0 1px 0 rgb(var(--fg) / 0.08); }
+.xp-search { border-radius: 12px; background: rgb(var(--fg) / 0.05); transition: box-shadow 0.15s; }
+.xp-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.xp-devbar { box-shadow: 0 -1px 0 rgb(var(--fg) / 0.06); }
+.xp-nav { box-shadow: 1px 0 0 rgb(var(--fg) / 0.06); }
+.xp-navrow { display: flex; width: 100%; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; text-align: left; color: rgb(var(--fg) / 0.75); transition: background 0.15s, color 0.15s; }
+.xp-navrow:hover { background: rgb(var(--fg) / 0.04); }
+.xp-navrow[data-on] { color: var(--accent); background: rgb(var(--fg) / 0.04); }
+.xp-line { height: 1px; background: rgb(var(--fg) / 0.08); }
+.xp-card { border-radius: 14px; background: rgb(var(--fg) / 0.03); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.05); }
+.xp-btn { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 15px; border-radius: 10px; font-size: 14px; font-weight: 600; color: rgb(var(--fg) / 0.92); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.14); transition: background 0.15s; }
+.xp-btn:hover:not(:disabled) { background: rgb(var(--fg) / 0.06); }
+.xp-btn:disabled { opacity: 0.5; }
+.xp-btn.primary { color: #04181b; background: #3fc6d6; box-shadow: none; }
+.xp-veil { background: rgb(0 0 0 / 0.55); backdrop-filter: blur(6px); }
+.xp-pop { background: var(--panel); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.1), 0 30px 80px -30px rgb(0 0 0 / 0.9); animation: ext-acts 0.2s ease both; }
+
+/* comet's "sign in to perplexity" button in settings: flat teal, dark text */
+.acct-teal { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 9px; font-size: 13.5px; font-weight: 500; color: #071518; background: #22b8cf; transition: background .15s, transform .15s; }
+.acct-teal:hover { background: #3cc8dc; }
+.acct-teal:active { transform: scale(.97); }
+
+/* older and slower pcs (html[data-lite], set in themes.ts): no endless decoration. stars, planets, lights and the
+   slow camera on pictures stand still; buttons, menus and popups still animate */
+html[data-lite] .welcome-twinkle,
+html[data-lite] .welcome-drift,
+html[data-lite] .welcome-turn,
+html[data-lite] .welcome-streak,
+html[data-lite] .xmas-bulb,
+html[data-lite] .wn-sky,
+html[data-lite] .wn-glow,
+html[data-lite] .wn-comet,
+html[data-lite] .wn-shot,
+html[data-lite] .cw-orbit,
+html[data-lite] .ai-star,
+html[data-lite] .acct-streak,
+html[data-lite] .media-ring,
+html[data-lite] .media-comet {
+  animation: none !important;
+}
+html[data-lite] .welcome-streak,
+html[data-lite] .acct-streak {
+  display: none;
+}
+
+/* settings → you and eywa: comet's sky behind the heading. still stars, a planet rising at the top right, a thin
+   orbit. one painted layer, no animation */
+.set-sky {
+  z-index: 0;
+  -webkit-mask-image: linear-gradient(#000 40%, transparent);
+  mask-image: linear-gradient(#000 40%, transparent);
+  background:
+    radial-gradient(1.2px 1.2px at 14% 30%, rgba(255, 255, 255, 0.7) 60%, transparent),
+    radial-gradient(1px 1px at 32% 12%, rgba(255, 255, 255, 0.55) 60%, transparent),
+    radial-gradient(1.3px 1.3px at 51% 44%, rgba(255, 255, 255, 0.6) 60%, transparent),
+    radial-gradient(1px 1px at 67% 20%, rgba(255, 255, 255, 0.5) 60%, transparent),
+    radial-gradient(1px 1px at 24% 62%, rgba(255, 255, 255, 0.45) 60%, transparent),
+    radial-gradient(1.2px 1.2px at 44% 74%, rgba(255, 255, 255, 0.4) 60%, transparent),
+    radial-gradient(circle at 92% -18%, rgba(95, 214, 228, 0.32) 0, rgba(70, 120, 200, 0.18) 16%, transparent 34%),
+    radial-gradient(ellipse 60% 40% at 8% 0%, rgba(34, 184, 207, 0.12), transparent 70%);
+}
+.set-sky::after {
+  content: "";
+  position: absolute;
+  right: -80px;
+  top: -190px;
+  width: 330px;
+  height: 330px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 78%, rgba(150, 230, 240, 0.55), transparent 36%),
+    radial-gradient(circle at 50% 50%, #12384a 0%, #0b1d2a 55%, #060b12 100%);
+  box-shadow: inset -10px -18px 40px -14px rgba(140, 230, 245, 0.5), 0 0 120px -20px rgba(95, 214, 228, 0.35);
+}
+.set-sky::before {
+  content: "";
+  position: absolute;
+  right: -260px;
+  top: -40px;
+  width: 760px;
+  height: 180px;
+  border-radius: 50%;
+  border: 1px solid rgba(95, 214, 228, 0.12);
+  transform: rotate(-12deg);
+}
+.settings-body {
+  z-index: 1;
+}
+
+/* ── comet's installer sky, reused everywhere (settings, popups, error page): teal haze on the left, an olive
+   glow low on the right, a dark vignette, fine grain and three thin coloured orbits. all still ── */
+.comet-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(48% 55% at 18% 34%, rgba(46, 112, 120, 0.5), transparent 70%),
+    radial-gradient(40% 45% at 38% 78%, rgba(24, 66, 72, 0.5), transparent 72%),
+    radial-gradient(38% 38% at 90% 92%, rgba(92, 92, 52, 0.38), transparent 70%),
+    radial-gradient(30% 35% at 78% 62%, rgba(30, 74, 80, 0.32), transparent 70%),
+    linear-gradient(160deg, #0d1b1e 0%, #070b0c 45%, #030404 100%);
+}
+.comet-sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(110% 90% at 40% 50%, transparent 50%, rgba(0, 0, 0, 0.6) 100%), linear-gradient(200deg, rgba(0, 0, 0, 0.45), transparent 40%);
+}
+.comet-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/noise.svg") 0 0 / 220px;
+  opacity: 0.45;
+  mix-blend-mode: soft-light;
+}
+.comet-sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* light themes keep their own page colour: the sky only shows in dark ones */
+html[data-scheme="light"] .comet-sky {
+  display: none;
+}
+
+/* the comet look's popups: the same sky, very faint, in the corner of every card */
+html[data-style="eywa"] .pop,
+html[data-style="comet"] .pop {
+  background-image:
+    radial-gradient(120% 70% at 0% 0%, rgba(46, 112, 120, 0.2), transparent 60%),
+    radial-gradient(80% 60% at 100% 100%, rgba(92, 92, 52, 0.12), transparent 70%);
+}
+.comet-sky-faint svg {
+  opacity: 0.35;
+}
+.settings-page .card {
+  background-color: color-mix(in srgb, var(--panel) 88%, transparent);
+}
+/* the settings header bar shows the same comet sky (it used to sit there flat and black above it) */
+html:not([data-scheme="light"]) .settings-head {
+  background: linear-gradient(180deg, rgba(4, 8, 9, 0.35), rgba(4, 8, 9, 0.15));
+  backdrop-filter: blur(10px) saturate(1.15);
+  border-color: rgba(165, 220, 230, 0.08) !important;
+}
+html:not([data-scheme="light"]) .settings-page {
+  background: #050708 !important;
+}
+
+/* ── what's new in the installer's look (eywa://whats-new): its sky and red planet, teal buttons and numbers,
+   glass cards with a little planet each ── */
+.wn .comet-sky {
+  position: absolute;
+}
+.wn-redplanet {
+  right: -12vw;
+  bottom: -34vh;
+  width: 62vh;
+  height: 62vh;
+  border-radius: 50%;
+  background:
+    radial-gradient(75% 60% at 30% 100%, #c2571f 0%, #9c3b16 30%, rgba(120, 40, 20, 0) 62%),
+    radial-gradient(60% 70% at 100% 42%, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.6) 40%, transparent 70%),
+    radial-gradient(90% 80% at 34% 18%, #5a1d17 0%, #3c1311 45%, #260b0a 75%, #170606 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 130, 0.08), inset 6px 8px 30px rgba(255, 150, 110, 0.08), 0 30px 80px -30px rgba(200, 80, 30, 0.35);
+  opacity: 0.9;
+}
+.wn-eyebrow {
+  color: #5fd6e4 !important;
+}
+.wn .wn-pill {
+  border-radius: 12px;
+  background: #22b8cf;
+  color: #06181b;
+  box-shadow: 0 14px 40px -12px rgba(34, 184, 207, 0.75);
+}
+.wn .wn-pill:hover {
+  background: #3cc8dc;
+  box-shadow: 0 16px 48px -10px rgba(34, 184, 207, 0.9);
+}
+.wn .wn-ghost {
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.wn .wn-num {
+  background: #22b8cf !important;
+  color: #06181b !important;
+  font-weight: 700;
+}
+.wn .wn-steps {
+  background: rgba(4, 10, 11, 0.45);
+  border-color: rgba(95, 214, 228, 0.12);
+}
+.wn .wn-card {
+  background:
+    radial-gradient(90% 120% at 0% 0%, rgba(46, 112, 120, 0.35), transparent 70%),
+    rgba(6, 12, 13, 0.7) !important;
+  backdrop-filter: blur(10px);
+}
+.wn .wn-card.on {
+  box-shadow:
+    inset 0 0 0 2px #3fc6d6,
+    0 16px 36px -14px rgba(34, 184, 207, 0.6);
+}
+.wn .wn-progress {
+  background: #3fc6d6 !important;
+}
+.wn .wn-frame {
+  box-shadow:
+    0 0 0 1px rgba(95, 214, 228, 0.22),
+    0 50px 120px -40px rgba(0, 0, 0, 0.95),
+    0 0 80px -30px rgba(63, 198, 214, 0.35);
+}
+html[data-lite] .wn-redplanet {
+  box-shadow: none;
+}
+
+/* the sky's moods (data-mood): comet changes its colours from screen to screen */
+.comet-sky[data-mood="dusk"] {
+  background:
+    radial-gradient(48% 55% at 18% 34%, rgba(110, 70, 150, 0.5), transparent 70%),
+    radial-gradient(40% 45% at 38% 78%, rgba(60, 34, 90, 0.5), transparent 72%),
+    radial-gradient(38% 38% at 90% 92%, rgba(180, 96, 70, 0.4), transparent 70%),
+    radial-gradient(30% 35% at 78% 62%, rgba(80, 50, 110, 0.32), transparent 70%),
+    linear-gradient(160deg, #1a1124 0%, #0a070d 45%, #040304 100%);
+}
+.comet-sky[data-mood="ember"] {
+  background:
+    radial-gradient(48% 55% at 18% 34%, rgba(150, 62, 34, 0.5), transparent 70%),
+    radial-gradient(40% 45% at 38% 78%, rgba(90, 30, 20, 0.5), transparent 72%),
+    radial-gradient(38% 38% at 90% 92%, rgba(46, 112, 120, 0.35), transparent 70%),
+    radial-gradient(30% 35% at 78% 62%, rgba(110, 44, 28, 0.32), transparent 70%),
+    linear-gradient(160deg, #22110c 0%, #0c0705 45%, #040302 100%);
+}
+.comet-sky[data-mood="aurora"] {
+  background:
+    radial-gradient(48% 55% at 18% 34%, rgba(46, 130, 96, 0.5), transparent 70%),
+    radial-gradient(40% 45% at 38% 78%, rgba(24, 80, 70, 0.5), transparent 72%),
+    radial-gradient(38% 38% at 90% 92%, rgba(110, 80, 160, 0.4), transparent 70%),
+    radial-gradient(30% 35% at 78% 62%, rgba(40, 100, 90, 0.32), transparent 70%),
+    linear-gradient(160deg, #0d1e18 0%, #070c0a 45%, #030404 100%);
+}
+.comet-sky[data-mood="ocean"] {
+  background:
+    radial-gradient(48% 55% at 18% 34%, rgba(40, 80, 160, 0.5), transparent 70%),
+    radial-gradient(40% 45% at 38% 78%, rgba(20, 44, 100, 0.5), transparent 72%),
+    radial-gradient(38% 38% at 90% 92%, rgba(46, 140, 160, 0.38), transparent 70%),
+    radial-gradient(30% 35% at 78% 62%, rgba(30, 60, 120, 0.32), transparent 70%),
+    linear-gradient(160deg, #0c1428 0%, #060a12 45%, #030305 100%);
+}
+.comet-sky[data-mood="sand"] {
+  background:
+    radial-gradient(48% 55% at 18% 34%, rgba(130, 110, 60, 0.45), transparent 70%),
+    radial-gradient(40% 45% at 38% 78%, rgba(80, 66, 34, 0.5), transparent 72%),
+    radial-gradient(38% 38% at 90% 92%, rgba(46, 112, 120, 0.38), transparent 70%),
+    radial-gradient(30% 35% at 78% 62%, rgba(100, 84, 44, 0.32), transparent 70%),
+    linear-gradient(160deg, #1d190e 0%, #0b0a06 45%, #040403 100%);
+}
+/* library pages and extensions: the sky shows through (the bar on top too) */
+html:not([data-scheme="light"]) .lib-page {
+  background: #050708 !important;
+}
+html:not([data-scheme="light"]) .lib-head {
+  background: linear-gradient(180deg, rgba(4, 8, 9, 0.35), rgba(4, 8, 9, 0.15)) !important;
+  backdrop-filter: blur(10px) saturate(1.15);
+  border-color: rgba(165, 220, 230, 0.08) !important;
+}
+.lib-page > :not(.comet-sky):not(header) {
+  position: relative;
+}
+.wn-skyfade {
+  animation: wn-skyfade 0.9s ease both;
+}
+@keyframes wn-skyfade {
+  from {
+    opacity: 0.35;
+  }
+}

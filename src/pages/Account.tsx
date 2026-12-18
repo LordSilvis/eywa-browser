@@ -3,7 +3,7 @@
 // without an account, sync still works with 16 code words: whoever has the words is on the same sync chain
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke, on, type Settings } from "@/lib/api";
 import { customOf } from "@/lib/custom";
 import { ColorPicker } from "@/lib/ColorPicker";

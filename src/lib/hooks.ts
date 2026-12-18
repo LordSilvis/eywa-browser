@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke, on, type Bookmark, type Settings, type TabState } from "./api";
+import { inElectron, invoke, on, type Bookmark, type Settings, type TabState } from "./api";
 
 export function useTabs(): TabState {
   const [s, setS] = useState<TabState>({ tabs: [], active: null, fullscreen: false, split: null, workspace: 1 });
@@ -34,6 +34,18 @@ export function useBookmarks(): Bookmark[] {
     return on<Bookmark[]>("bookmarks", setB);
   }, []);
   return b;
+}
+
+/** bookmark folders (eywa chromium): the folders on the bookmarks bar. none in eywa */
+export type BookmarkFolder = { id: number; name: string; pos: number };
+export function useBookmarkFolders(): BookmarkFolder[] {
+  const [f, setF] = useState<BookmarkFolder[]>([]);
+  useEffect(() => {
+    if (!inElectron) return;
+    invoke<BookmarkFolder[]>("bookmark_folders").then(setF).catch(() => {});
+    return on<BookmarkFolder[]>("bookmark-folders", setF);
+  }, []);
+  return f;
 }
 
 /** a remote image that hides itself when it can't load */

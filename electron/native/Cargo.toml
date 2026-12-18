@@ -16,6 +16,10 @@ napi-derive = "3"
 parking_lot = "0.12"
 serde_json = "1"
 
+# windows: open eywa's password key (locked with DPAPI to your windows account) when eywa chromium takes over
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
 [build-dependencies]
 napi-build = "2"
 

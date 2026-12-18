@@ -18,3 +18,13 @@ export function usePrivateWindow() {
   }, []);
   return pw;
 }
+
+/** a private window with tor (eywa chromium) */
+export const torWindow: Promise<boolean> = inTauri ? invoke<{ torWindow?: boolean }>("app_info").then((i) => !!i.torWindow).catch(() => false) : Promise.resolve(false);
+export function useTorWindow() {
+  const [t, setT] = useState(false);
+  useEffect(() => {
+    torWindow.then(setT);
+  }, []);
+  return t;
+}

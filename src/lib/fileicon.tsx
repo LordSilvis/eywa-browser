@@ -1,6 +1,6 @@
 // a downloaded file's icon: windows' own (like brave's list), else the line icon of its type
 import { useEffect, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke } from "./api";
 
 // windows' own icon for each file (like brave), asked once per type; the line icon until it's there or if it can't

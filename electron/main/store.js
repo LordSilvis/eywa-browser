@@ -101,7 +101,10 @@ function openDb(dir) {
       CREATE INDEX IF NOT EXISTS history_at ON history(at);
       CREATE INDEX IF NOT EXISTS history_url ON history(url);
       CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS favicons (host TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS favicons (host TEXT PRIMARY KEY, data TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS bookmark_folders (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, pos INTEGER NOT NULL DEFAULT 0);`);
+    // bookmark folders (eywa chromium): which folder a bookmark is in, '' = the bookmarks bar itself
+    if (!db.prepare("PRAGMA table_info(bookmarks)").all().some((c) => c.name === "folder")) db.exec("ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT ''");
     return db;
   };
   try {
@@ -229,7 +232,38 @@ class Store {
 
   // ── bookmarks ──
   bookmarks() {
-    return this.db.prepare("SELECT id, url, title, pos FROM bookmarks ORDER BY pos, id").all();
+    return this.db.prepare("SELECT id, url, title, pos, folder FROM bookmarks ORDER BY pos, id").all();
+  }
+  // ── bookmark folders (one level, like the folders on chrome's bookmarks bar) ──
+  folders() {
+    return this.db.prepare("SELECT id, name, pos FROM bookmark_folders ORDER BY pos, id").all();
+  }
+  folderNew(name) {
+    const n = String(name ?? "").trim().slice(0, 80) || "New folder";
+    let pick = n;
+    for (let i = 2; this.db.prepare("SELECT 1 FROM bookmark_folders WHERE name = ?").get(pick); i++) pick = `${n} (${i})`;
+    const max = this.db.prepare("SELECT COALESCE(MAX(pos), 0) m FROM bookmark_folders").get().m;
+    return Number(this.db.prepare("INSERT INTO bookmark_folders (name, pos) VALUES (?, ?)").run(pick, max + 1).lastInsertRowid);
+  }
+  folderRename(id, name) {
+    const f = this.db.prepare("SELECT name FROM bookmark_folders WHERE id = ?").get(id);
+    const n = String(name ?? "").trim().slice(0, 80);
+    if (!f || !n || n === f.name) return;
+    if (this.db.prepare("SELECT 1 FROM bookmark_folders WHERE name = ?").get(n)) throw new Error("There's a folder with that name already.");
+    this.db.prepare("UPDATE bookmark_folders SET name = ? WHERE id = ?").run(n, id);
+    this.db.prepare("UPDATE bookmarks SET folder = ? WHERE folder = ?").run(n, f.name);
+  }
+  // a folder goes, its bookmarks stay (on the bar)
+  folderDelete(id) {
+    const f = this.db.prepare("SELECT name FROM bookmark_folders WHERE id = ?").get(id);
+    if (!f) return;
+    this.db.prepare("UPDATE bookmarks SET folder = '' WHERE folder = ?").run(f.name);
+    this.db.prepare("DELETE FROM bookmark_folders WHERE id = ?").run(id);
+  }
+  moveBookmark(id, folder) {
+    const name = String(folder ?? "");
+    if (name && !this.db.prepare("SELECT 1 FROM bookmark_folders WHERE name = ?").get(name)) throw new Error("That folder is gone.");
+    this.db.prepare("UPDATE bookmarks SET folder = ? WHERE id = ?").run(name, id);
   }
   isBookmarked(url) {
     return !!this.db.prepare("SELECT 1 FROM bookmarks WHERE url = ?").get(url);

@@ -158,3 +158,22 @@ pub fn resources_url() -> String {
 pub fn version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
+
+/// windows' DPAPI: opens data that eywa locked to this windows account (eywa's password key), so eywa chromium can
+/// take over eywa's saved passwords. only works for the same windows user that locked it
+#[cfg(windows)]
+#[napi]
+pub fn dpapi_unprotect(data: Buffer) -> Result<Buffer> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
+    let input = CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 };
+    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    // SAFETY: input points at the buffer for the whole call; out is filled by windows and freed with LocalFree
+    let ok = unsafe { CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 0, &mut out) };
+    if ok == 0 || out.pbData.is_null() {
+        return Err(Error::from_reason("windows couldn't open it (another windows account?)"));
+    }
+    let v = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec() };
+    unsafe { LocalFree(out.pbData as _) };
+    Ok(v.into())
+}

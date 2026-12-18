@@ -3,7 +3,7 @@ import { CrIcon } from "../lib/crIcons";
 import { CometSky } from "@/lib/space";
 import { IAmbient, IPuzzle, IShield } from "@/lib/icons";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import {
   ArrowCounterClockwise,
   BookmarkSimple,
@@ -36,6 +36,7 @@ import {
   Keyboard,
   ArrowCounterClockwise as ResetIcon,
   ArrowSquareOut,
+  CaretRight,
   Sparkle,
   WarningCircle,
 } from "@phosphor-icons/react";
@@ -56,6 +57,7 @@ import {
 import { ColorButton } from "@/lib/ColorPicker";
 import { Select } from "@/lib/Select";
 import { AccountCard, Modal } from "./Account";
+import { SwitchSettings } from "./Switch";
 import { Favicon } from "@/lib/ui";
 import { LANGUAGES, langName } from "@/lib/pagemenu";
 import { CometMark, Switch } from "@/lib/ui";
@@ -90,6 +92,7 @@ const SECTIONS = [
   { id: "reset", name: "Reset settings", icon: L.RotateCcw, cr: "restart" },
   { id: "-", name: "", icon: L.Minus, cr: "" },
   { id: "extensions", name: "Extensions", icon: IPuzzle, cr: "extension" },
+  { id: "chromium", name: "Eywa Chromium", icon: L.AppWindow, cr: "v:select_window" },
   { id: "about", name: "About Eywa", icon: L.Info, cr: "person" },
 ] as const;
 
@@ -658,6 +661,10 @@ function Appearance({ s, set }: P) {
   return (
     <>
       <Part id="appearance">
+      {crLook() ? (
+        <CrAppearance s={s} set={set} has={has} />
+      ) : (
+        <>
       <AppIcon s={s} />
       <H>Theme</H>
       {has("theme themes colour color dark light retro xp windows minecraft comet") && (
@@ -684,6 +691,8 @@ function Appearance({ s, set }: P) {
               </div>
             </div>
           ))}
+        </>
+      )}
         </>
       )}
 
@@ -885,6 +894,16 @@ function Appearance({ s, set }: P) {
         <Row icon={<L.PictureInPicture2 size={18} />} title="Automatic picture in picture" sub="A video keeps playing in a small window when you switch to another tab (Eywa Chromium).">
           <Switch on={(customOf(s) as Custom & { autoPip?: boolean }).autoPip ?? true} onChange={(v) => set({ custom: { ...customOf(s), autoPip: v } } as Partial<Settings>)} />
         </Row>
+        {inElectron && (
+          <Row icon={<CrIcon name="v:volume_off" size={18} />} title="Mute tabs in the background" sub="Only the tab you're looking at plays sound. A tab you go back to gets its sound back.">
+            <Switch on={s.mute_background ?? false} onChange={(v) => set({ mute_background: v })} />
+          </Row>
+        )}
+        {inElectron && (
+          <Row icon={<CrIcon name="v:tab" size={18} />} title="Ctrl+Tab shows pictures of your tabs" sub="Hold Ctrl and press Tab to go through them, by when you last used them.">
+            <Switch on={(customOf(s) as Custom & { ctrlTabPreview?: boolean }).ctrlTabPreview ?? true} onChange={(v) => set({ custom: { ...customOf(s), ctrlTabPreview: v } } as Partial<Settings>)} />
+          </Row>
+        )}
         <Row
           icon={<CircleHalf size={18} />}
           title="Websites"
@@ -1407,13 +1426,24 @@ function SafetyCheck({ s }: { s: Settings }) {
     const sites = new Set(allowed.map(([k]) => k.split("|")[0]));
     const on = ext.filter((e) => e.enabled);
     const logins = Array.isArray(pw) ? pw : (pw?.logins ?? []);
+    // password checkup: leaks (only a piece of each password's hash leaves the pc) and passwords used twice
+    const leak = logins.length ? await invoke<{ leaked: { site: string }[]; reused: number }>("pw_breach").catch(() => null) : null;
+    const pwRow: Row = !logins.length
+      ? { id: "pw", ok: true, title: "No saved passwords", sub: "Kept encrypted on this device, only for you", go: "eywa://passwords" }
+      : !leak
+        ? { id: "pw", ok: null, title: `${logins.length} saved password${logins.length === 1 ? "" : "s"}`, sub: "Couldn't check them for leaks right now", go: "eywa://passwords" }
+        : leak.leaked.length
+          ? { id: "pw", ok: false, title: `${leak.leaked.length} password${leak.leaked.length === 1 ? " was" : "s were"} found in a data leak`, sub: `Change ${leak.leaked.length === 1 ? "it" : "them"} now: ${[...new Set(leak.leaked.map((l) => l.site))].slice(0, 3).join(", ")}`, go: "eywa://passwords/checkup" }
+          : leak.reused
+            ? { id: "pw", ok: null, title: "No leaked passwords", sub: `${leak.reused} passwords are used on more than one site`, go: "eywa://passwords/checkup" }
+            : { id: "pw", ok: true, title: "No leaked passwords", sub: `All ${logins.length} checked, none are reused`, go: "eywa://passwords" };
     setRows([
       up === "error"
         ? { id: "up", ok: null, title: "Couldn't check for updates", sub: "Check your connection and try again" }
         : up
           ? { id: "up", ok: false, title: `Eywa Chromium ${up.version} is available`, sub: "Update to get the newest fixes", go: "eywa://settings/about" }
           : { id: "up", ok: true, title: "Eywa Chromium is up to date", sub: "You have the newest version" },
-      { id: "pw", ok: true, title: logins.length ? `${logins.length} saved password${logins.length === 1 ? "" : "s"}` : "No saved passwords", sub: "Kept encrypted on this device, only for you", go: "eywa://passwords" },
+      pwRow,
       { id: "ext", ok: true, title: on.length ? `${on.length} extension${on.length === 1 ? " is" : "s are"} turned on` : "No extensions turned on", sub: on.length ? "Review what they can read and change" : "Extensions are off in private tabs anyway", go: on.length ? "eywa://extensions" : undefined },
       sh && sh.enabled && sh.ready
         ? { id: "sh", ok: true, title: "Shields are on", sub: `${sh.engine ? `${sh.engine[0].toUpperCase()}${sh.engine.slice(1)}` : "Ads and trackers are blocked"}${sh.offSites.length ? ` · off on ${sh.offSites.length} site${sh.offSites.length === 1 ? "" : "s"}` : ""}` }
@@ -1466,6 +1496,31 @@ function Privacy({ s, set }: P) {
         <CrLinkRow icon="security" title="Security" sub="Shields, blocking and more protection" onClick={() => document.getElementById("cr-shields")?.scrollIntoView({ behavior: "smooth" })} />
         <CrLinkRow icon="web" title="Site settings" sub="Controls what information sites can use and show (location, camera, pop-ups and more)" onClick={() => invoke("go", { input: "eywa://settings/site" })} />
       </div>
+      {inElectron && (
+        <>
+          <H>Secure connections</H>
+          <div className="card divide-y divide-fg/10">
+            <Row icon={<CrIcon name="v:lock" size={18} />} title="Always try HTTPS first" sub="Addresses that start with http:// load over a secure connection when the site has one. If it doesn't, the page opens as before.">
+              <Switch on={s.https_upgrade ?? true} onChange={(v) => set({ https_upgrade: v })} />
+            </Row>
+            <Row icon={<CrIcon name="security" size={18} />} title="Use secure DNS" sub="Looks up addresses over an encrypted connection, so your network can't see or change which sites you open.">
+              <Select
+                value={s.secure_dns ?? "auto"}
+                options={[
+                  { id: "auto", name: "With your current provider" },
+                  { id: "cloudflare", name: "Cloudflare (1.1.1.1)" },
+                  { id: "quad9", name: "Quad9 (9.9.9.9)" },
+                  { id: "google", name: "Google (Public DNS)" },
+                  { id: "nextdns", name: "NextDNS" },
+                  { id: "off", name: "Off" },
+                ]}
+                width={230}
+                onChange={(v) => set({ secure_dns: v })}
+              />
+            </Row>
+          </div>
+        </>
+      )}
       {open && <ClearDataDialog onClose={() => (setOpen(false), location.hash.includes("clearBrowserData") && history.replaceState(null, "", "#/settings/privacy"))} />}
       <span id="cr-shields" />
       <H>Shields</H>
@@ -1631,6 +1686,10 @@ function About() {
   }, []);
   return (
     <>
+      {/* eywa://switch as a settings page too: switch between eywa and eywa chromium */}
+      <Part id="chromium">
+        <SwitchSettings />
+      </Part>
       <Part id="about">
         <H>About Eywa</H>
         <div className="card divide-y divide-fg/10">
@@ -1679,6 +1738,10 @@ function About() {
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "eywa://whats-new" })}>
             <span className="flex-1">What's new in Eywa</span>
             <Sparkle size={16} className="text-fg/50" />
+          </button>
+          <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "eywa://switch" })}>
+            <span className="flex-1">{inElectron ? "Switch back to Eywa" : "Try Eywa Chromium (Beta)"}</span>
+            {cr ? <CrIcon name="v:chevron_right" size={20} className="text-fg/70" /> : <CaretRight size={16} className="text-fg/50" />}
           </button>
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/support" })}>
             <span className="flex-1">Get help with Eywa</span>
@@ -1993,7 +2056,7 @@ function Customize({ s, set }: P) {
               const p = lookLike(s, st.id);
               if (p) set(p);
             }}
-            className={`flex flex-col justify-start rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
+            className={`cr-stylecard flex flex-col justify-start rounded-xl border-2 p-3 text-left transition-colors ${c.style === st.id ? "" : "border-transparent bg-fg/[0.03] hover:border-fg/20"}`}
             style={c.style === st.id ? { borderColor: "var(--accent)" } : undefined}
           >
             <StylePreview id={st.id} accent={st.set.accent ?? "#5fd6e4"} />
@@ -2199,6 +2262,32 @@ function Performance({ s, set }: P) {
           ))}
         </div>
       </div>
+      {inElectron && (
+        <>
+          <H>Power</H>
+          <div className="card">
+            <Row icon={<CrIcon name="v:speedometer" size={18} />} title="Energy saver" sub="Saves battery: pages draw fewer frames and tabs in the background do less. Video keeps playing.">
+              <Switch on={(s.energy_saver ?? "off") !== "off"} onChange={(v) => set({ energy_saver: v ? "unplugged" : "off" })} />
+            </Row>
+            <div className={`px-3 pb-3 transition-opacity ${(s.energy_saver ?? "off") !== "off" ? "" : "pointer-events-none opacity-40"}`}>
+              {(
+                [
+                  ["unplugged", "Turn on when your computer is unplugged", "Back to full speed as soon as it's charging."],
+                  ["always", "Always on", "Also while charging. Scrolling and animations are a bit less smooth."],
+                ] as const
+              ).map(([id, name, sub]) => (
+                <button key={id} className={`engine-row flex w-full items-center gap-3.5 rounded-xl px-3 py-2.5 text-left ${(s.energy_saver ?? "unplugged") === id ? "on" : ""}`} onClick={() => set({ energy_saver: id })}>
+                  <span className="radio" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px]">{name}</span>
+                    <span className="block text-[12px] text-fg/50">{sub}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
       <H>Tab hover card</H>
       <div className="card divide-y divide-fg/10">
         <Row icon={<L.PanelTop size={18} />} title="Show a card when you rest the mouse on a tab" sub="The page title and the site.">
@@ -2271,7 +2360,124 @@ function Autofill({ s, set }: P) {
         </Row>
       </div>
       <p className="mt-2 px-1 text-[12px] text-fg/45">Switching these applies to tabs you open afterwards.</p>
+      {inElectron && <Addresses />}
     </Part>
+  );
+}
+
+/** chromium's appearance page (eywa chromium): a card with the theme row and chromium's colour chips (like
+ * customize chrome), the other themes as small pictures, a card with the app icon row that opens its choices.
+ * comet's grey and teal */
+function CrAppearance({ s, set, has }: { s: Settings; set: (p: Partial<Settings>) => void; has: (w: string) => boolean }) {
+  const cur = THEMES.find((t) => t.id === s.theme);
+  const [iconsOpen, setIconsOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const icon = s.app_icon ?? "comet";
+  const iconName = [...APP_ICONS, ...XMAS_ICONS].find(([id]) => id === icon)?.[1] ?? "Comet";
+  const comet = PICKER.find((g) => g.label === "Comet")?.ids ?? [];
+  const others = PICKER.filter((g) => g.label !== "Comet");
+  const byId = (id: string) => THEMES.find((t) => t.id === id);
+  return (
+    <>
+      <H>Appearance</H>
+      {has("theme themes colour color dark light retro xp windows minecraft comet") && (
+        <div className="card cr-ap">
+          <div className="cr-row flex items-center gap-4 px-4 py-3.5">
+            <div className="min-w-0 flex-1">
+              <p className="cr-label text-[13.5px]">Theme</p>
+              <p className="cr-sub mt-0.5 text-[12px] text-fg/50">{cur ? (cur.group === "Comet" && !cur.name.startsWith("Comet") ? `Comet ${cur.name}` : cur.name) : "Comet"}</p>
+            </div>
+            <button className="cr-btn" disabled={s.theme === "comet"} onClick={() => set({ theme: "comet" })}>
+              Reset to default
+            </button>
+          </div>
+          <div className="cr-ap-block">
+            <p className="cr-ap-h">Comet colours</p>
+            <div className="cr-ap-chips" role="radiogroup" aria-label="Comet colours">
+              {comet.map((id) => {
+                const t = byId(id);
+                if (!t) return null;
+                return (
+                  <button key={id} role="radio" aria-checked={s.theme === id} title={t.name} className={`cr-ap-chip ${s.theme === id ? "on" : ""}`} onClick={() => set({ theme: id })}>
+                    <span className="cr-ap-dot" style={{ background: `linear-gradient(135deg, ${t.toolbar} 0 50%, ${t.accent} 50% 100%)` }}>
+                      {s.theme === id && (
+                        <span className="cr-ap-tick">
+                          <CrIcon name="check" size={14} />
+                        </span>
+                      )}
+                    </span>
+                    <span className="cr-ap-name">{t.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {others.map((g) => (
+            <div key={g.label} className="cr-ap-block">
+              <p className="cr-ap-h">{g.label}</p>
+              <div className="cr-ap-pics">
+                {g.ids.map((id) => {
+                  const t = byId(id);
+                  if (!t) return null;
+                  return (
+                    <button key={id} title={t.name} className={`cr-ap-pic ${s.theme === id ? "on" : ""}`} onClick={() => set({ theme: id })}>
+                      <img src={`/previews/theme-${id}.jpg`} alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                      <span>{t.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {has("app icon taskbar shortcut comet") && (
+        <div className="card cr-ap mt-3">
+          <button className="cr-row flex w-full items-center gap-4 px-4 py-3.5 text-left" onClick={() => setIconsOpen(!iconsOpen)} aria-expanded={iconsOpen}>
+            <img src={`/appicons/${icon}.png`} alt="" className="h-8 w-8" draggable={false} />
+            <div className="min-w-0 flex-1">
+              <p className="cr-label text-[13.5px]">App icon</p>
+              <p className="cr-sub mt-0.5 text-[12px] text-fg/50">{`${iconName} · the window, the taskbar and your shortcuts`}</p>
+            </div>
+            <span className={`transition-transform ${iconsOpen ? "rotate-180" : ""}`}>
+              <CrIcon name="arrowDown" size={20} />
+            </span>
+          </button>
+          {iconsOpen && (
+            <div className="cr-ap-block">
+              {(
+                [
+                  ["Just the comet", APP_ICONS.slice(0, 6)],
+                  ["Badges", APP_ICONS.slice(6)],
+                  ["Christmas", XMAS_ICONS],
+                ] as [string, [string, string][]][]
+              ).map(([label, list]) => (
+                <div key={label}>
+                  <p className="cr-ap-h">{label}</p>
+                  <div className="cr-ap-icons">
+                    {list.map(([id, name]) => (
+                      <button
+                        key={id}
+                        title={name}
+                        className={`cr-ap-icon ${icon === id ? "on" : ""}`}
+                        onClick={async () => {
+                          setBusy(id);
+                          await invoke("set_app_icon", { id }).catch(() => {});
+                          setBusy(null);
+                        }}
+                      >
+                        <img src={`/appicons/${id}.png`} alt="" className={busy === id ? "animate-pulse" : ""} draggable={false} />
+                        <span>{name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -2501,3 +2707,77 @@ function CursorPick({ c, put }: { c: Custom; put: (p: Partial<Custom>) => void }
 
 const COMET_CUR = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%221%22%20y1%3D%221%22%20x2%3D%220%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23cfe0ff%22%20stop-opacity%3D%22.95%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M27%2023.5%20L9.6%206.6%20L6.6%209.6%20Z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%230b1020%22%20stroke-opacity%3D%22.35%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M24%2027.5%20L10.2%209.2%20L9.2%2010.2%20Z%22%20fill%3D%22url%28%23t%29%22%20opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M7%200.8%20C7.5%204.6%209.4%206.5%2013.2%207%20C9.4%207.5%207.5%209.4%207%2013.2%20C6.5%209.4%204.6%207.5%200.8%207%20C4.6%206.5%206.5%204.6%207%200.8%20Z%22%20fill%3D%22%23ffffff%22%20stroke%3D%22%230b1020%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E";
 const COMET_HAND = "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22t%22%20x1%3D%221%22%20y1%3D%221%22%20x2%3D%220%22%20y2%3D%220%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23a5c8ff%22%20stop-opacity%3D%22.95%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M27%2023.5%20L9.6%206.6%20L6.6%209.6%20Z%22%20fill%3D%22url%28%23t%29%22%20stroke%3D%22%230b1020%22%20stroke-opacity%3D%22.35%22%20stroke-width%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M24%2027.5%20L10.2%209.2%20L9.2%2010.2%20Z%22%20fill%3D%22url%28%23t%29%22%20opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M7%200.2%20C7.5%204.6%209.4%206.5%2013.8%207%20C9.4%207.5%207.5%209.4%207%2013.8%20C6.5%209.4%204.6%207.5%200.2%207%20C4.6%206.5%206.5%204.6%207%200.2%20Z%22%20fill%3D%22%23cfe0ff%22%20stroke%3D%22%230b1020%22%20stroke-width%3D%221%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E";
+
+type Addr = { id?: number; name: string; org: string; street: string; city: string; zip: string; state: string; country: string; phone: string; email: string };
+const EMPTY_ADDR: Addr = { name: "", org: "", street: "", city: "", zip: "", state: "", country: "", phone: "", email: "" };
+/** chromium's "addresses and more": kept on this pc only, filled in with a right-click on a form field */
+function Addresses() {
+  const [list, setList] = useState<Addr[]>([]);
+  const [edit, setEdit] = useState<Addr | null>(null);
+  const load = () => invoke<Addr[]>("addr_list").then(setList).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const F = (k: keyof Addr, label: string, wide = false) => (
+    <label className={wide ? "col-span-2" : ""}>
+      <span className="block text-[12px] font-medium text-fg/60">{label}</span>
+      <input className="field mt-1 h-9 w-full rounded-lg px-3 text-[13px]" value={String(edit?.[k] ?? "")} onChange={(e) => setEdit((a) => (a ? { ...a, [k]: e.target.value } : a))} />
+    </label>
+  );
+  return (
+    <>
+      <H>Addresses and more</H>
+      <div className="card divide-y divide-fg/10">
+        {list.map((a) => (
+          <div key={a.id} className="flex items-center gap-4 px-4 py-3">
+            <CrIcon name="v:location_on" size={20} className="text-fg/60" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13.5px]">{a.name || "Address"}</span>
+              <span className="block truncate text-[12px] text-fg/50">{[a.street, a.zip, a.city, a.country].filter(Boolean).join(", ")}</span>
+            </span>
+            <button className="ib" title="Edit" onClick={() => setEdit(a)}>
+              <CrIcon name="v:edit" size={18} />
+            </button>
+            <button className="ib" title="Delete" onClick={() => invoke("addr_delete", { id: a.id }).then(load)}>
+              <CrIcon name="delete" size={18} />
+            </button>
+          </div>
+        ))}
+        <Row icon={<CrIcon name="v:add" size={18} />} title="Add address" sub="Fill it in later with a right-click on a form field. Kept on this PC only, not in private windows.">
+          <button className="cr-btn" onClick={() => setEdit({ ...EMPTY_ADDR })}>
+            Add
+          </button>
+        </Row>
+      </div>
+      {edit && (
+        <Modal title={edit.id ? "Edit address" : "Add address"} onClose={() => setEdit(null)} w={480}>
+          <form
+            className="grid grid-cols-2 gap-3 px-6 pb-6 pt-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              invoke("addr_save", { addr: edit }).then(load).finally(() => setEdit(null));
+            }}
+          >
+            {F("name", "Name", true)}
+            {F("org", "Organization", true)}
+            {F("street", "Street address", true)}
+            {F("zip", "Postal code")}
+            {F("city", "City")}
+            {F("state", "State or region")}
+            {F("country", "Country")}
+            {F("phone", "Phone")}
+            {F("email", "Email")}
+            <div className="col-span-2 mt-2 flex justify-end gap-2">
+              <button type="button" className="btn" onClick={() => setEdit(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn primary">
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}

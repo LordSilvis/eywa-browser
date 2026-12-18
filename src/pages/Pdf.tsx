@@ -2,7 +2,7 @@
 // eywa fetches the file itself, the page draws it: pages with selectable text and working links,
 // thumbnails on the left, a floating glass bar with pages, zoom, rotate, search and save
 import { useEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { inTauri, invoke } from "@/lib/api";
 import { CometMark } from "@/lib/ui";
 import "pdfjs-dist/web/pdf_viewer.css";

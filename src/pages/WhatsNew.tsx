@@ -1,7 +1,7 @@
 // eywa://whats-new — opens by itself after an update (like chrome's "what's new"), in comet style:
 // one feature at a time with a real picture of it, cards along the bottom, plays through on its own
 import { useEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { crLook, invoke } from "@/lib/api";
 import { CrIcon } from "@/lib/crIcons";
 import { CometMark } from "@/lib/ui";

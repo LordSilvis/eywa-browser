@@ -2,12 +2,14 @@ import { CrIcon } from "@/lib/crIcons";
 // tabs in a row above the toolbar (the default layout)
 import { useReorder } from "./reorder";
 import { useTabMotion } from "./motion";
+import { useEffect, useRef } from "react";
 import { Detective } from "@phosphor-icons/react";
 import { invoke, tabTitle, type Tab, type TabGroup, crLook } from "@/lib/api";
 import { groupHex } from "./groups";
 import { openPanel } from "@/lib/panel";
-import { cardEnter, cardHide, cardLeave } from "./tabcard";
-import { usePrivateWindow } from "@/lib/privateWindow";
+import { cardEnter, cardHide, cardLeave, groupEnter } from "./tabcard";
+import { usePrivateWindow, useTorWindow } from "@/lib/privateWindow";
+import { TorMark } from "@/overlay/Overlay";
 import { useSettings } from "@/lib/hooks";
 import { LayoutGrid, VenetianMask } from "lucide-react";
 import { Favicon } from "@/lib/ui";
@@ -47,9 +49,11 @@ export function tabMenu(e: React.MouseEvent, t: Tab, workspaces = 1) {
 }
 
 /** the coloured label in front of a group's tabs: click folds / unfolds, right-click edits */
-export function GroupChip({ g, count, vertical = false }: { g: TabGroup; count: number; vertical?: boolean }) {
+export function GroupChip({ g, count, vertical = false, tabs = [] }: { g: TabGroup; count: number; vertical?: boolean; tabs?: Tab[] }) {
   return (
     <button
+      onMouseEnter={(e) => g.collapsed && tabs.length > 0 && groupEnter(e, g, tabs.map((t) => ({ id: t.id, title: tabTitle(t), url: t.url })))}
+      onMouseLeave={cardLeave}
       data-nodrag
       className={`grp-chip ${g.collapsed ? "folded" : ""} ${vertical ? "vertical" : ""} ${g.name ? "" : "dot"}`}
       style={{ ["--grp" as string]: groupHex(g.color) }}
@@ -74,6 +78,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
   const gOf = (id?: number | null) => (id ? groups.find((g) => g.id === id) : undefined);
   const pinned = new Set(tabs.filter((t) => t.pinned).map((t) => t.id));
   const pw = usePrivateWindow();
+  const tor = useTorWindow();
   const [settings] = useSettings();
   // closing / opening animations (any way a tab closes: it shrinks away in its spot)
   const shown = useTabMotion(tabs);
@@ -86,8 +91,21 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
     "x",
     (id, target) => invoke("tab_move", { id, target }),
     (id) => pinned.has(id),
+    // eywa chromium: a tab pulled down onto the right half of the page opens next to the one you're on (split view)
+    (id, x) => {
+      if (!crLook() || id === active || x < window.innerWidth / 2) return false;
+      invoke("tab_split", { other: id }).catch(() => {});
+      return true;
+    },
   );
 
+  const scroller = useRef<HTMLDivElement>(null);
+  // the tab you're on stays in view
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    el.querySelector<HTMLElement>(".htab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, tabs.length]);
   return (
     <div
       data-tabstrip
@@ -100,9 +118,9 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
         openPanel({ kind: "stripmenu" }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 300, 190, "left");
       }}
     >
-      {pw && (
+      {pw && !crLook() && (
         <span className="pw-chip mb-[7px] mr-1.5 flex h-7 shrink-0 items-center gap-1.5 self-end rounded-full pl-2 pr-3 text-[12px] font-medium" title="Private window: nothing from this window is saved">
-          <VenetianMask size={14} /> Private
+          {tor ? <TorMark size={14} /> : <VenetianMask size={14} />} {tor ? "Tor" : "Private"}
         </span>
       )}
       {/* the groups list sits at the start of the bookmarks bar (like brave); here only when that bar is off */}
@@ -116,10 +134,16 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
           {crLook() ? <CrIcon name="v:tab_groups" size={18} /> : <LayoutGrid size={16} />}
         </button>
       )}
+      {/* chromium's scrolling tab strip: once every tab is at its smallest, the tabs scroll (wheel or drag) instead of
+          running under the + and the window buttons */}
+      <div ref={scroller} className="tab-scroll flex min-w-0 self-stretch" onWheel={(e) => {
+        const el = scroller.current;
+        if (el && el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY;
+      }}>
       {shown.map((t, i) => {
         const g = gOf(t.group);
         const prevG = i > 0 ? shown[i - 1].group : null;
-        const chip = g && prevG !== g.id ? <GroupChip key={`g${g.id}`} g={g} count={tabs.filter((x) => x.group === g.id).length} /> : null;
+        const chip = g && prevG !== g.id ? <GroupChip key={`g${g.id}`} g={g} count={tabs.filter((x) => x.group === g.id).length} tabs={tabs.filter((x) => x.group === g.id)} /> : null;
         // a folded group shows only its label (and the open tab, if it's in there)
         if (g?.collapsed && t.id !== active && !t.ghost) return chip;
         return [chip, (
@@ -177,6 +201,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
         </div>
         )];
       })}
+      </div>
       <button className="ib mb-0.5 ml-1 shrink-0 !rounded-full" title="New tab (Ctrl+T)" data-nodrag onClick={() => invoke("tab_new", {})}>
         <IPlus size={16} />
       </button>

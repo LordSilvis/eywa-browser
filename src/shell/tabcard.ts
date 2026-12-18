@@ -8,8 +8,8 @@ let showing = false;
 /** another popup (a menu …) is open: no card then */
 let busy = false;
 on<{ kind?: string } | null>("panel", (p) => {
-  busy = !!p && p.kind !== "tabcard" && p.kind !== "toast" && p.kind !== "tip";
-  if (p?.kind !== "tabcard") showing = false;
+  busy = !!p && p.kind !== "tabcard" && p.kind !== "groupcard" && p.kind !== "toast" && p.kind !== "tip";
+  if (p?.kind !== "tabcard" && p?.kind !== "groupcard") showing = false;
 });
 on("overlay-closed", () => {
   busy = false;
@@ -51,4 +51,18 @@ export function cardHide() {
     showing = false;
     closePanel();
   }
+}
+
+/** chromium's hover card on a folded tab group: its name and the tabs in it */
+export function groupEnter(e: React.MouseEvent, g: { id: number; name: string; color: string }, tabs: { id: number; title: string; url: string }[]) {
+  const el = e.currentTarget as HTMLElement;
+  window.clearTimeout(timer);
+  timer = window.setTimeout(
+    () => {
+      if (busy) return;
+      showing = true;
+      openPanel({ kind: "groupcard", group: g, tabs: tabs.slice(0, 8) }, el.getBoundingClientRect(), 280, 52 + Math.min(8, tabs.length) * 36, "left");
+    },
+    showing ? 60 : 500,
+  );
 }

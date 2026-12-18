@@ -69,6 +69,14 @@ export type Settings = {
   keep_active?: string[];
   hover_card?: boolean;
   hover_memory?: boolean;
+  /** chromium's energy saver: off, when unplugged, always */
+  energy_saver?: "off" | "unplugged" | "always";
+  /** chromium's secure dns: auto, off, or a provider */
+  secure_dns?: "auto" | "off" | "cloudflare" | "quad9" | "google" | "nextdns";
+  /** chromium's https-upgrades */
+  https_upgrade?: boolean;
+  /** turn the sound of tabs in the background down */
+  mute_background?: boolean;
   save_passwords?: boolean;
   autofill?: boolean;
   app_icon?: string;
@@ -86,8 +94,8 @@ export type Settings = {
   profile?: { name?: string; color?: string; picture?: string };
 };
 export type HistoryItem = { id: number; url: string; title: string; at: number };
-export type Bookmark = { id: number; url: string; title: string; pos: number };
-export type Download = { id: number; url: string; name: string; path: string; state: "running" | "done" | "failed"; at: number; got?: number; total?: number };
+export type Bookmark = { id: number; url: string; title: string; pos: number; folder?: string };
+export type Download = { id: number; url: string; name: string; path: string; state: "running" | "done" | "failed" | "dangerous"; at: number; got?: number; total?: number; danger?: string; deleted?: boolean };
 
 /** 12.3 MB */
 export function bytes(n: number): string {
@@ -119,7 +127,7 @@ export type Extension = {
   worker?: string | null;
 };
 export type ShieldsInfo = { enabled: boolean; site: string | null; siteOn: boolean; filters: number; updated: number; ready: boolean; blocked: number; offSites: string[] };
-export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[]; past?: string[] };
+export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[]; past?: string[]; tabs?: { id: number; url: string; title: string; icon?: string }[] };
 
 /** the electron version (its own chromium): the same calls go through window.eywa (see electron/main/preload.js) */
 type EywaBridge = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>; on: (ev: string, cb: (p: unknown) => void) => () => void; platform: string };
@@ -209,13 +217,15 @@ export const PAGE_TITLES: Record<string, string> = {
   version: "About version",
   urls: "Eywa URLs",
   flags: "Experiments",
+  switch: "Eywa Chromium",
+  "profile-picker": "Who's using Eywa?",
   bookmarks: "Bookmarks",
   downloads: "Downloads",
   settings: "Settings",
   extensions: "Extensions",
   shields: "Shields",
   welcome: "Welcome",
-  tor: "Private tab with Tor",
+  tor: "Private window with Tor",
   player: "Player",
   "whats-new": "What's new",
   pdf: "PDF",

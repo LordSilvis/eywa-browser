@@ -5,7 +5,7 @@
 // built to be light: no blur filters, no backdrop blur, the planets are plain gradients (nothing spinning), the
 // sky doesn't follow the mouse, and the dot comet slows down to a few frames a second once it has settled
 import { useEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { Detective } from "@phosphor-icons/react";
 import { crLook, invoke, on } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
@@ -470,7 +470,59 @@ export function TorPage() {
     // opened for a link ("open link in private tab with tor"): go there now that tor is up
     invoke<string | null>("tor_take_next").then((u) => u && invoke("go", { input: u })).catch(() => {});
   }, [st.ready]);
+  if (crLook()) return <CrTor st={st} />;
   if (skin === "eywa") return <EywaTor st={st} />;
   // every other browser style: tor browser's own page (no other browser has a tor page to copy)
   return <TorBrowserPage status={st} />;
+}
+
+/** eywa chromium's tor window: chromium's incognito page 1:1 (like the private window's, comet grey), tor's state
+ * as one more of its cards, with "new identity" once it's connected */
+function CrTor({ st }: { st: TorStatus }) {
+  const ready = st.ready;
+  const p = st.progress ?? 0;
+  return (
+    <div className="cr-incog">
+      <div className="cr-incog-art" aria-hidden>
+        <ParticleComet size={420} color="245,245,245" />
+      </div>
+      <div className="cr-incog-text">
+        <h1>You've gone private with Tor</h1>
+        <p>Every page in this window goes through the Tor network. Websites and your internet provider don't see your IP address, and Eywa won't save your browsing history, cookies or site data from this window on this device.</p>
+        <p>Tor hides where you are, not who you are: sites you sign in to still know it's you. Pages load slower than usual.</p>
+        <ul>
+          <li>Extensions are off. They can't see the pages you open here.</li>
+          <li>4how in the sidebar is off, and Eywa does nothing in the background for you.</li>
+        </ul>
+        <p>Eywa won't save:</p>
+        <ul>
+          <li>Your browsing history</li>
+          <li>Cookies and site data</li>
+          <li>Information entered in forms</li>
+        </ul>
+        <div className="cr-incog-card">
+          <p className="flex items-center gap-3 font-medium">
+            <TorMark size={18} /> {st.error ? "Couldn't connect to Tor" : ready ? "Connected to the Tor network" : `Connecting to Tor… ${p}%`}
+          </p>
+          <p>{st.error ?? (ready ? "Type an address or a search into the address bar. For new circuits and a fresh start, get a new identity." : (st.step ?? "Starting"))}</p>
+          {!ready && !st.error && (
+            <div className="cr-tor-bar">
+              <div style={{ width: `${Math.max(4, p)}%` }} />
+            </div>
+          )}
+          {ready && (
+            <button className="cr-tor-btn mt-3" onClick={() => invoke("tor_new_identity").catch(() => {})}>
+              New Tor identity
+            </button>
+          )}
+        </div>
+        <div className="cr-incog-card">
+          <p className="flex items-center gap-3 font-medium">
+            <L.EyeOff size={18} /> Third-party cookies are blocked
+          </p>
+          <p>If your safety depends on staying anonymous, use the Tor Browser: sites can still tell Eywa apart from other browsers more easily.</p>
+        </div>
+      </div>
+    </div>
+  );
 }

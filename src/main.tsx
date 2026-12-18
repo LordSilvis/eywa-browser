@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import "./chromium.css";
+import "./chromium-light.css";
 import { Shell } from "./shell/Shell";
 import { Overlay } from "./overlay/Overlay";
 import { Uninstall } from "./pages/Uninstall";

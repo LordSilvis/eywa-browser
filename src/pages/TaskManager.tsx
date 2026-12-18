@@ -3,7 +3,7 @@
 // tab that hangs (it shows eywa's crash page, reload brings it back). eywa chromium only: the old eywa's engine
 // doesn't tell this per tab
 import { useEffect, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { inElectron, invoke } from "@/lib/api";
 import { Favicon } from "@/lib/ui";
 import { CrToolbar } from "./CrToolbar";

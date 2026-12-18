@@ -1,6 +1,6 @@
 // settings → one site (eywa://settings/site?host=…): what it may do, its shields and its data. like brave's / chrome's page
 import { useEffect, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke, on, type Settings } from "@/lib/api";
 import { Select } from "@/lib/Select";
 import { Favicon, Switch } from "@/lib/ui";

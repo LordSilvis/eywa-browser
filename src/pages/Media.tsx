@@ -2,7 +2,7 @@
 // for some of these; this is eywa's own player in the comet look: the sky behind, the file's name in the serif,
 // a big play button, a bar to seek, volume, speed, loop, save and "open the plain file"
 import { useEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke } from "@/lib/api";
 import { tr } from "@/lib/i18n";
 import { Sky } from "./Welcome";

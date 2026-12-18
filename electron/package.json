@@ -1,8 +1,8 @@
 {
   "name": "eywa-chromium",
   "private": true,
-  "version": "0.11.3-beta.17",
-  "description": "Eywa Chromium (beta)",
+  "version": "0.11.3-beta.25",
+  "description": "Eywa Chromium",
   "main": "main/index.js",
   "scripts": {
     "ui": "cd .. && npx vite build --outDir electron/app --emptyOutDir",
@@ -15,9 +15,12 @@
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
+    "@noble/ciphers": "^2.5.0",
     "adm-zip": "^0.6.1",
     "electron-chrome-extensions": "^4.10.0",
-    "electron-chrome-web-store": "^0.13.0"
+    "electron-chrome-web-store": "^0.13.0",
+    "electron-updater": "^6.8.11",
+    "jsqr": "^1.4.0"
   },
   "devDependencies": {
     "electron": "45.8.1",
@@ -28,6 +31,7 @@
   "build": {
     "appId": "lol.eywa.chromium",
     "productName": "Eywa Chromium",
+    "detectUpdateChannel": false,
     "copyright": "© 2026 Eywa (eywa.lol)",
     "directories": {
       "output": "dist",
@@ -43,6 +47,15 @@
       "!**/*.map"
     ],
     "asar": true,
+    "extraResources": [
+      {
+        "from": "tor",
+        "to": "tor",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
     "electronLanguages": [
       "en-US",
       "de"
@@ -107,6 +120,7 @@
   "repository": "https://github.com/lordsilvis/eywa-browser",
   "overrides": {
     "adm-zip": "^0.6.1",
-    "tar": "^8.1.9"
+    "tar": "^8.1.9",
+    "semver": "^7.8.6"
   }
 }

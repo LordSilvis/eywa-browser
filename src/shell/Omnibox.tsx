@@ -8,7 +8,60 @@ import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
 import { useSettings } from "@/lib/hooks";
 
-export type Item = { kind: "go" | "search" | "past" | "history" | "bookmark" | "calc" | "ai"; label: string; sub?: string; input: string; icon?: string; bot?: string };
+export type Item = { kind: "go" | "search" | "past" | "history" | "bookmark" | "calc" | "ai" | "tab" | "action"; label: string; sub?: string; input: string; icon?: string; bot?: string; tab?: number };
+
+/** chromium's actions in the address bar: type what you want to do, the action comes first */
+const ACTIONS: { words: string[]; label: string; sub: string; run: string }[] = [
+  { words: ["clear", "delete history", "browsing data", "cookies", "verlauf löschen", "cache"], label: "Delete browsing data", sub: "History, cookies, cache and more", run: "go:eywa://settings/privacy#clearBrowserData" },
+  { words: ["password", "passwörter", "passwort", "logins"], label: "Manage passwords", sub: "Password manager", run: "go:eywa://passwords" },
+  { words: ["incognito", "private", "privat", "inkognito"], label: "Open a private window", sub: "Nothing from it is saved", run: "cmd:window_private" },
+  { words: ["tor"], label: "Open a private window with Tor", sub: "Every page through the Tor network", run: "cmd:tab_new_tor" },
+  { words: ["update", "aktualisieren", "version"], label: "Update Eywa Chromium", sub: "About Eywa", run: "go:eywa://settings/about" },
+  { words: ["history", "verlauf"], label: "Open history", sub: "Ctrl+H", run: "go:eywa://history" },
+  { words: ["downloads", "download"], label: "Open downloads", sub: "Ctrl+J", run: "go:eywa://downloads" },
+  { words: ["extension", "erweiterung", "addon", "add-on"], label: "Manage extensions", sub: "Extensions", run: "go:eywa://extensions" },
+  { words: ["bookmark", "lesezeichen"], label: "Manage bookmarks", sub: "Bookmark manager", run: "go:eywa://bookmarks" },
+  { words: ["theme", "design", "dark mode", "appearance", "aussehen"], label: "Change the theme", sub: "Appearance", run: "go:eywa://settings/appearance" },
+  { words: ["safety", "sicherheit", "security", "leak"], label: "Run safety check", sub: "Updates, passwords, extensions", run: "go:eywa://settings/privacy" },
+  { words: ["translate", "übersetzen"], label: "Translate this page", sub: "Google Translate", run: "cmd:translate_page" },
+  { words: ["print", "drucken"], label: "Print this page", sub: "Ctrl+P", run: "nav:print" },
+  { words: ["settings", "einstellungen"], label: "Open settings", sub: "Eywa Chromium settings", run: "go:eywa://settings" },
+  { words: ["sync"], label: "Set up sync", sub: "Code words, no account", run: "go:eywa://settings/you" },
+];
+function actionsFor(q: string): Item[] {
+  const t = q.toLowerCase().trim();
+  if (t.length < 3 || /[./:]/.test(t)) return [];
+  // what you typed starts one of the words, or has one of them as a whole word ("tutorial" isn't "tor")
+  const has = (w: string) => new RegExp(`(^|\\s)${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(t);
+  return ACTIONS.filter((a) => a.words.some((w) => (t.length >= 4 && w.startsWith(t)) || has(w)))
+    .slice(0, 1)
+    .map((a) => ({ kind: "action", label: a.label, sub: a.sub, input: a.run }));
+}
+
+/** "5 km in miles", "100 f to c", "3 lb in kg": chromium's unit answers in the address bar */
+const UNITS: Record<string, [string, number]> = {
+  km: ["length", 1000], m: ["length", 1], cm: ["length", 0.01], mm: ["length", 0.001], mi: ["length", 1609.344], mile: ["length", 1609.344], miles: ["length", 1609.344], ft: ["length", 0.3048], feet: ["length", 0.3048], in: ["length", 0.0254], inch: ["length", 0.0254], inches: ["length", 0.0254], yd: ["length", 0.9144],
+  kg: ["mass", 1], g: ["mass", 0.001], lb: ["mass", 0.45359237], lbs: ["mass", 0.45359237], oz: ["mass", 0.028349523], t: ["mass", 1000],
+  l: ["vol", 1], ml: ["vol", 0.001], gal: ["vol", 3.785411784], cup: ["vol", 0.2365882365],
+  kmh: ["speed", 1], "km/h": ["speed", 1], mph: ["speed", 1.609344], "m/s": ["speed", 3.6], kn: ["speed", 1.852],
+  gb: ["data", 1e9], mb: ["data", 1e6], kb: ["data", 1e3], tb: ["data", 1e12],
+};
+export function convert(q: string): string | null {
+  const m = /^\s*(-?[\d.,]+)\s*([a-z/°]+)\s+(?:in|to|into|nach|zu)\s+([a-z/°]+)\s*$/i.exec(q);
+  if (!m) return null;
+  const n = Number(m[1].replace(",", "."));
+  const a = m[2].toLowerCase().replace("°", "");
+  const b = m[3].toLowerCase().replace("°", "");
+  if (!Number.isFinite(n)) return null;
+  const temp: Record<string, (x: number) => number> = { c: (x) => x, f: (x) => ((x - 32) * 5) / 9, k: (x) => x - 273.15 };
+  const back: Record<string, (x: number) => number> = { c: (x) => x, f: (x) => (x * 9) / 5 + 32, k: (x) => x + 273.15 };
+  if (temp[a] && back[b]) return `${+back[b](temp[a](n)).toFixed(2)} °${b.toUpperCase()}`;
+  const ua = UNITS[a];
+  const ub = UNITS[b];
+  if (!ua || !ub || ua[0] !== ub[0]) return null;
+  const r = (n * ua[1]) / ub[1];
+  return `${+r.toPrecision(6)} ${m[3]}`;
+}
 
 /** the chatbots you can ask straight from the address bar (the one picked for the sidebar, else perplexity),
  * and how each takes a question in its address. the ones without that just open */
@@ -113,7 +166,11 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
     const ask: Item[] = looksLikeUrl(q) || q.length > 400 || src.ai === false ? [] : [{ kind: "ai", label: q, sub: `Ask ${bot.name}`, input: bot.url(q), bot: botId }];
     // quick maths in the address bar ("12*7" → = 84)
     const sum = calc(q);
-    const head: Item[] = sum != null ? [{ kind: "calc", label: `= ${sum.toLocaleString()}`, sub: q, input: q }] : [];
+    const conv = sum == null ? convert(q) : null;
+    const head: Item[] = [
+      ...actionsFor(q),
+      ...(sum != null ? [{ kind: "calc", label: `= ${sum.toLocaleString()}`, sub: q, input: q } as Item] : conv ? [{ kind: "calc", label: `= ${conv}`, sub: q, input: q } as Item] : []),
+    ];
     let list: Item[] = [...head, first, ...ask];
     // the first time: show the search row right away. while the list is already open the old rows stay until
     // your own results are there (a few ms), so it doesn't shrink to two rows and grow again on every key
@@ -131,7 +188,9 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
         first,
         // what you searched before (a clock, like other browsers), then the sites you open most
         ...(src.history === false ? [] : (s.past ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase()).map((x): Item => ({ kind: "past", label: x, input: x }))),
-        ...s.local.filter((l) => (l.kind === "history" ? src.history !== false : src.bookmarks !== false)).map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
+        // a page that's already open: "switch to this tab" (chromium's tab switch suggestion)
+        ...(s.tabs ?? []).map((t): Item => ({ kind: "tab", label: t.title || t.url, sub: t.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: t.url, tab: t.id, icon: t.icon })),
+        ...s.local.filter((l) => (l.kind === "history" ? src.history !== false : src.bookmarks !== false) && !(s.tabs ?? []).some((t) => t.url === l.url)).map((l): Item => ({ kind: l.kind, label: l.title || l.url, sub: l.url.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, ""), input: l.url, icon: l.icon })),
         ...web.filter((x) => x !== q && !(s.past ?? []).some((p) => p.toLowerCase() === x.toLowerCase())).map((x): Item => ({ kind: "search", label: x, input: x })),
       ]
         .slice(0, 9 - ask.length)
@@ -186,6 +245,16 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
   // a suggestion picked. "ask your assistant" opens the question in the assistant beside the page (the one
   // you picked for the sidebar); with none picked yet it opens in a tab
   const choose = (it: Item) => {
+    if (it.kind === "tab" || it.kind === "action") {
+      typed.current = false;
+      seq.current++;
+      hide();
+      input.current?.blur();
+      if (it.kind === "tab") return void invoke("tab_activate", { id: it.tab });
+      if (it.input.startsWith("go:")) return void invoke("tab_new", { url: it.input.slice(3) });
+      if (it.input.startsWith("nav:")) return void invoke("nav", { id: tab?.id, action: it.input.slice(4) }).catch(() => {});
+      return void invoke(it.input.slice(4), {}).catch(() => {});
+    }
     if (it.kind === "ai" && customOf(settings).ai) {
       typed.current = false;
       seq.current++;
@@ -250,7 +319,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
               const h = k.split("|")[0];
               return h === host || h === host.replace(/^www\./, "");
             }).length;
-            openPanel({ kind: "siteinfo", url: tab.url, id: tab.id }, e.currentTarget, 340, 286 + n * 44 + (n ? 48 : 0), "left");
+            openPanel({ kind: "siteinfo", url: tab.url, id: tab.id }, e.currentTarget, 340, 330 + n * 44 + (n ? 48 : 0), "left");
           }
         }}
       >

@@ -1,0 +1,156 @@
+# builds Eywa Chromium (the beta on electron, folder electron/) for windows (x64 setup) and linux (x64 AppImage).
+#
+# it only builds when the version in electron/package.json is new (no tag chromium-v<version> yet): then it publishes
+# a github PRE-release chromium-v<version>. eywa.lol/browser shows that as the Eywa Chromium download (with
+# BROWSER_BETA=1 on vercel), and github's "latest" skips pre-releases, so normal Eywa never gets it as an update.
+# to build anyway: Actions → chromium → Run workflow, tick "build even without a new version".
+name: chromium
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "electron/**"
+      - "src/**"
+      - "src-tauri/src/shield_lists.rs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/chromium.yml"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "build even without a new version"
+        type: boolean
+        default: false
+
+concurrency:
+  group: chromium-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+      version: ${{ steps.c.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: c
+        shell: bash
+        run: |
+          ver=$(node -p "require('./electron/package.json').version")
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          if [ "${{ inputs.force }}" = "true" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git rev-parse -q --verify "refs/tags/chromium-v$ver" >/dev/null; then
+            echo "chromium-v$ver is out already: nothing to build"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new version chromium-v$ver: building"
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist:win
+            name: win
+          - os: ubuntu-latest
+            script: dist:linux
+            name: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # eywa-native (the rust shields) — without it eywa chromium falls back to the js blocker
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: electron/native
+      - name: install
+        shell: bash
+        run: |
+          npm ci
+          cd electron && npm ci
+      # tor for "private window with tor" (windows): the official tor expert bundle, checked against tor's own
+      # checksums. if it can't be fetched the build goes on without it (the tor window then says so)
+      - name: tor
+        if: matrix.name == 'win'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p electron/tor
+          base=https://dist.torproject.org/torbrowser
+          vers=$(curl -fsSL "$base/" | grep -oE 'href="[0-9]+\.[0-9]+(\.[0-9]+)?/"' | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -Vr | head -6)
+          f=""
+          for v in $vers; do
+            cand="tor-expert-bundle-windows-x86_64-$v.tar.gz"
+            if curl -fsSL -o "$cand" "$base/$v/$cand"; then
+              for sums in sha256sums-signed-build.txt sha256sums-unsigned-build.txt; do
+                curl -fsSL -o sums.txt "$base/$v/$sums" && grep -q " $cand\$" sums.txt && break
+              done
+              if grep " $cand\$" sums.txt | sha256sum -c -; then f="$cand"; break; fi
+            fi
+          done
+          if [ -z "$f" ]; then echo "::warning::no tor bundle found, building without tor"; exit 0; fi
+          tar xzf "$f" -C electron/tor
+          ls electron/tor electron/tor/tor
+      - name: build
+        shell: bash
+        env:
+          # no code signing certificate yet: electron-builder shouldn't go looking for one
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: cd electron && npm run ${{ matrix.script }} -- --publish never
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chromium-${{ matrix.name }}
+          path: |
+            electron/dist/*.exe
+            electron/dist/*.exe.blockmap
+            electron/dist/*.AppImage
+            electron/dist/latest*.yml
+          if-no-files-found: warn
+          retention-days: 3
+
+  release:
+    needs: [check, build]
+    if: ${{ !cancelled() && needs.check.outputs.build == 'true' && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: chromium-*
+          merge-multiple: true
+          path: dist
+      - name: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.check.outputs.version }}
+        run: |
+          ls -la dist
+          if ! ls dist/*.exe >/dev/null 2>&1; then echo "::warning::no windows setup: no release"; exit 0; fi
+          tag="chromium-v$VER"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then echo "$tag is out already"; exit 0; fi
+          (cd dist && sha256sum -- * | sort -k2 > ../SHA256SUMS.txt) && mv SHA256SUMS.txt dist/
+          prev=$(git tag --list 'chromium-v*' --sort=-v:refname | head -1)
+          range=${prev:+$prev..}HEAD
+          git log $range --format=%B | grep -E '^- ' | awk '!seen[$0]++' > notes.md || true
+          if [ ! -s notes.md ]; then echo "Eywa Chromium $VER (beta)" > notes.md; fi
+          gh release create "$tag" dist/* --prerelease --title "Eywa Chromium $VER (beta)" --notes-file notes.md --target "$GITHUB_SHA"

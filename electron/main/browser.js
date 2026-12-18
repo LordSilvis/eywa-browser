@@ -101,6 +101,8 @@ class Browser {
     this.fullscreen = false;
     this.closed = [];
     this.lastSeen = new Map();
+    this.upgraded = new Map();
+    this.httpOk = new Set();
     this.lastSent = "";
     this.sendTimer = null;
     this.sessionDirty = false;
@@ -135,13 +137,16 @@ class Browser {
   saveSession() {
     if (!this.sessionDirty) return;
     this.sessionDirty = false;
-    const kept = this.tabs.filter((t) => !t.private);
+    // tor pages only make sense in a tor window: they never come back in a normal one
+    const kept = this.tabs.filter((t) => !t.private && !t.url.startsWith("eywa://tor"));
     this.store.saveSession({
       tabs: kept.map((t) => t.url),
       active: Math.max(0, kept.findIndex((t) => t.id === this.active)),
       workspaces: kept.map((t) => t.workspace),
       workspace: this.workspace,
       tab_groups: kept.map((t) => t.group ?? null),
+      // when each tab was last looked at (chromium's tab declutter)
+      seen: kept.map((t) => t.seen ?? null),
       groups: this.groups,
     });
   }
@@ -284,7 +289,22 @@ class Browser {
     const v = this.view(id);
     if (!v) return;
     const page = target.startsWith("eywa://") ? target.slice(7) : null;
-    v.webContents.loadURL(page != null ? pageUrl(page || "newtab") : target).catch(() => {});
+    v.webContents.loadURL(page != null ? pageUrl(page || "newtab") : this.upgrade(target)).catch(() => {});
+  }
+  /** chromium's https-upgrades: an http:// address is tried over https first; if that doesn't answer, the http one
+   * loads (and that site is remembered). never for local addresses */
+  upgrade(url) {
+    if (this.store.settings.https_upgrade === false || !/^http:\/\//i.test(url)) return url;
+    try {
+      const u = new URL(url);
+      const h = u.hostname;
+      if (this.httpOk.has(h) || !h.includes(".") || /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(h) || /\.(local|lan|test|internal|home|localhost|onion)$/.test(h) || /^\d+\.\d+\.\d+\.\d+$/.test(h) || u.port) return url;
+      u.protocol = "https:";
+      this.upgraded.set(u.toString(), url);
+      return u.toString();
+    } catch {
+      return url;
+    }
   }
   /** the address bar: a site, a search, or one of our pages */
   go(id, input) {
@@ -321,7 +341,10 @@ class Browser {
     wc.on("did-stop-loading", () => {
       this.update(id, (t) => (t.loading = false));
       const t = this.tab(id);
-      if (t && !t.private && /^https?:/.test(t.url)) this.store.visit(t.url, t.title);
+      if (t && !t.private && /^https?:/.test(t.url)) {
+        this.store.visit(t.url, t.title);
+        this.onVisit?.(t.url, t.title);
+      }
     });
     wc.on("did-navigate", (_e, url) => {
       this.update(id, (t) => {
@@ -341,6 +364,8 @@ class Browser {
     wc.on("page-favicon-updated", (_e, favs) => {
       const f = favs.find((x) => /^(https?:|data:image)/.test(x));
       if (f) this.update(id, (t) => (t.favicon = f));
+      // kept for the bookmarks bar, shortcuts and suggestions (not for private tabs)
+      if (f && !this.tab(id)?.private) this.onFavicon?.(wc.getURL(), f, wc.session);
     });
     wc.on("audio-state-changed", (e) => {
       if (e.audible) this.onHeard?.(id);
@@ -357,9 +382,25 @@ class Browser {
       const html = `<!doctype html><meta charset="utf-8"><title>${esc(t.title || t.url)}</title><body style="margin:0;display:grid;place-items:center;height:100vh;background:#0d0f14;color:#eceef2;font:14px system-ui"><div style="text-align:center;max-width:420px"><p style="font-size:20px;font-weight:600;margin:0 0 8px">This page crashed</p><p style="opacity:.65;margin:0 0 18px">Something inside <b>${esc(new URL(t.url).hostname)}</b> went wrong. Your other tabs are fine.</p><a href="${esc(t.url)}" style="display:inline-block;padding:9px 18px;border-radius:999px;background:#2dd4bf;color:#04211f;text-decoration:none;font-weight:600">Reload</a></div>`;
       wc.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {});
     });
+    wc.on("will-navigate", (e, url) => {
+      const up = this.upgrade(url);
+      if (up !== url) {
+        e.preventDefault();
+        wc.loadURL(up).catch(() => {});
+      }
+    });
     wc.on("did-fail-load", (_e, code, desc, url, main) => {
       // -3 = stopped / replaced by another page: no error page
       if (!main || code === -3 || !/^https?:/.test(url)) return;
+      // an https upgrade that didn't work: back to the http address, and that site stays http
+      const plain = this.upgraded.get(url);
+      if (plain) {
+        this.upgraded.delete(url);
+        try {
+          this.httpOk.add(new URL(plain).hostname);
+        } catch {}
+        return void wc.loadURL(plain).catch(() => {});
+      }
       // chromium's "this site can't be reached", the way comet draws it: a card with the address and the error code
       this.failed.set(id, url);
       wc.loadURL(errorPage(url, desc)).catch(() => {});
@@ -403,6 +444,12 @@ class Browser {
         // where in the page (a video under the mouse → picture in picture)
         px: p.x,
         py: p.y,
+        // items extensions added (chrome.contextMenus)
+        ext: this.extMenu?.(wc, p) ?? [],
+        // saved addresses for "fill address" on a form field
+        addr: p.isEditable && !this.tab(id)?.private ? (this.addrMenu?.() ?? []) : [],
+        // a password field: chromium's "suggest strong password"
+        pwfield: p.formControlType === "input-password",
       });
     });
     wc.on("found-in-page", (_e, r) => this.emitTo(["ui"], "updatefindmatchescount", { tab: id, active: r.activeMatchOrdinal, count: r.matches, final: r.finalUpdate }));
@@ -410,6 +457,7 @@ class Browser {
     wc.on("focus", () => this.emitTo(["ui"], "focus-refresh", { tab: id }));
     // eywa's shortcuts (ctrl+t, ctrl+w …) also while a website has the keyboard
     wc.on("before-input-event", (e, i) => {
+      if (this.tabSwitch?.(i)) return e.preventDefault();
       if (i.type !== "keyDown") return;
       if (this.extKey?.(i)) return e.preventDefault();
       const name = shortcut(i);
@@ -499,8 +547,10 @@ class Browser {
     this.view(this.active)?.webContents.focus();
     this.changed();
   }
-  reopen() {
-    const last = this.closed.pop();
+  reopen(index) {
+    // a picked one from "recently closed" (tab search, the menu), or the last one
+    const i = Number.isInteger(index) && index >= 0 && index < this.closed.length ? this.closed.length - 1 - index : this.closed.length - 1;
+    const [last] = i >= 0 ? this.closed.splice(i, 1) : [];
     if (last) this.open(last[0], true);
   }
 

@@ -3,7 +3,7 @@
 // first one of each day. a card: the file's icon, the name (a link once it's done), where it came from, what's
 // happening, a progress bar while it runs, and on the right copy link / ⋮ / show in folder / remove
 import { useEffect, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { bytes, crLook, invoke, on, type Download } from "@/lib/api";
 import { CrIcon } from "@/lib/crIcons";
 import { FileIcon } from "@/lib/fileicon";
@@ -80,8 +80,23 @@ export function DownloadsPage() {
                         {d.name}
                       </span>
                     )}
-                    {d.state === "failed" && <span className="cr-dl-tag">Canceled</span>}
+                    {d.state === "failed" && <span className="cr-dl-tag">{d.deleted ? "Deleted" : "Canceled"}</span>}
                   </p>
+                  {d.state === "dangerous" && (
+                    <>
+                      <p className="cr-dl-desc cr-dl-warntext flex items-center gap-1.5">
+                        <CrIcon name="v:warning" size={16} /> {d.danger ?? "This file can harm your device"}
+                      </p>
+                      <p className="mt-2 flex gap-2">
+                        <button className="cr-btn primary !h-8" onClick={() => invoke("download_discard", { id: d.id })}>
+                          Delete from device
+                        </button>
+                        <button className="cr-btn !h-8" onClick={() => invoke("download_keep", { id: d.id })}>
+                          Keep dangerous file
+                        </button>
+                      </p>
+                    </>
+                  )}
                   {from && d.state === "running" && (
                     <p className="cr-dl-origin" title={d.url}>
                       {from}

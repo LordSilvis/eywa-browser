@@ -1,7 +1,7 @@
 // eywa's own uninstaller (eywa.exe --uninstall, what "uninstall" in windows settings opens): comet style,
 // asks whether to keep your bookmarks & co., then hands over to the real one
 import { useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke } from "@/lib/api";
 import { CometMark } from "@/lib/ui";
 import { Sky } from "./Welcome";

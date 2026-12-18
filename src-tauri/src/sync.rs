@@ -99,6 +99,10 @@ pub struct State {
     pub rev: i64,
     pub last_sync: u64,
     pub last_error: Option<String>,
+    /// this pc in the chain (its open tabs go to the others under this id)
+    pub device: String,
+    /// the other pcs' open tabs, from the last round ("tabs from other devices")
+    pub others: BTreeMap<String, Value>,
 }
 
 pub fn load(store: &Store) -> State {
@@ -154,6 +158,8 @@ struct Doc {
     settings: Map<String, Value>,
     bookmarks: Vec<(String, String)>,
     removed: BTreeMap<String, u64>,
+    /// every pc's open tabs: id → { name, app, at, tabs: [[url, title]] } (eywa chromium shows them too)
+    devices: BTreeMap<String, Value>,
 }
 
 fn client() -> Result<reqwest::Client, String> {
@@ -182,6 +188,14 @@ pub async fn run(store: &Store) -> Result<(bool, bool), String> {
     let c = client()?;
     let cutoff = now().saturating_sub(60 * 24 * 3600 * 1000);
     st.removed.retain(|_, t| *t > cutoff);
+    if st.device.is_empty() {
+        let mut b = [0u8; 8];
+        getrandom::getrandom(&mut b).map_err(|e| e.to_string())?;
+        st.device = b.iter().map(|x| format!("{x:02x}")).collect();
+    }
+    // this pc's open tabs (websites only), for the other pcs
+    let my_tabs: Vec<Value> = store.load_session().tabs.into_iter().filter(|u| u.starts_with("http://") || u.starts_with("https://")).take(50).map(|u| json!([u, ""])).collect();
+    let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "PC".into());
 
     for _ in 0..3 {
         let remote = pull(&c, &k).await?;
@@ -249,7 +263,12 @@ pub async fn run(store: &Store) -> Result<(bool, bool), String> {
             }
         }
 
-        let doc = Doc { v: 1, settings_at, settings: out, bookmarks: store.bookmarks().into_iter().map(|b| (b.url, b.title)).collect(), removed: removed.clone() };
+        // every pc's tabs: theirs as they are (a month at most), this one's fresh
+        let month = now().saturating_sub(30 * 24 * 3600 * 1000);
+        let mut devices: BTreeMap<String, Value> = theirs.as_ref().map(|t| t.devices.clone()).unwrap_or_default();
+        devices.retain(|_, d| d["at"].as_u64().unwrap_or(0) > month);
+        devices.insert(st.device.clone(), json!({ "name": name.chars().take(60).collect::<String>(), "app": "Eywa", "at": now(), "tabs": my_tabs }));
+        let doc = Doc { v: 1, settings_at, settings: out, bookmarks: store.bookmarks().into_iter().map(|b| (b.url, b.title)).collect(), removed: removed.clone(), devices: devices.clone() };
         let data = seal(&k, &serde_json::to_vec(&doc).map_err(|e| e.to_string())?)?;
         let r = c.put(format!("{API}/{}", k.id)).header("x-sync-auth", &k.auth).json(&json!({ "rev": rev, "data": data })).send().await.map_err(|e| format!("eywa.lol didn't answer ({e})"))?;
         match r.status().as_u16() {
@@ -260,6 +279,8 @@ pub async fn run(store: &Store) -> Result<(bool, bool), String> {
                 st.removed = removed;
                 st.last_sync = now();
                 st.last_error = None;
+                devices.remove(&st.device);
+                st.others = devices;
                 save(store, &st);
                 return Ok((marks_changed, settings_changed));
             }

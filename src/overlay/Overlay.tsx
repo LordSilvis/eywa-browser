@@ -7,7 +7,7 @@ import { FileIcon } from "@/lib/fileicon";
 import { PanelSpace, isNativeStyle, lookClass, useLooks } from "@/lib/space";
 import { Avatar } from "@/pages/Account";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import {
   ArrowCounterClockwise,
   ArrowLineRight,
@@ -46,13 +46,13 @@ import {
   BookOpenText,
   SidebarSimple,
 } from "@phosphor-icons/react";
-import { bytes, crLook, inElectron, inTauri, invoke, on, tabTitle, timeAgo, type Download, type Extension, type Settings, type ShieldsInfo, type Tab, type TabGroup, type TabState } from "@/lib/api";
+import { bytes, crLook, inElectron, inTauri, invoke, on, tabTitle, timeAgo, type Bookmark, type Download, type Extension, type Settings, type ShieldsInfo, type Tab, type TabGroup, type TabState } from "@/lib/api";
 import { customOf } from "@/lib/custom";
 import { uiZoom } from "@/lib/uiscale";
 import { GROUP_COLORS, groupHex } from "@/shell/groups";
 import { TabIcon } from "@/shell/TabStrip";
-import { useBookmarks, useSettings } from "@/lib/hooks";
-import { pageMenu, translateUrl, type PageTarget } from "@/lib/pagemenu";
+import { useBookmarkFolders, useBookmarks, useSettings } from "@/lib/hooks";
+import { highlightUrl, LANGUAGES, pageMenu, translateUrl, type PageTarget } from "@/lib/pagemenu";
 import { WS_ICONS, WsIcon } from "@/lib/workspace";
 import { CometMark, Favicon, Switch } from "@/lib/ui";
 import type { Item } from "@/shell/Omnibox";
@@ -83,7 +83,7 @@ const close = () => invoke("overlay_close");
 /** popups that draw their own card(s) on a see-through layer (the menu and its side submenus) */
 const OWN_CARDS = new Set(["menu"]);
 /** popups that measure themselves: the card is as tall as its content, so it never shows a gap while the layer catches up */
-const FIT = new Set(["sgmenu", "perf", "bmmenu", "stripmenu", "siteinfo", "update", "groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields", "adwall"]);
+const FIT = new Set(["profiles", "sgmenu", "perf", "bmmenu", "stripmenu", "siteinfo", "update", "groupmenu", "groups", "tabmenu", "extconfirm", "pwfill", "pkfill", "translate", "popupask", "shields", "adwall"]);
 /** a little "copied" pill near the spot, gone by itself */
 export const toast = (text: string, x: number, y: number) => invoke("overlay_open", { panel: { kind: "toast", text }, x: Math.max(8, x - 70), y: Math.max(8, y - 44), w: 150 * uiZoom(), h: 38 * uiZoom() });
 
@@ -193,7 +193,7 @@ export function Overlay() {
       case "note":
         return <Note text={String((p as { text?: string }).text ?? "")} />;
       case "bookmarks":
-        return <MoreBookmarks items={(p as { items?: { url: string; title: string }[] }).items ?? []} />;
+        return <MoreBookmarks items={(p as { items?: { url: string; title: string }[] }).items ?? []} folder={(p as { folder?: string }).folder} />;
       case "panelmenu":
         return <PanelMenu url={(p as { url?: string }).url ?? ""} />;
       case "addpanel":
@@ -228,8 +228,35 @@ export function Overlay() {
         return p.translate ? <TranslateOffer x={p.translate} /> : null;
       case "eq":
         return <Equalizer />;
+      case "profiles":
+        return <ProfilesMenu />;
       case "workspaces":
         return <Workspaces />;
+      case "zoom":
+        return <ZoomBubble id={(p as { id?: number }).id ?? null} zoom0={(p as { zoom?: number }).zoom ?? 1} />;
+      case "groupcard": {
+        const gc = p as unknown as { group: { name: string; color: string }; tabs: { id: number; title: string; url: string }[] };
+        return (
+          <div className="cr-gcard">
+            <p className="cr-gcard-h">
+              <span className="grp-dot" style={{ ["--grp" as string]: groupHex(gc.group.color) }} /> {gc.group.name || "Unnamed group"}
+            </p>
+            {gc.tabs.map((t) => (
+              <p key={t.id} className="cr-gcard-row">
+                <Favicon url={t.url} size={16} /> <span className="truncate">{t.title}</span>
+              </p>
+            ))}
+          </div>
+        );
+      }
+      case "tabswitch": {
+        const ts = p as unknown as { tabs: { id: number; title: string; url: string; thumb: string | null }[]; sel: number };
+        return <TabSwitch tabs={ts.tabs ?? []} sel0={ts.sel ?? 1} />;
+      }
+      case "shotedit":
+        return <ShotEdit img={(p as { img?: string }).img ?? ""} />;
+      case "lens":
+        return <Lens img={(p as { img?: string }).img ?? ""} />;
       case "share":
         return <SharePanel url={(p as { url?: string }).url ?? ""} title={(p as { title?: string }).title ?? ""} />;
       case "update":
@@ -334,7 +361,7 @@ function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: numbe
     return (
       <div ref={box} className="cr-sg">
         {items.map((it, i) => {
-          const action = it.kind === "ai" ? it.sub ?? "Ask" : it.kind === "search" && it.sub ? `Search ${it.sub.replace(/\s*\(.*\)\s*$/, "")}` : it.kind === "calc" ? "" : null;
+          const action = it.kind === "ai" ? it.sub ?? "Ask" : it.kind === "tab" ? "Switch to this tab" : it.kind === "action" ? "Go" : it.kind === "search" && it.sub ? `Search ${it.sub.replace(/\s*\(.*\)\s*$/, "")}` : it.kind === "calc" ? "" : null;
           return (
             <button
               key={i}
@@ -349,7 +376,11 @@ function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: numbe
               className={`cr-sg-row ${i === on ? "sel" : ""}`}
             >
               <span className="cr-sg-ic">
-                {it.kind === "search" || it.kind === "past" ? (
+                {it.kind === "action" ? (
+                  <CrIcon name="v:settings" size={18} />
+                ) : it.kind === "tab" ? (
+                  <Favicon url={it.input} size={16} />
+                ) : it.kind === "search" || it.kind === "past" ? (
                   <CrIcon name={it.kind === "past" ? "v:history" : "v:search"} size={18} />
                 ) : it.kind === "go" ? (
                   <Favicon url={/^[a-z]+:\/\//i.test(it.input) ? it.input : `https://${it.input}`} size={16} />
@@ -360,7 +391,7 @@ function Suggest({ items, sel, q, style = "brave" }: { items: Item[]; sel: numbe
               <span className="cr-sg-text">
                 {it.kind === "calc" ? (
                   <b>{it.label}</b>
-                ) : it.kind === "history" || it.kind === "bookmark" ? (
+                ) : it.kind === "history" || it.kind === "bookmark" || it.kind === "tab" || it.kind === "action" ? (
                   <span className="cr-sg-title">
                     <CrHl text={it.label} q={q} />
                   </span>
@@ -661,10 +692,12 @@ function Menu({ tab }: { tab: Tab | null }) {
     invoke<{ name: string; email: string; avatar: string | null } | null>("account_get").then(setAcct).catch(() => {});
   }, []);
   const [closedTabs, setClosedTabs] = useState<{ url: string; title: string }[]>([]);
+  const [lastWin, setLastWin] = useState<{ count: number; at: number } | null>(null);
   const [exts, setExts] = useState<Extension[]>([]);
   const marks = useBookmarks();
   useEffect(() => {
     if (sub === "history") invoke<{ url: string; title: string }[]>("tabs_closed").then(setClosedTabs).catch(() => {});
+    if (sub === "history" && inElectron) invoke<{ count: number; at: number } | null>("last_window").then(setLastWin).catch(() => {});
     if (sub === "extensions") invoke<Extension[]>("ext_list").then(setExts).catch(() => {});
   }, [sub]);
   const prof = settings?.profile ?? {};
@@ -704,11 +737,14 @@ function Menu({ tab }: { tab: Tab | null }) {
         return (
           <>
             {fly(<L.History {...ic} />, "Open history", "Ctrl+H", () => invoke("tab_new", { url: "eywa://history" }))}
+            {inElectron && fly(<CrIcon name="v:history" size={18} />, "Show history in side panel", "", () => invoke("overlay_msg", { msg: { type: "sidepanel", kind: "history" } }))}
             {fly(<L.RotateCcw {...ic} />, "Reopen closed tab", "Ctrl+Shift+T", () => invoke("tab_reopen"))}
+            {fly(<CrIcon name="v:devices" size={18} />, "Tabs from other devices", "", () => invoke("tab_new", { url: "eywa://history/synced-tabs" }))}
             {fly(<L.Trash2 {...ic} />, "Clear browsing data", "Ctrl+Shift+Del", () => invoke("tab_new", { url: "eywa://settings/privacy" }))}
             {sep}
             <p className="menu-head">Recently closed</p>
-            {closedTabs.length === 0 && <p className="px-3 py-2 text-[12.5px] text-fg/40">Nothing closed yet.</p>}
+            {lastWin && <span>{fly(<CrIcon name="v:new_window" size={18} />, `Window (${lastWin.count} tab${lastWin.count === 1 ? "" : "s"})`, timeAgo(lastWin.at), () => invoke("last_window_open"))}</span>}
+            {closedTabs.length === 0 && !lastWin && <p className="px-3 py-2 text-[12.5px] text-fg/40">Nothing closed yet.</p>}
             {closedTabs.slice(0, 10).map((t, i) => (
               <span key={i}>{fly(<Favicon url={t.url} size={16} />, t.title || t.url, "", () => invoke("tab_reopen", { index: i }), t.url)}</span>
             ))}
@@ -720,6 +756,8 @@ function Menu({ tab }: { tab: Tab | null }) {
             {fly(<L.Star {...ic} />, "Bookmark this tab", "Ctrl+D", () => run("bookmark"))}
             {fly(<L.LibraryBig {...ic} />, "Bookmark manager", "Ctrl+Shift+O", () => invoke("tab_new", { url: "eywa://bookmarks" }))}
             {fly(<L.FolderInput {...ic} />, "Import bookmarks and settings", "", () => invoke("tab_new", { url: "eywa://settings/you" }))}
+            {inElectron && fly(<CrIcon name="v:bookmarks" size={18} />, "Show all bookmarks", "", () => invoke("overlay_msg", { msg: { type: "sidepanel", kind: "bookmarks" } }))}
+            {inElectron && fly(<CrIcon name="v:reading_list" size={18} />, "Reading list", "", () => invoke("overlay_msg", { msg: { type: "sidepanel", kind: "reading" } }))}
             <div className="row menu-row" onClick={() => setSettings({ show_bookmarks_bar: !barOn })}>
               <span className="menu-ic">
                 <L.PanelTop {...ic} />
@@ -766,6 +804,7 @@ function Menu({ tab }: { tab: Tab | null }) {
             {inElectron && fly(<CrIcon name="install" size={16} />, "Install page as app…", "", () => invoke("app_install", { id }))}
             {inElectron && fly(<CrIcon name="star" size={16} />, "Add to reading list", "", () => invoke("reading_add", { id }))}
             {fly(<L.Camera {...ic} />, "Screenshot page", "Ctrl+Shift+S", () => invoke("screenshot", { id }))}
+            {inElectron && fly(<CrIcon name="v:edit" size={16} />, "Screenshot and draw", "", () => run("shot-edit"))}
             {sep}
             {fly(<L.Link {...ic} />, "Copy link", "", () => pageUrl && copy(pageUrl))}
             {fly(<L.QrCode {...ic} />, "QR code for this page", "", () => run("share"))}
@@ -779,9 +818,12 @@ function Menu({ tab }: { tab: Tab | null }) {
             {fly(<L.RefreshCw {...ic} />, "Sync", "", () => invoke("tab_new", { url: "eywa://settings/you" }))}
             {sep}
             {fly(<L.LayoutPanelTop {...ic} />, "Search tabs", "Ctrl+Shift+A", () => run("tab-search"))}
+            {inElectron && fly(<FourhowMark size={16} />, "Search an area with 4how", "", () => run("lens"))}
             {inElectron && fly(<CrIcon name="v:speedometer" size={16} />, "Performance", "", () => run("perf"))}
             {fly(<L.Columns2 {...ic} />, "Split view", "", () => invoke("tab_split", {}))}
-            {fly(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
+            {inElectron && crLook()
+              ? fly(<CrIcon name="v:text_analysis" size={16} />, "Reading mode", "", () => invoke("overlay_msg", { msg: { type: "sidepanel", kind: "reader" } }))
+              : fly(<L.BookOpenText {...ic} />, "Reader mode", "", () => invoke("reader", { id }))}
             {fly(<L.PanelLeft {...ic} />, side ? "Show tabs on top" : "Show tabs on the side", "", () => setSettings({ tabs: side ? "top" : "side" }))}
             {sep}
             {fly(<L.Gauge {...ic} />, "Performance", "", () => invoke("tab_new", { url: "eywa://settings/performance" }))}
@@ -1119,12 +1161,33 @@ function CrDownloads() {
       {list.slice(0, 5).map((d) => {
         const pct = d.total ? Math.min(100, (100 * (d.got ?? 0)) / d.total) : null;
         return (
+          d.state === "dangerous" ? (
+            // chromium's dangerous download: the warning, then delete (first) or keep
+            <div key={d.id} className="cr-dl-row cr-dl-danger">
+              <span className="cr-dl-ic cr-dl-warn">
+                <CrIcon name="v:warning" size={20} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium">{d.name}</span>
+                <span className="block text-[13px] leading-snug cr-dl-warntext">{d.danger ?? "This file can harm your device"}</span>
+                <DlScan id={d.id} />
+                <span className="mt-2 flex gap-2">
+                  <button className="cr-btn primary !h-8" onClick={() => invoke("download_discard", { id: d.id })}>
+                    Delete
+                  </button>
+                  <button className="cr-btn !h-8" onClick={() => invoke("download_keep", { id: d.id })}>
+                    Keep
+                  </button>
+                </span>
+              </span>
+            </div>
+          ) : (
           <button key={d.id} className="cr-dl-row" disabled={d.state !== "done"} onClick={() => invoke("download_open", { path: d.path, reveal: false })}>
             <span className="cr-dl-ic">{d.state === "failed" ? <CrIcon name="v:file_download_off" size={20} /> : <FileIcon name={d.name} path={d.path} />}</span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[14px] font-medium">{d.name}</span>
               <span className="block truncate text-[13px] text-fg/65">
-                {d.state === "failed" ? "Canceled" : d.state === "running" ? (d.total ? `${bytes(d.got ?? 0)} of ${bytes(d.total)}` : "Starting…") : `${d.total ? `${bytes(d.total)} • ` : ""}${timeAgo(d.at)}`}
+                {d.state === "failed" ? (d.deleted ? "Deleted" : "Canceled") : d.state === "running" ? (d.total ? `${bytes(d.got ?? 0)} of ${bytes(d.total)}` : "Starting…") : `${d.total ? `${bytes(d.total)} • ` : ""}${timeAgo(d.at)}`}
               </span>
               {d.state === "running" && (
                 <span className="cr-progress">
@@ -1133,6 +1196,7 @@ function CrDownloads() {
               )}
             </span>
           </button>
+          )
         );
       })}
       <div className="cr-bubble-sep" />
@@ -1372,6 +1436,14 @@ function TabMenu({ tab }: { tab: Tab }) {
         {r(tab.pinned ? "v:keep_off" : "v:keep", tab.pinned ? "Unpin" : "Pin", () => invoke("tab_pin", { id: tab.id }))}
         {r("v:volume_up", tab.muted ? "Unmute site" : "Mute site", () => invoke("tab_mute", { id: tab.id, muted: !tab.muted }))}
         {canSplit && r("v:split_scene", "Split view with the open tab", () => invoke("tab_split", { other: tab.id }))}
+        {(() => {
+          // chromium's "compare" (tab compare), done by 4how: the tabs of this group, or this tab and the one you're on
+          const pages = (tab.group ? (st?.tabs ?? []).filter((t) => t.group === tab.group) : (st?.tabs ?? []).filter((t) => t.id === tab.id || t.id === st?.active)).filter((t) => /^https?:/.test(t.url)).slice(0, 6);
+          if (pages.length < 2) return null;
+          return r("v:text_analysis", tab.group ? `Compare the ${pages.length} tabs with 4how` : "Compare with the open tab (4how)", () =>
+            invoke("overlay_msg", { msg: { type: "ask", q: `Compare these in a table (price, key specs, pros and cons) and say which fits whom:\n${pages.map((t) => `- ${t.title.slice(0, 80)}: ${t.url.slice(0, 300)}`).join("\n")}` } }),
+          );
+        })()}
         <div className="cr-menu-sep" />
         {r("v:close", "Close", () => invoke("tab_close", { id: tab.id }), "Ctrl+W")}
         {r("v:close_group", "Close other tabs", () => invoke("tab_close_others", { id: tab.id }))}
@@ -1845,7 +1917,10 @@ function PageMenu({ t: t0 }: { t: PageTarget }) {
     "link-qr": <L.QrCode size={15} />,
     "link-save": <L.Download size={15} />,
     "link-copy": <L.Link size={15} />,
+    "copy-highlight": <L.Link size={15} />,
+    "translate-sel": <L.Languages size={15} />,
     "ask-link": <FourhowMark size={15} />,
+    "ask-img": <FourhowMark size={15} />,
     "ask-sel": <FourhowMark size={15} />,
     "ask-explain": <L.Lightbulb size={15} />,
     "ask-page": <FourhowMark size={15} />,
@@ -1881,6 +1956,18 @@ function PageMenu({ t: t0 }: { t: PageTarget }) {
   const act = (id: string) => {
     const tab = t.tab;
     if (id.startsWith("spell:")) return invoke("spell_replace", { tab, word: id.slice(6) }).catch(() => {});
+    if (id.startsWith("ext:")) return invoke("ext_menu_click", { key: id.slice(4) }).catch(() => {});
+    if (id === "translate-para")
+      return invoke<string | null>("para_text", { tab, x: t.px, y: t.py })
+        .then((txt) => txt && invoke("tab_new", { url: `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(t.translate ?? "en")}&op=translate&text=${encodeURIComponent(txt.slice(0, 4000))}` }))
+        .catch(() => {});
+    if (id === "read-aloud") return invoke("read_aloud", { tab }).catch(() => {});
+    if (id === "qr-read")
+      return invoke<string | null>("qr_read", { src: t.src })
+        .then((txt) => (txt ? (/^https?:\/\//.test(txt) ? invoke("tab_new", { url: txt }) : copy(txt, "Text from the QR code copied")) : invoke("overlay_msg", { msg: { type: "note", text: "No QR code found in this picture" } })))
+        .catch(() => {});
+    if (id === "pw-generate") return invoke("pw_generate_fill", { tab }).catch(() => {});
+    if (id.startsWith("addr:")) return invoke("addr_fill", { tab, id: Number(id.slice(5)) }).catch(() => {});
     switch (id) {
       case "link-tab":
         return invoke("tab_new", { url: t.link, background: true });
@@ -1894,6 +1981,10 @@ function PageMenu({ t: t0 }: { t: PageTarget }) {
         return invoke("glance_open", { url: t.link });
       case "link-copy":
         return copy(t.link, "Link copied");
+      case "copy-highlight":
+        return copy(highlightUrl(t.page, t.selection), "Link to highlight copied");
+      case "translate-sel":
+        return invoke("tab_new", { url: `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(t.translate ?? "en")}&op=translate&text=${encodeURIComponent(t.selection.slice(0, 4000))}` });
       case "link-tor":
         return invoke("tab_new_tor", { url: t.link }).catch(() => {});
       case "link-qr":
@@ -1950,6 +2041,8 @@ function PageMenu({ t: t0 }: { t: PageTarget }) {
         const sel = t.selection.trim().slice(0, 300);
         return invoke("overlay_msg", { msg: { type: "ask", q: id === "ask-explain" ? `Explain this simply: "${sel}"` : `What is "${sel}"?` } });
       }
+      case "ask-img":
+        return invoke("overlay_msg", { msg: { type: "ask", q: `What's in this picture, and where is it from? ${t.src.slice(0, 500)}` } });
       case "ask-link":
         return invoke("overlay_msg", { msg: { type: "ask", q: `Summarize what's on ${t.link.slice(0, 300)}` } });
       case "ask-page":
@@ -1961,7 +2054,8 @@ function PageMenu({ t: t0 }: { t: PageTarget }) {
       case "reload":
         return invoke("nav", { id: tab, action: "reload" });
       case "reader":
-        return invoke("reader", { id: tab });
+        // eywa chromium: chromium's reading mode in the side panel
+        return inElectron && crLook() ? invoke("overlay_msg", { msg: { type: "sidepanel", kind: "reader" } }) : invoke("reader", { id: tab });
       case "split":
         return invoke("tab_split", {});
       case "print":
@@ -1986,7 +2080,9 @@ function PageMenu({ t: t0 }: { t: PageTarget }) {
               else close();
             }}
           >
-            <span className="grid w-4 shrink-0 place-items-center text-fg/60">{icons[it.id]}</span>
+            <span className="grid w-4 shrink-0 place-items-center text-fg/60" style={it.depth ? { marginLeft: it.depth * 16 } : undefined}>
+              {it.icon ? <img src={it.icon} alt="" className="size-4" /> : it.checked ? <CrIcon name="check" size={15} /> : icons[it.id]}
+            </span>
             <span className="min-w-0 flex-1 truncate">{it.label}</span>
             {it.keys && <span className="text-[11px] text-fg/35">{it.keys}</span>}
           </button>
@@ -2168,6 +2264,114 @@ function AdWall({ x }: { x: { tab: number; site: string; icon?: string | null; u
 
 /** this page is in another language: translate it (through google translate), every time we ask */
 function TranslateOffer({ x }: { x: { tab: number; lang: string; url: string; host: string; icon?: string | null } }) {
+  return crLook() ? <CrTranslate x={x} /> : <OwnTranslate x={x} />;
+}
+
+/** chromium's translate bubble (eywa chromium): the two languages as tabs, ⋮ with the "never" choices, × */
+function CrTranslate({ x }: { x: { tab: number; lang: string; url: string; host: string; icon?: string | null } }) {
+  const [settings, setSettings] = useSettings();
+  const fitRef = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<"ask" | "busy" | "done" | "error">("ask");
+  const [menu, setMenu] = useState(false);
+  const [picking, setPicking] = useState(false);
+  useFit(fitRef, `${x.url}${state}${picking}${menu}`);
+  const ui = document.documentElement.lang || "en";
+  const name = (code: string) => {
+    try {
+      return new Intl.DisplayNames([ui], { type: "language" }).of(code) ?? code;
+    } catch {
+      return code;
+    }
+  };
+  const [to, setTo] = useState(settings?.translate_to || "en");
+  const answered = useRef(false);
+  const never = (kind: "lang" | "site" | "later", v: string) => {
+    answered.current = true;
+    invoke("translate_never", { kind, value: v }).catch(() => {});
+    close();
+  };
+  useEffect(
+    () => () => {
+      if (!answered.current) invoke("translate_never", { kind: "later", value: x.host }).catch(() => {});
+    },
+    [x.host],
+  );
+  const go = async (lang: string) => {
+    answered.current = true;
+    setTo(lang);
+    setState("busy");
+    const ok = await (inElectron ? invoke<boolean>("translate_page", { id: x.tab, to: lang }).catch(() => false) : Promise.resolve(false));
+    if (!ok) {
+      invoke("go", { input: translateUrl(x.url, lang) });
+      return close();
+    }
+    setState("done");
+  };
+  return (
+    <div ref={fitRef} className="cr-dlg cr-tr">
+      <div className="cr-dlg-head">
+        <span className="cr-tr-ic">
+          <CrIcon name="v:translate" size={20} />
+        </span>
+        <div className="cr-tr-tabs" role="tablist">
+          <button role="tab" aria-selected={state !== "done"} className={state !== "done" ? "on" : ""} onClick={() => state === "done" && (invoke("nav", { id: x.tab, action: "reload" }), close())}>
+            {name(x.lang)}
+          </button>
+          <button role="tab" aria-selected={state === "done"} className={state === "done" ? "on" : ""} disabled={state === "busy"} onClick={() => state !== "done" && go(to)}>
+            {name(to)}
+          </button>
+        </div>
+        <span className="relative">
+          <button className="cr-dlg-x" title="Options" onClick={() => setMenu(!menu)}>
+            <CrIcon name="v:more_vert" size={20} />
+          </button>
+          {menu && (
+            <span className="cr-menu absolute right-0 top-8 z-30 flex w-[250px] flex-col py-1" onMouseLeave={() => setMenu(false)}>
+              <button onClick={() => (setMenu(false), setPicking(true))}>Choose another language</button>
+              <button onClick={() => never("lang", x.lang)}>{`Never translate ${name(x.lang)}`}</button>
+              <button onClick={() => never("site", x.host)}>Never translate this site</button>
+              <button onClick={() => (setMenu(false), invoke("tab_new", { url: "eywa://settings/languages" }), close())}>Language settings</button>
+            </span>
+          )}
+        </span>
+        <button className="cr-dlg-x" title="Close" onClick={() => never("later", x.host)}>
+          <CrIcon name="v:close" size={20} />
+        </button>
+      </div>
+      {state === "busy" && <p className="cr-tr-line">Translating…</p>}
+      {state === "done" && (
+        <div className="cr-tr-line flex items-center gap-2">
+          <span className="flex-1">{`Page translated to ${name(to)}`}</span>
+          <button className="cr-btn !h-8" onClick={() => (invoke("nav", { id: x.tab, action: "reload" }), close())}>
+            Show original
+          </button>
+        </div>
+      )}
+      {picking && (
+        <div className="mt-3 flex items-center gap-2">
+          <span className="text-[13px] text-fg/70">Translate to</span>
+          <select
+            className="cr-input flex-1 !h-8"
+            value={to}
+            onChange={(e) => {
+              setPicking(false);
+              setSettings({ translate_to: e.target.value } as Partial<Settings>);
+              void go(e.target.value);
+            }}
+          >
+            {LANGUAGES.filter(([c]) => !c.includes("-")).map(([c, en]) => (
+              <option key={c} value={c}>
+                {en}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OwnTranslate({ x }: { x: { tab: number; lang: string; url: string; host: string; icon?: string | null } }) {
   const [settings] = useSettings();
   const fitRef = useRef<HTMLDivElement>(null);
   useFit(fitRef, x.url);
@@ -2596,6 +2800,34 @@ function Permission({ p }: { p: { id: number; kind: string; site: string; icon?:
     return () => window.removeEventListener("keydown", f);
   });
   const Badge = PERM_BADGE[p.kind] ?? L.KeyRound;
+  if (crLook())
+    // chromium's permission prompt: "<site> wants to", what, then its three buttons stacked
+    return (
+      <div className="cr-perm">
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 text-[14px] leading-snug">
+            <b className="font-medium">{p.site || "This site"}</b> wants to
+          </p>
+          <button className="ib !h-7 !w-7 -mr-1 -mt-1" title="Close" onClick={() => answer(false, false)}>
+            <CrIcon name="v:close" size={16} />
+          </button>
+        </div>
+        <p className="mt-3 flex items-center gap-3 text-[13px] text-[#c7c7c7]">
+          <Badge size={18} /> {PERM_WHAT[p.kind] ?? PERM_WHAT.other}
+        </p>
+        <div className="mt-auto flex flex-col gap-2 pt-4">
+          <button className="cr-btn !h-9 w-full justify-center" onClick={() => answer(true, true)}>
+            Allow while visiting the site
+          </button>
+          <button className="cr-btn !h-9 w-full justify-center" onClick={() => answer(true, false)}>
+            Allow this time
+          </button>
+          <button className="cr-btn !h-9 w-full justify-center" onClick={() => answer(false, true)}>
+            Never allow
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="ext-launch cperm relative flex h-full flex-col overflow-hidden px-4 pb-4 pt-4">
       <PopStars />
@@ -2807,82 +3039,93 @@ function PwSave({ a }: { a: { id: number; tab: number; site: string; user: strin
 function PwFill({ f }: { f: { tab: number; site: string; items: { id: number; user: string }[]; icon?: string | null; url?: string | null } }) {
   const fitRef = useRef<HTMLDivElement>(null);
   useFit(fitRef, f.items.length);
+  // chromium's password autofill dropdown under the field: one row per saved login (the site's icon, the name,
+  // the dots), then "manage passwords". comet's grey card, teal when a row is picked
   return (
-    <div ref={fitRef} className="pw-fill flex flex-col p-2">
-      <p className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg/45">
-        <CometMark size={12} /> Saved logins
-      </p>
-      <div className="max-h-[300px] overflow-y-auto">
+    <div ref={fitRef} className="cr-af" role="listbox" aria-label="Saved passwords">
+      <div className="cr-af-list">
         {f.items.map((it, i) => (
           <button
             key={it.id}
-            className="pw-item stagger w-full"
-            style={{ animationDelay: `${i * 30}ms` }}
+            role="option"
+            aria-selected={i === 0}
+            className={`cr-af-row ${i === 0 ? "first" : ""}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               invoke("pw_fill", { tab: f.tab, id: it.id }).catch(() => {});
               close();
             }}
           >
-            <span className="pw-item-ic">
-              <Favicon url={f.url ?? `https://${f.site}/`} src={f.icon} size={16} />
+            <span className="cr-af-ic">
+              <Favicon url={f.url ?? `https://${f.site}/`} src={f.icon} size={20} />
             </span>
             <span className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-[13px]">{it.user || "(no username)"}</span>
-              <span className="block text-[11px] tracking-[0.2em] text-fg/40">••••••••</span>
+              <span className="cr-af-main" data-no-tr>
+                {it.user || "(no username)"}
+              </span>
+              <span className="cr-af-sub">••••••••••</span>
             </span>
-            <L.CornerDownLeft size={13} className="pw-item-go text-fg/40" />
           </button>
         ))}
       </div>
+      <div className="cr-af-sep" />
       <button
-        className="row mt-1 w-full border-t pt-2 text-left text-[12.5px] text-fg/65"
-        style={{ borderColor: "rgb(var(--fg) / 0.08)" }}
+        className="cr-af-foot"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
-          invoke("tab_new", { url: "eywa://settings/autofill" });
+          invoke("tab_new", { url: inElectron ? "eywa://passwords" : "eywa://settings/autofill" });
           close();
         }}
       >
-        <L.KeyRound size={14} /> Manage passwords
+        <CrIcon name="v:password_manager" size={20} /> <span>Manage passwords</span>
       </button>
     </div>
   );
 }
 
-/** under a login field: the passkeys windows keeps for this site. picking one asks windows hello for just that one */
+/** under a login field: the passkeys windows keeps for this site. picking one asks windows hello for just that one
+ * (chromium's passkey dropdown: fingerprint, the account, "passkey · windows hello") */
 function PkFill({ f }: { f: { tab: number; site: string; items: { id: string; user: string; display: string }[]; icon?: string | null; url?: string | null } }) {
   const fitRef = useRef<HTMLDivElement>(null);
   useFit(fitRef, f.items.length);
   return (
-    <div ref={fitRef} className="pw-fill flex flex-col p-2">
-      <p className="flex items-center gap-1.5 px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg/45">
-        <CometMark size={12} /> Passkeys
-      </p>
-      <div className="max-h-[330px] overflow-y-auto">
+    <div ref={fitRef} className="cr-af" role="listbox" aria-label="Passkeys">
+      <div className="cr-af-list">
         {f.items.map((it, i) => (
           <button
             key={it.id}
-            className="pw-item stagger w-full !h-[50px]"
-            style={{ animationDelay: `${i * 30}ms` }}
+            role="option"
+            aria-selected={i === 0}
+            className={`cr-af-row ${i === 0 ? "first" : ""}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               invoke("pk_use", { tab: f.tab, id: it.id }).catch(() => {});
               close();
             }}
           >
-            <span className="pw-item-ic pk">
-              <L.Fingerprint size={16} />
+            <span className="cr-af-ic">
+              <CrIcon name="v:fingerprint" size={20} />
             </span>
             <span className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-[13px]" data-no-tr>
+              <span className="cr-af-main" data-no-tr>
                 {it.user || it.display || f.site}
               </span>
-              <span className="block truncate text-[11px] text-fg/45">Passkey · Windows Hello</span>
+              <span className="cr-af-sub">Passkey · Windows Hello</span>
             </span>
-            <L.CornerDownLeft size={13} className="pw-item-go text-fg/40" />
           </button>
         ))}
       </div>
+      <div className="cr-af-sep" />
+      <button
+        className="cr-af-foot"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          invoke("tab_new", { url: inElectron ? "eywa://passwords" : "eywa://settings/autofill" });
+          close();
+        }}
+      >
+        <CrIcon name="v:password_manager" size={20} /> <span>Manage passwords and passkeys</span>
+      </button>
     </div>
   );
 }
@@ -3292,6 +3535,23 @@ function CrTabSearch() {
         </>
       ) : (
         <div className="cr-ts-list">
+          {(() => {
+            // chromium's tab declutter: tabs you haven't looked at in a week
+            const WEEK = 7 * 86_400_000;
+            const stale = (st?.tabs ?? []).filter((t) => !t.pinned && t.id !== st?.active && (t as Tab & { seen?: number }).seen && Date.now() - ((t as Tab & { seen?: number }).seen ?? 0) > WEEK);
+            if (!stale.length) return null;
+            return (
+              <>
+                <div className="cr-ts-head flex items-center">
+                  <span className="flex-1">{`Declutter · ${stale.length} tab${stale.length === 1 ? "" : "s"} unused for a week`}</span>
+                  <button className="cr-btn !h-7 !px-3 !text-[12px]" onClick={() => stale.forEach((t) => invoke("tab_close", { id: t.id }))}>
+                    Close all
+                  </button>
+                </div>
+                {stale.slice(0, 8).map((t) => row(`d${t.id}`, false, <TabIcon t={t} size={18} />, tabTitle(t), [host(t.url), ago((t as Tab & { seen?: number }).seen)].filter(Boolean).join(" • "), () => pick(t), () => invoke("tab_close", { id: t.id })))}
+              </>
+            );
+          })()}
           <p className="cr-ts-head">Group tabs by site</p>
           {sites.length === 0 && <p className="cr-ts-empty">No site has more than one tab open outside a group.</p>}
           {sites.map(([h, ts]) =>
@@ -3901,14 +4161,16 @@ function UpdatePanel({ version, notes, ready: ready0 = true, error }: { version:
 }
 
 function GlanceBar({ url }: { url: string }) {
+  // chromium's look in eywa chromium: the site's icon and address, "open as tab" as chromium's tonal button
   return (
-    <div className="flex h-full items-center gap-2 px-3">
-      <span className="min-w-0 flex-1 truncate text-[12.5px] text-fg/70">{url.replace(/^https?:\/\//, "")}</span>
-      <button className="btn !h-7 !px-3 !text-[12px]" onClick={() => invoke("glance_close", { asTab: true })}>
-        Open as tab
+    <div className="cr-glance flex h-full items-center gap-2 px-2">
+      <Favicon url={url} size={16} />
+      <span className="min-w-0 flex-1 truncate text-[12.5px]">{url.replace(/^https?:\/\//, "")}</span>
+      <button className="cr-btn !h-7 !px-3 !text-[12px]" onClick={() => invoke("glance_close", { asTab: true })}>
+        <CrIcon name="v:open_in_new" size={15} /> Open as tab
       </button>
-      <button className="ib !h-7 !w-7" title="Close" onClick={() => invoke("glance_close", { asTab: false })}>
-        <X size={14} />
+      <button className="ib !h-7 !w-7" title="Close (Esc)" onClick={() => invoke("glance_close", { asTab: false })}>
+        <CrIcon name="v:close" size={16} />
       </button>
     </div>
   );
@@ -3950,10 +4212,10 @@ const PERM_NAME: Record<string, string> = { "automatic-downloads": "Automatic do
 function SiteInfo({ url, id }: { url: string; id: number | null }) {
   const [settings, setSettings] = useSettings();
   const cr = crLook();
-  const [page, setPageRaw] = useState<"main" | "conn" | "cookies">("main");
+  const [page, setPageRaw] = useState<"main" | "conn" | "cookies" | "about">("main");
   // like brave: a detail slides in from the right, going back slides the list in from the left
   const [dir, setDir] = useState<"in" | "back" | "">("");
-  const setPage = (to: "main" | "conn" | "cookies") => {
+  const setPage = (to: "main" | "conn" | "cookies" | "about") => {
     setDir(to === "main" ? "back" : "in");
     setPageRaw(to);
   };
@@ -4075,6 +4337,14 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
       </div>
     );
 
+  if (page === "about")
+    return (
+      <div ref={box} key="about" className="page-in flex flex-col p-2">
+        {head("About this page", true)}
+        <AboutSite url={url} />
+      </div>
+    );
+
   return (
     <div ref={box} key="main" className={`${dir === "back" ? "page-back" : ""} flex flex-col p-2`}>
       {head(host)}
@@ -4083,6 +4353,13 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
         <span className="flex-1 text-[13px]">{secure ? "Connection is secure" : "Connection isn't secure"}</span>
         {cr ? <CrIcon name="v:submenu_arrow" size={16} className="text-fg/60" /> : <L.ChevronRight size={15} className="text-fg/40" />}
       </button>
+      {/^https?:$/.test(uu.protocol) && (
+        <button className="row w-full text-left" onClick={() => setPage("about")}>
+          {cr ? <CrIcon name="v:info" size={18} className="text-fg/80" /> : <L.Info size={16} className="text-fg/70" />}
+          <span className="flex-1 text-[13px]">About this page</span>
+          {cr ? <CrIcon name="v:submenu_arrow" size={16} className="text-fg/60" /> : <L.ChevronRight size={15} className="text-fg/40" />}
+        </button>
+      )}
       {sep}
       <button className="row w-full text-left" disabled={!sh?.site} onClick={() => sh?.site && invoke("shields_site", { site: sh.site, on: shieldsOff })}>
         <IShield size={16} />
@@ -4125,6 +4402,242 @@ function SiteInfo({ url, id }: { url: string; id: number | null }) {
   );
 }
 
+/** chromium's "about this page": who registered the domain and since when (the public rdap registry, asked only when
+ * you open this), when you first came here, and the connection */
+function AboutSite({ url }: { url: string }) {
+  type Info = { domain: string; registered: number | null; registrar: string | null; country: string | null; firstVisit: number | null; visits: number; error?: string };
+  const [i, setI] = useState<Info | null>(null);
+  useEffect(() => {
+    invoke<Info>("site_about", { url }).then(setI).catch((e) => setI({ domain: "", registered: null, registrar: null, country: null, firstVisit: null, visits: 0, error: String(e?.message ?? e) }));
+  }, [url]);
+  const years = i?.registered ? Math.floor((Date.now() - i.registered) / (365.25 * 86_400_000)) : null;
+  const line = (icon: string, title: string, sub: string) => (
+    <div className="row !cursor-default">
+      <CrIcon name={icon} size={18} className="text-fg/80" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px]">{title}</span>
+        <span className="block text-[11.5px] text-fg/50">{sub}</span>
+      </span>
+    </div>
+  );
+  if (!i) return <p className="px-3 py-4 text-[12.5px] text-fg/55">Looking it up…</p>;
+  return (
+    <>
+      {line("v:history", i.registered ? (years ? `Around for ${years} year${years === 1 ? "" : "s"}` : "A new site") : "Registration date unknown", i.registered ? `${i.domain} was registered on ${new Date(i.registered).toLocaleDateString()}` : (i.error ?? `The registry doesn't say for ${i.domain || "this site"}`))}
+      {i.registrar && line("v:info", "Registered through", `${i.registrar}${i.country ? ` · ${i.country}` : ""}`)}
+      {line("v:person_filled", i.firstVisit ? `You first visited ${timeAgo(i.firstVisit)}` : "Your first visit", i.visits ? `${i.visits} visit${i.visits === 1 ? "" : "s"} in your history` : "Not in your history yet")}
+      <p className="px-3 pb-1 pt-2 text-[11.5px] leading-relaxed text-fg/45">From the public domain registry (RDAP). Sites can be new and fine, or old and not: check before you pay or sign in.</p>
+    </>
+  );
+}
+
+/** chromium's deep scan, local: "check file" shows what the file really is and its sha-256 */
+function DlScan({ id }: { id: number }) {
+  const [r, setR] = useState<{ sha256: string; found: string[]; safe: boolean } | "busy" | string | null>(null);
+  if (r === null)
+    return (
+      <button className="cr-dl-scan" onClick={() => (setR("busy"), invoke<{ sha256: string; found: string[]; safe: boolean }>("download_scan", { id }).then(setR).catch((e) => setR(String(e?.message ?? e))))}>
+        <CrIcon name="v:search" size={15} /> Check this file
+      </button>
+    );
+  if (r === "busy") return <span className="cr-dl-scan">Checking…</span>;
+  if (typeof r === "string") return <span className="cr-dl-scan">{r}</span>;
+  return (
+    <span className="mt-1.5 block text-[12px] leading-snug">
+      {r.found.map((f) => (
+        <span key={f} className="flex gap-1.5 text-[#f28b82]">
+          <CrIcon name="v:warning" size={14} className="mt-px shrink-0" /> {f}
+        </span>
+      ))}
+      <span className="mt-1 block select-text break-all font-mono text-[10.5px] text-fg/45" title="SHA-256: search it on a malware database like VirusTotal">
+        SHA-256 {r.sha256}
+      </span>
+    </span>
+  );
+}
+
+/** chromium's zoom bubble: − the page's zoom + and reset; closes itself a few seconds after the last change */
+function ZoomBubble({ id, zoom0 }: { id: number | null; zoom0: number }) {
+  const [z, setZ] = useState(zoom0);
+  const timer = useRef(0);
+  const arm = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(close, 2600);
+  };
+  useEffect(() => (setZ(zoom0), arm()), [zoom0]);
+  const step = (n: number) => invoke<number>("zoom", { id, step: n }).then((v) => (setZ(v), arm()));
+  return (
+    <div className="cr-zoom" onMouseEnter={() => window.clearTimeout(timer.current)} onMouseLeave={arm}>
+      <span className="flex-1 text-[13px]">Zoom: {Math.round(z * 100)} %</span>
+      <button className="ib" title="Zoom out" onClick={() => step(-1)}>
+        <CrIcon name="v:remove" size={18} />
+      </button>
+      <button className="ib" title="Zoom in" onClick={() => step(1)}>
+        <CrIcon name="v:add" size={18} />
+      </button>
+      <button className="cr-btn !h-8" onClick={() => step(0)}>
+        Reset
+      </button>
+    </div>
+  );
+}
+
+/** ctrl+tab with pictures: your tabs by when you last used them, the picked one lit in teal */
+function TabSwitch({ tabs, sel0 }: { tabs: { id: number; title: string; url: string; thumb: string | null }[]; sel0: number }) {
+  const [sel, setSel] = useState(sel0);
+  useEffect(() => setSel(sel0), [sel0, tabs]);
+  useEffect(() => on<number>("tabswitch-sel", setSel), []);
+  return (
+    <div className="cr-tsw">
+      {tabs.map((t, i) => (
+        <button key={t.id} className={`cr-tsw-item ${i === sel ? "on" : ""}`} onMouseDown={() => (invoke("tab_activate", { id: t.id }), close())}>
+          <span className="cr-tsw-pic">{t.thumb ? <img src={t.thumb} alt="" /> : <Favicon url={t.url} size={32} />}</span>
+          <span className="cr-tsw-name">
+            <Favicon url={t.url} size={14} /> <span className="truncate">{t.title}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** chromium's sharing hub screenshot editor: pen, highlighter, box, undo, then copy or save. comet's grey bar */
+function ShotEdit({ img }: { img: string }) {
+  type Tool = "pen" | "mark" | "box";
+  const cv = useRef<HTMLCanvasElement>(null);
+  const [tool, setTool] = useState<Tool>("pen");
+  const [color, setColor] = useState("#f28b82");
+  const [done, setDone] = useState("");
+  const strokes = useRef<{ tool: Tool; color: string; pts: [number, number][] }[]>([]);
+  const base = useRef<HTMLImageElement | null>(null);
+  const draw = () => {
+    const c = cv.current;
+    const im = base.current;
+    if (!c || !im) return;
+    const g = c.getContext("2d")!;
+    g.drawImage(im, 0, 0, c.width, c.height);
+    for (const s of strokes.current) {
+      g.save();
+      g.strokeStyle = s.color;
+      g.lineCap = g.lineJoin = "round";
+      g.lineWidth = s.tool === "mark" ? 22 * (c.width / 1600) + 10 : 4 * (c.width / 1600) + 2;
+      g.globalAlpha = s.tool === "mark" ? 0.35 : 1;
+      g.beginPath();
+      if (s.tool === "box" && s.pts.length > 1) {
+        const [a, b] = [s.pts[0], s.pts[s.pts.length - 1]];
+        g.roundRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), 8);
+      } else s.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+      g.restore();
+    }
+  };
+  useEffect(() => {
+    const im = new Image();
+    im.onload = () => {
+      base.current = im;
+      if (cv.current) {
+        cv.current.width = im.naturalWidth;
+        cv.current.height = im.naturalHeight;
+      }
+      draw();
+    };
+    im.src = img;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [img]);
+  const at = (e: React.MouseEvent): [number, number] => {
+    const c = cv.current!;
+    const r = c.getBoundingClientRect();
+    return [((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height];
+  };
+  const out = (copy: boolean) =>
+    invoke("shot_save", { data: cv.current!.toDataURL("image/png"), copy })
+      .then(() => setDone(copy ? "Copied" : "Saved to Downloads"))
+      .catch(() => {});
+  const COLORS = ["#f28b82", "#fdd663", "#81c995", "#20b8cd", "#ffffff"];
+  return (
+    <div className="cr-shot">
+      <canvas
+        ref={cv}
+        onMouseDown={(e) => (strokes.current.push({ tool, color, pts: [at(e)] }), draw())}
+        onMouseMove={(e) => {
+          if (e.buttons !== 1 || !strokes.current.length) return;
+          strokes.current[strokes.current.length - 1].pts.push(at(e));
+          draw();
+        }}
+      />
+      <div className="cr-shot-bar">
+        {(
+          [
+            ["pen", "v:edit", "Pen"],
+            ["mark", "v:text_analysis", "Highlighter"],
+            ["box", "web", "Box"],
+          ] as [Tool, string, string][]
+        ).map(([t, ic, name]) => (
+          <button key={t} className={`ib ${tool === t ? "on-state" : ""}`} title={name} onClick={() => setTool(t)}>
+            <CrIcon name={ic} size={18} />
+          </button>
+        ))}
+        <span className="cr-shot-sep" />
+        {COLORS.map((c) => (
+          <button key={c} className={`cr-shot-color ${color === c ? "on" : ""}`} style={{ background: c }} title={c} onClick={() => setColor(c)} />
+        ))}
+        <span className="cr-shot-sep" />
+        <button className="ib" title="Undo" onClick={() => (strokes.current.pop(), draw())}>
+          <CrIcon name="v:undo" size={18} />
+        </button>
+        <button className="cr-btn !h-8" onClick={() => out(true)}>
+          <CrIcon name="v:content_copy" size={16} /> Copy
+        </button>
+        <button className="cr-btn primary !h-8" onClick={() => out(false)}>
+          <CrIcon name="v:download" size={16} /> Save
+        </button>
+        {done && <span className="px-1 text-[12px] text-[var(--accent)]">{done}</span>}
+        <button className="ib" title="Close (Esc)" onClick={close}>
+          <CrIcon name="v:close" size={18} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** lens with 4how: the page frozen under a dark veil, drag a box; the box is copied as a picture and 4how gets its text */
+function Lens({ img }: { img: string }) {
+  const [a, setA] = useState<{ x: number; y: number } | null>(null);
+  const [b, setB] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
+  const r = a && b ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) } : null;
+  return (
+    <div
+      className="cr-lens"
+      onMouseDown={(e) => (setA({ x: e.clientX, y: e.clientY }), setB({ x: e.clientX, y: e.clientY }))}
+      onMouseMove={(e) => a && e.buttons === 1 && setB({ x: e.clientX, y: e.clientY })}
+      onMouseUp={() => {
+        if (!r || r.w < 12 || r.h < 12) return (setA(null), setB(null));
+        const z = uiZoom();
+        invoke("lens_area", { x: r.x / z, y: r.y / z, w: r.w / z, h: r.h / z }).finally(close);
+      }}
+    >
+      <img src={img} alt="" draggable={false} />
+      <div className="cr-lens-veil" style={r ? { clipPath: `polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${r.x}px ${r.y}px, ${r.x}px ${r.y + r.h}px, ${r.x + r.w}px ${r.y + r.h}px, ${r.x + r.w}px ${r.y}px, ${r.x}px ${r.y}px)` } : undefined} />
+      {r && <div className="cr-lens-box" style={{ left: r.x, top: r.y, width: r.w, height: r.h }} />}
+      {!r && (
+        <div className="cr-lens-hint">
+          <FourhowMark size={18} /> Drag over anything on the page to search it with 4how
+          <button className="ib !h-7 !w-7" title="Close (Esc)" onMouseDown={(e) => e.stopPropagation()} onClick={close}>
+            <CrIcon name="v:close" size={16} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** the star's box: saved, change the name, or take it away again */
 function EditBookmark({ url, title }: { url: string; title: string }) {
   const marks = useBookmarks();
@@ -4162,9 +4675,13 @@ function EditBookmark({ url, title }: { url: string; title: string }) {
           <span className="bm-label">Name</span>
           <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setTouched(true))} onKeyDown={(e) => e.key === "Enter" && save()} className="bm-field" placeholder="Name" />
           <span className="bm-label">Folder</span>
-          <span className="bm-field bm-select">
-            Bookmarks bar <L.ChevronDown size={16} className="text-fg/60" />
-          </span>
+          {inElectron ? (
+            <FolderPick bm={b} />
+          ) : (
+            <span className="bm-field bm-select">
+              Bookmarks bar <L.ChevronDown size={16} className="text-fg/60" />
+            </span>
+          )}
         </div>
         <div className="mt-auto flex items-center justify-end gap-3 pt-5">
           <button className="bm-done" onClick={save}>
@@ -4195,6 +4712,159 @@ function EditBookmark({ url, title }: { url: string; title: string }) {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** chromium's folder dropdown in the bookmark bubble: the bar, the folders, a new one */
+function FolderPick({ bm }: { bm?: Bookmark }) {
+  const folders = useBookmarkFolders();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  if (naming)
+    return (
+      <input
+        autoFocus
+        className="bm-field"
+        placeholder="Folder name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => setNaming(false)}
+        onKeyDown={async (e) => {
+          if (e.key === "Escape") return setNaming(false);
+          if (e.key !== "Enter" || !bm) return;
+          e.stopPropagation();
+          await invoke("bookmark_folder_new", { name: name.trim() || "New folder", ids: [bm.id] }).catch(() => {});
+          setNaming(false);
+        }}
+      />
+    );
+  return (
+    <span className="bm-field bm-select relative">
+      <select
+        className="absolute inset-0 cursor-pointer opacity-0"
+        aria-label="Folder"
+        disabled={!bm}
+        value={bm?.folder ?? ""}
+        onChange={(e) => {
+          if (!bm) return;
+          if (e.target.value === "\u0000new") return (setName(""), setNaming(true));
+          invoke("bookmark_move", { id: bm.id, folder: e.target.value }).catch(() => {});
+        }}
+      >
+        <option value="">Bookmarks bar</option>
+        {folders.map((f) => (
+          <option key={f.id} value={f.name}>
+            {f.name}
+          </option>
+        ))}
+        <option value={"\u0000new"}>New folder…</option>
+      </select>
+      <span className="pointer-events-none flex min-w-0 flex-1 items-center gap-2 truncate">
+        {bm?.folder ? <CrIcon name="folderOpen" size={16} /> : null}
+        {bm?.folder || "Bookmarks bar"}
+      </span>
+      <L.ChevronDown size={16} className="pointer-events-none text-fg/60" />
+    </span>
+  );
+}
+
+type Profile = { id: string; name: string; color: string };
+/** chrome's profile menu (eywa chromium): this profile on top (name and colour can change right there), the other
+ * profiles (each opens in its own window), add one */
+function ProfilesMenu() {
+  const [p, setP] = useState<{ current: string; list: Profile[]; colors: string[] } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [sure, setSure] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+  const fitRef = useRef<HTMLDivElement>(null);
+  useFit(fitRef, `${p?.list.length}${editing}${adding}${sure}${err}`);
+  useEffect(() => {
+    invoke<{ current: string; list: Profile[]; colors: string[] }>("profiles_list").then(setP).catch(() => {});
+    return on<{ current: string; list: Profile[] }>("profiles", (x) => setP((o) => (o ? { ...o, ...x } : null)));
+  }, []);
+  if (!p) return null;
+  const me = p.list.find((x) => x.id === p.current)!;
+  const others = p.list.filter((x) => x.id !== p.current);
+  const fail = (e: unknown) => setErr(String(e).replace(/^Error:\s*/, ""));
+  const avatar = (x: Profile, size: number) => (
+    <span className="cr-avatar" style={{ background: x.color, width: size, height: size, fontSize: size * 0.45 }}>
+      {x.name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+  return (
+    <div ref={fitRef} className="cr-prof">
+      <div className="cr-prof-head" style={{ ["--pc" as string]: me.color }}>
+        {avatar(me, 56)}
+        {editing ? (
+          <input
+            autoFocus
+            className="cr-input mt-3 w-[220px] text-center"
+            defaultValue={me.name}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") invoke("profile_edit", { id: me.id, name: (e.target as HTMLInputElement).value }).then(() => setEditing(false), fail);
+              if (e.key === "Escape") setEditing(false);
+            }}
+            onBlur={(e) => invoke("profile_edit", { id: me.id, name: e.target.value }).then(() => setEditing(false), fail)}
+          />
+        ) : (
+          <p className="mt-3 text-[15px] font-medium">{me.name}</p>
+        )}
+        <p className="text-[12.5px] text-fg/60">This window&apos;s profile</p>
+        <div className="mt-3 flex gap-1.5">
+          {p.colors.map((c) => (
+            <button key={c} className={`cr-prof-dot ${c === me.color ? "on" : ""}`} style={{ background: c }} title="Profile colour" onClick={() => invoke("profile_edit", { id: me.id, color: c }).catch(fail)} />
+          ))}
+        </div>
+      </div>
+      <button className="cr-menu-row" onClick={() => setEditing(true)}>
+        <CrIcon name="v:edit" size={18} /> <span className="flex-1">Customize profile</span>
+      </button>
+      <div className="cr-menu-sep" />
+      <p className="cr-prof-h">Other profiles</p>
+      {!others.length && <p className="px-4 pb-1 text-[12.5px] text-fg/50">Keep work and home apart: each profile has its own history, passwords, extensions and logins.</p>}
+      {others.map((x) => (
+        <div key={x.id} className="cr-menu-row group">
+          <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => (invoke("profile_open", { id: x.id }).catch(fail), close())}>
+            {avatar(x, 24)}
+            <span className="min-w-0 flex-1 truncate">{x.name}</span>
+          </button>
+          {x.id !== "default" &&
+            (sure === x.id ? (
+              <button className="cr-btn !h-7 !px-2.5 text-[12px]" onClick={() => invoke("profile_delete", { id: x.id }).then(() => setSure(null), fail)}>
+                Remove with its data
+              </button>
+            ) : (
+              <button className="ib opacity-0 group-hover:opacity-100" title="Remove this profile" onClick={() => setSure(x.id)}>
+                <CrIcon name="v:close" size={18} />
+              </button>
+            ))}
+        </div>
+      ))}
+      {adding ? (
+        <form
+          className="flex items-center gap-2 px-4 py-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            invoke("profile_new", { name }).then(() => close(), fail);
+          }}
+        >
+          <input autoFocus className="cr-input flex-1 !h-8" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="cr-btn primary !h-8" type="submit">
+            Add
+          </button>
+        </form>
+      ) : (
+        <button className="cr-menu-row" onClick={() => setAdding(true)}>
+          <CrIcon name="v:add" size={18} /> <span className="flex-1">Add</span>
+        </button>
+      )}
+      <button className="cr-menu-row" onClick={() => (invoke("picker_open"), close())}>
+        <CrIcon name="v:person_filled" size={18} /> <span className="flex-1">Manage profiles</span>
+      </button>
+      {err && <p className="px-4 pb-2 text-[12.5px] text-[#f28b82]">{err}</p>}
     </div>
   );
 }
@@ -4366,6 +5036,8 @@ function MediaHub() {
 
 function MediaCard({ m, act, at }: { m: MediaItem; act: (tab: number, a: string, v?: number) => void; at: number }) {
   const i = m.info;
+  // eywa chromium: chromium's media controls icons
+  const cr = crLook();
   const [boost, setBoost] = useState(m.boost);
   const t = i.playing && i.d ? Math.min(i.d, i.t + (Date.now() - at) / 1000) : i.t;
   const pct = i.d ? Math.min(100, (t / i.d) * 100) : 0;
@@ -4384,15 +5056,15 @@ function MediaCard({ m, act, at }: { m: MediaItem; act: (tab: number, a: string,
           {i.artist && <p className="truncate text-[12.5px] text-fg/60">{i.artist}</p>}
         </div>
         <button className="media-play grid h-11 w-11 shrink-0 place-items-center rounded-full" title={i.playing ? "Pause" : "Play"} onClick={() => act(m.tab, "toggle")}>
-          {i.playing ? <L.Pause size={18} fill="currentColor" strokeWidth={0} /> : <L.Play size={18} fill="currentColor" strokeWidth={0} className="ml-0.5" />}
+          {cr ? <CrIcon name={i.playing ? "v:pause" : "v:play_arrow"} size={22} /> : i.playing ? <L.Pause size={18} fill="currentColor" strokeWidth={0} /> : <L.Play size={18} fill="currentColor" strokeWidth={0} className="ml-0.5" />}
         </button>
       </div>
       <div className="mt-3 flex items-center gap-1.5">
         <button className="ib !h-7 !w-7" disabled={!i.prev} title="Previous" onClick={() => act(m.tab, "previoustrack")}>
-          <L.SkipBack size={14} />
+          {cr ? <CrIcon name="v:skip_previous" size={18} /> : <L.SkipBack size={14} />}
         </button>
         <button className="ib !h-7 !w-7" title="10 seconds back" onClick={() => act(m.tab, "seek", -10)}>
-          <L.RotateCcw size={14} />
+          {cr ? <CrIcon name="v:replay_10" size={18} /> : <L.RotateCcw size={14} />}
         </button>
         {i.d ? (
           <div
@@ -4409,16 +5081,21 @@ function MediaCard({ m, act, at }: { m: MediaItem; act: (tab: number, a: string,
           <span className="mx-1 flex-1 text-center text-[11.5px] text-fg/45">{i.video ? "Live" : ""}</span>
         )}
         <button className="ib !h-7 !w-7" title="10 seconds forward" onClick={() => act(m.tab, "seek", 10)}>
-          <L.RotateCw size={14} />
+          {cr ? <CrIcon name="v:forward_10" size={18} /> : <L.RotateCw size={14} />}
         </button>
         <button className="ib !h-7 !w-7" disabled={!i.next} title="Next" onClick={() => act(m.tab, "nexttrack")}>
-          <L.SkipForward size={14} />
+          {cr ? <CrIcon name="v:skip_next" size={18} /> : <L.SkipForward size={14} />}
         </button>
+        {cr && i.video && (
+          <button className="ib !h-7 !w-7" title="Picture in picture" onClick={() => (invoke("pip", { tab: m.tab, x: null, y: null }).catch(() => {}), close())}>
+            <CrIcon name="v:picture_in_picture_alt" size={18} />
+          </button>
+        )}
       </div>
       {/* louder than the page goes: up to 300%, like the sound booster extensions */}
       <div className="mt-2 flex items-center gap-2.5 px-1">
         <button className="ib !h-7 !w-7" title={m.muted ? "Unmute" : "Mute"} onClick={() => invoke("tab_mute", { id: m.tab, muted: !m.muted }).catch(() => {})}>
-          {m.muted ? <L.VolumeX size={14} /> : <L.Volume2 size={14} />}
+          {cr ? <CrIcon name={m.muted ? "v:volume_off" : "v:volume_up"} size={18} /> : m.muted ? <L.VolumeX size={14} /> : <L.Volume2 size={14} />}
         </button>
         <input
           type="range"
@@ -4520,10 +5197,12 @@ function Note({ text }: { text: string }) {
 }
 
 /** the bookmarks that didn't fit on the bar */
-function MoreBookmarks({ items }: { items: { url: string; title: string }[] }) {
+function MoreBookmarks({ items, folder }: { items: { url: string; title: string }[]; folder?: string }) {
   return (
     <div className="flex h-full flex-col p-1.5">
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* a folder from the bar, like chromium's folder menu: (empty) when there's nothing in it */}
+        {folder != null && !items.length && <p className="row text-[13px] text-fg/45">(empty)</p>}
         {items.map((b) => (
           <button
             key={b.url}
@@ -4542,6 +5221,17 @@ function MoreBookmarks({ items }: { items: { url: string; title: string }[] }) {
         ))}
       </div>
       <div className="mx-2 my-1 h-px bg-fg/[0.08]" />
+      {folder != null && items.length > 0 && (
+        <button
+          className="row w-full text-left text-[13px] text-fg/70"
+          onClick={() => {
+            for (const b of items.slice(0, 30)) invoke("tab_new", { url: b.url, background: true });
+            close();
+          }}
+        >
+          <CrIcon name="v:open_in_new" size={16} /> Open all ({items.length})
+        </button>
+      )}
       <button
         className="row w-full text-left text-[13px] text-fg/70"
         onClick={() => {
@@ -4632,8 +5322,14 @@ function SharePanel({ url, title }: { url: string; title: string }) {
   const [qr, setQr] = useState<string | null>(null);
   const [showQr, setShowQr] = useState(false);
   const shareBox = useRef<HTMLDivElement>(null);
-  useFit(shareBox, `${showQr}-${!!qr}`);
   const [copied, setCopied] = useState<string | null>(null);
+  // chromium's "send to your devices": the other pcs in your sync chain
+  const [devs, setDevs] = useState<{ id: string; name: string; at: number }[]>([]);
+  const [sent, setSent] = useState<string | null>(null);
+  useEffect(() => {
+    if (inElectron && /^https?:/.test(url)) invoke<{ id: string; name: string; at: number }[]>("sync_devices").then(setDevs).catch(() => {});
+  }, [url]);
+  useFit(shareBox, `${showQr}-${!!qr}-${devs.length}-${sent}`);
   useEffect(() => {
     import("qrcode").then((Q) => Q.toDataURL(url, { margin: 1, width: 360, color: { dark: "#0b0d13", light: "#ffffff" } }).then(setQr)).catch(() => {});
   }, [url]);
@@ -4669,6 +5365,19 @@ function SharePanel({ url, title }: { url: string; title: string }) {
         <button className="cr-menu-row" onClick={() => setShowQr(!showQr)}>
           <CrIcon name="v:qr_code" size={20} /> Create QR code
         </button>
+        {devs.length > 0 && (
+          <>
+            <div className="cr-menu-sep" />
+            <p className="px-4 pb-1 pt-1.5 text-[12px] text-[#9b9e9d]">Send to your devices</p>
+            {devs.slice(0, 5).map((d) => (
+              <button key={d.id} className="cr-menu-row" disabled={sent === d.id} onClick={() => invoke("sync_send_tab", { to: d.id, url, title }).then(() => setSent(d.id)).catch(() => {})}>
+                <CrIcon name="v:devices" size={20} />
+                <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                <span className="text-[11.5px] text-[#9b9e9d]">{sent === d.id ? "Sent" : timeAgo(d.at)}</span>
+              </button>
+            ))}
+          </>
+        )}
         {showQr && <div className="mx-4 my-2 grid place-items-center rounded-lg bg-white p-2">{qr ? <img src={qr} alt="QR code" className="h-[150px] w-[150px]" /> : <div className="h-[150px] w-[150px]" />}</div>}
         <div className="cr-menu-sep" />
         <button className="cr-menu-row" disabled={!/^https?:/.test(url)} onClick={() => (invoke("save_url", { url }).catch(() => {}), close())}>

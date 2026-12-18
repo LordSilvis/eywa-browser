@@ -3,7 +3,7 @@
 import { useSettings } from "@/lib/hooks";
 import { inElectron, invoke } from "@/lib/api";
 import { Favicon } from "@/lib/ui";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { PageShell } from "./Pages";
 
 type Item = { url: string; title: string; at: number; file: string | null; read: boolean };

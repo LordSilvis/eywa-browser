@@ -6,15 +6,15 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 type Drag = { id: number; delta: number; to: number; from: number; active: boolean };
 type Box = { start: number; end: number };
 
-export function useReorder(ids: number[], axis: "x" | "y", onMove: (id: number, target: number) => void, group: (id: number) => unknown = () => 0) {
+export function useReorder(ids: number[], axis: "x" | "y", onMove: (id: number, target: number) => void, group: (id: number) => unknown = () => 0, onDropOut?: (id: number, x: number, y: number) => boolean) {
   const els = useRef(new Map<number, HTMLElement>());
   const [drag, setDrag] = useState<Drag | null>(null);
-  const live = useRef<{ start: number; boxes: Map<number, Box>; order: number[] } | null>(null);
+  const live = useRef<{ start: number; boxes: Map<number, Box>; order: number[]; y0?: number; out?: { x: number; y: number } } | null>(null);
   const dragged = useRef(false);
   const cur = useRef<Drag | null>(null);
   cur.current = drag;
-  const latest = useRef({ ids, onMove, group });
-  latest.current = { ids, onMove, group };
+  const latest = useRef({ ids, onMove, group, onDropOut });
+  latest.current = { ids, onMove, group, onDropOut };
 
   const pos = (e: PointerEvent | React.PointerEvent) => (axis === "x" ? e.clientX : e.clientY);
 
@@ -24,6 +24,8 @@ export function useReorder(ids: number[], axis: "x" | "y", onMove: (id: number, 
       const l = live.current;
       const d = cur.current;
       if (!l || !d) return;
+      // pulled down out of the tab bar (onto the page): a drop there is for onDropOut (split view)
+      l.out = l.y0 != null && e.clientY - l.y0 > 70 ? { x: e.clientX, y: e.clientY } : undefined;
       let delta = pos(e) - l.start;
       if (!d.active && Math.abs(delta) < 5) return;
       const me = l.boxes.get(d.id)!;
@@ -48,7 +50,10 @@ export function useReorder(ids: number[], axis: "x" | "y", onMove: (id: number, 
     const up = () => {
       const d = cur.current;
       const l = live.current;
-      if (d?.active && l) {
+      if (d && l?.out && latest.current.onDropOut?.(d.id, l.out.x, l.out.y)) {
+        dragged.current = true;
+        setTimeout(() => (dragged.current = false), 0);
+      } else if (d?.active && l) {
         dragged.current = true;
         setTimeout(() => (dragged.current = false), 0);
         if (d.to !== d.from) latest.current.onMove(d.id, l.order[d.to]);
@@ -82,7 +87,7 @@ export function useReorder(ids: number[], axis: "x" | "y", onMove: (id: number, 
       const order = latest.current.ids.filter((i) => boxes.has(i));
       const from = order.indexOf(id);
       if (from < 0) return;
-      live.current = { start: pos(e), boxes, order };
+      live.current = { start: pos(e), boxes, order, y0: e.clientY };
       setDrag({ id, delta: 0, to: from, from, active: false });
     },
   });

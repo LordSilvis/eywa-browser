@@ -2,8 +2,9 @@ import { CrIcon } from "../lib/crIcons";
 import { CometSky } from "@/lib/space";
 // our own pages, opened in tabs as eywa://<page>
 import { useEffect } from "react";
-import * as L from "lucide-react";
-import { invoke, PAGE_TITLES } from "@/lib/api";
+import { L } from "@/lib/crL";
+import { crLook, invoke, PAGE_TITLES } from "@/lib/api";
+import { CrShell } from "./CrToolbar";
 import { CometMark } from "@/lib/ui";
 import { NewTab } from "./NewTab";
 import { HistoryPage } from "./History";
@@ -24,6 +25,9 @@ import { GpuPage } from "./Gpu";
 import { ReadingPage } from "./Reading";
 import { UrlsPage, VersionPage } from "./Version";
 import { FlagsPage } from "./Flags";
+import { SwitchPage } from "./Switch";
+import { ProfilePicker } from "./ProfilePicker";
+import { AppBar } from "./AppBar";
 
 export function Pages({ page }: { page: string }) {
   useEffect(() => {
@@ -42,6 +46,12 @@ export function Pages({ page }: { page: string }) {
       return <UrlsPage />;
     case "flags":
       return <FlagsPage />;
+    case "switch":
+      return <SwitchPage />;
+    case "profile-picker":
+      return <ProfilePicker />;
+    case "appbar":
+      return <AppBar />;
     case "taskmanager":
       return <TaskManagerPage />;
     case "passwords":
@@ -85,6 +95,24 @@ const LIBRARY = [
  * the other library pages on the left, the content in the middle sliding in */
 export function PageShell({ title, sub, right, children, search }: { title: string; sub?: string; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; search?: { value: string; set: (v: string) => void; placeholder: string } }) {
   const here = location.hash.replace(/^#\/?/, "").split(/[?/]/)[0];
+  // eywa chromium: chromium's page frame (cr-toolbar on top, the list on the left, cards in the middle), comet's grey
+  if (crLook())
+    return (
+      <CrShell
+        title={title}
+        search={search}
+        right={right}
+        nav={[
+          ...LIBRARY.map((x) => ({ id: x.id, name: x.name, icon: <CrIcon name={x.icon} size={20} />, on: here === x.id, go: () => void invoke("go", { input: `eywa://${x.id}` }) })),
+          { id: "settings", name: "Settings", icon: <CrIcon name="settings" size={20} />, out: true, go: () => void invoke("go", { input: "eywa://settings" }) },
+        ]}
+      >
+        <div className="mx-auto max-w-[680px]">
+          {sub && <p className="cr-sub mb-4 text-[13px] text-fg/60">{sub}</p>}
+          {children}
+        </div>
+      </CrShell>
+    );
   return (
     <div className="lib-page relative min-h-screen" style={{ background: "var(--strip)" }}>
       {/* comet's sky behind the library, a different mood on every page */}

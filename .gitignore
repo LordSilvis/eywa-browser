@@ -20,3 +20,5 @@ src-tauri/updater/
 # eywa chromium: the native addon is built per machine (npm run native)
 electron/native/target/
 electron/native/*.node
+electron/tor/*
+!electron/tor/.keep

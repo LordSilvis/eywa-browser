@@ -16,6 +16,7 @@ mod passkeys;
 mod passwords;
 mod shields;
 mod store;
+mod switch;
 mod sync;
 mod tor;
 mod win;
@@ -1203,6 +1204,29 @@ async fn sync_start(wv: Webview, app: AppHandle, b: B<'_>, code: String) -> R<Va
         }
     }
 }
+/// "tabs from other devices": what the other pcs had open at their last sync
+#[tauri::command]
+async fn sync_devices(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let st = sync::load(&b.store);
+    if st.code.is_none() {
+        return Ok(json!([]));
+    }
+    let mut list: Vec<Value> = st
+        .others
+        .iter()
+        .map(|(id, d)| {
+            let tabs: Vec<Value> = d["tabs"].as_array().cloned().unwrap_or_default().into_iter().filter_map(|t| {
+                let u = t[0].as_str()?;
+                (u.starts_with("http://") || u.starts_with("https://")).then(|| json!({ "url": u, "title": t[1].as_str().unwrap_or("") }))
+            }).collect();
+            json!({ "id": id, "name": d["name"].as_str().unwrap_or("PC"), "app": d["app"].as_str().unwrap_or("Eywa"), "at": d["at"].as_u64().unwrap_or(0), "tabs": tabs })
+        })
+        .collect();
+    list.sort_by(|a, b| b["at"].as_u64().cmp(&a["at"].as_u64()));
+    Ok(Value::Array(list))
+}
+
 #[tauri::command]
 async fn sync_now(wv: Webview) -> R<()> {
     guard(&wv)?;
@@ -3818,6 +3842,37 @@ async fn app_info(wv: Webview, app: AppHandle, b: B<'_>) -> R<Value> {
     Ok(json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS, "portable": portable_dir().is_some(), "everyone": per_machine(), "downloads": b.downloads.display().to_string(), "privateWindow": is_private_window() }))
 }
 
+/// eywa://switch: which eywa opens (this one or eywa chromium, the beta) and whether eywa chromium is installed
+#[tauri::command]
+async fn switch_state(wv: Webview) -> R<Value> {
+    guard(&wv)?;
+    let v = switch::read();
+    Ok(json!({ "engine": "classic", "use": switch::using(), "chromium": switch::chromium_exe().is_some(), "classic": true, "chromiumVersion": v["chromiumVersion"].as_str() }))
+}
+
+#[tauri::command]
+async fn switch_set(wv: Webview, to: String) -> R<bool> {
+    guard(&wv)?;
+    Ok(switch::set_use(&to))
+}
+
+/// opens eywa chromium now; this eywa closes when it's the one switched away from
+#[tauri::command]
+async fn switch_launch(wv: Webview, app: AppHandle) -> R<bool> {
+    guard(&wv)?;
+    if !switch::launch_chromium(&[]) {
+        return Err("Eywa Chromium isn't installed yet".into());
+    }
+    if switch::using() == "chromium" {
+        let a = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            a.exit(0);
+        });
+    }
+    Ok(true)
+}
+
 /// open urls given on the command line (a link clicked in another app, an .html file double-clicked)
 fn urls_from_args(args: &[String]) -> Vec<Url> {
     args.iter()
@@ -3996,6 +4051,15 @@ pub fn run() {
         }
     }
     let uninstalling = UNINSTALL.load(std::sync::atomic::Ordering::SeqCst);
+    // switched to eywa chromium (eywa://switch): it opens instead, with the same links
+    if !uninstalling && !is_private_window() {
+        // eywa runs on its own chromium now: installed and never picked = it opens instead
+        switch::adopt_chromium();
+        if switch::hand_over(&args) {
+            std::process::exit(0);
+        }
+        switch::note_classic();
+    }
     let builder = tauri::Builder::default();
     // the uninstall window and private windows run on their own, next to an open eywa
     let builder = if uninstalling || is_private_window() { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -4018,6 +4082,19 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             freeze_watch(app.handle().clone());
+            // windows: eywa chromium isn't installed yet (and you never picked) → install it in the background, then
+            // eywa offers to switch (the next start switches by itself)
+            #[cfg(windows)]
+            if !is_private_window() && !UNINSTALL.load(std::sync::atomic::Ordering::SeqCst) && !switch::picked() && switch::chromium_exe().is_none() && portable_dir().is_none() {
+                let h = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(45));
+                    let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+                    if rt.block_on(switch::install_chromium()).is_ok() {
+                        let _ = tauri::Emitter::emit(&h, "migrate", json!({ "ready": true }));
+                    }
+                });
+            }
             #[cfg(target_os = "linux")]
             {
                 let h = app.handle().clone();
@@ -4383,6 +4460,9 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            switch_state,
+            switch_set,
+            switch_launch,
             file_icon,
             state,
             whoami,
@@ -4511,6 +4591,7 @@ pub fn run() {
             news,
             site_clear,
             sync_status,
+            sync_devices,
             sync_new_code,
             sync_start,
             sync_now,

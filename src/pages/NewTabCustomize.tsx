@@ -1,7 +1,7 @@
 // the gear on the new tab: a "customize" window right on the page (like brave's), no trip to settings.
 // background (eywa pictures, your own, colours, gradients), layout, search, sites, clock and cards
 import { useEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { customOf, type Custom } from "@/lib/custom";
@@ -79,7 +79,7 @@ export function CustomizeNewTab() {
           {nav === "search" && <SearchPick />}
           {nav === "sites" && (
             <>
-              <Toggles keys={[["shortcuts", "Show shortcuts", "The sites at the top of the new tab page."]]} title="Shortcuts" />
+              <Toggles keys={[["shortcuts", "Show shortcuts", "The sites at the top of the new tab page."], ["resume", "Continue where you left off", "Unread pages from your reading list and tabs from your other devices."]]} title="Shortcuts" />
               <SitesMode />
             </>
           )}
@@ -248,7 +248,7 @@ function SearchPick() {
   );
 }
 
-type NtKey = "shortcuts" | "clock" | "wordmark" | "news";
+type NtKey = "shortcuts" | "resume" | "clock" | "wordmark" | "news";
 function Toggles({ title, keys }: { title: string; keys: [NtKey, string, string][] }) {
   const [s, set] = useSettings();
   const c = customOf(s);

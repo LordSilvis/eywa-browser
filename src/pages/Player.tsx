@@ -1,7 +1,7 @@
 // eywa://player — a media player for files on this pc: music and videos, a playlist, speed, volume,
 // loop and shuffle, picture-in-picture for videos. files are played straight from disk, nothing is uploaded
 import { useEffect, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { CometMark } from "@/lib/ui";
 import { CometSky } from "@/lib/space";
 import { Select } from "@/lib/Select";

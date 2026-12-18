@@ -2312,3 +2312,243 @@ html[data-engine="chromium"] .appicon-check {
 .cr-menu-row span[style] > svg {
   color: inherit;
 }
+
+/* ── eywa://switch (pages/Switch.tsx): chromium's settings layout with its about card. the page sets
+   data-engine="chromium" itself, so it has chromium's variables in eywa too ── */
+html[data-engine] .sw-cr main > div.sw-cr-col { max-width: var(--cr-centered-card-max-width, 680px); margin: 0 auto; }
+.sw-cr .sw-cr-sec { scroll-margin-top: 72px; animation: sw-in 0.24s cubic-bezier(0.2, 0, 0, 1) both; }
+.sw-cr .sw-cr-sec + .sw-cr-sec { animation-delay: 0.04s; }
+@keyframes sw-in { from { opacity: 0; transform: translateY(6px); } }
+.sw-cr .sw-cr-h { color: var(--cr-primary-text-color); font-size: 108%; font-weight: 400; letter-spacing: 0.25px; margin: 21px 0 12px; padding: 8px 0 4px; }
+.sw-cr .sw-cr-sec:first-child .sw-cr-h { margin-top: 8px; }
+.sw-cr .sw-cr-card { background: var(--cr-card-background-color); border-radius: var(--cr-card-border-radius); overflow: hidden; font-size: 13px; color: var(--cr-primary-text-color); }
+.sw-cr .sw-cr-row { display: flex; align-items: center; gap: 16px; width: 100%; min-height: var(--cr-section-min-height); padding: var(--cr-section-vertical-padding) var(--cr-section-padding); line-height: 154%; }
+.sw-cr .sw-cr-card > * + * { border-top: 1px solid var(--cr-separator-color); }
+.sw-cr .sw-cr-sub { margin-top: 1px; font-size: 92.31%; line-height: 154%; color: var(--cr-secondary-text-color); opacity: 0.85; }
+.sw-cr .sw-cr-link { transition: background 0.12s; }
+.sw-cr .sw-cr-link:hover { background: var(--cr-hover-background-color); }
+.sw-cr .sw-cr-ic { display: grid; flex-shrink: 0; place-items: center; color: var(--accent, #20b8cd); }
+/* chrome's about card: logo, name, a line under it */
+.sw-cr .sw-cr-about { display: flex; align-items: center; gap: 16px; padding: 20px var(--cr-section-padding); }
+.sw-cr .sw-cr-logo { display: grid; flex-shrink: 0; place-items: center; width: 44px; height: 44px; }
+@media (prefers-reduced-motion: reduce) { .sw-cr .sw-cr-sec { animation: none; } }
+
+/* chromium's dangerous download: the warning colour, and the row stays a row (not a button) */
+.cr-dl-warn, .cr-dl-warntext { color: #f2b8b5; }
+.cr-dl-danger { cursor: default; }
+
+/* ── chromium's side panel (shell/CrSidePanel.tsx): a card next to the page, its combobox header, rows of 40 px ── */
+.cr-side { background: var(--cr-card-background-color, #282929); color: rgb(227, 227, 227); animation: cr-side-in 0.18s cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes cr-side-in { from { opacity: 0; transform: translateX(12px); } }
+.cr-side-head { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 8px 0 10px; flex-shrink: 0; }
+.cr-side-combo { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 14px; font-weight: 500; color: #fff; transition: background 0.12s; }
+.cr-side-combo:hover { background: var(--cr-hover-background-color, rgba(253, 252, 251, 0.08)); }
+.cr-side-combo > svg:first-child { color: var(--accent); }
+.cr-side-search { display: flex; align-items: center; gap: 10px; height: 36px; margin: 0 12px 8px; padding: 0 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.6); flex-shrink: 0; }
+.cr-side-search:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.cr-side-search input { flex: 1; min-width: 0; background: transparent; font-size: 13px; color: #fff; outline: none; }
+.cr-side-search input::placeholder { color: rgba(255, 255, 255, 0.5); }
+.cr-side-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 12px; overscroll-behavior: contain; }
+.cr-side-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 12px 4px 16px; transition: background 0.1s; }
+.cr-side-row:hover { background: var(--cr-hover-background-color, rgba(253, 252, 251, 0.08)); }
+.cr-side-h { padding: 14px 16px 6px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
+.cr-side-empty { padding: 40px 24px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.5); }
+.cr-side-link { display: flex; width: calc(100% - 16px); align-items: center; gap: 8px; margin: 8px 8px 0; padding: 10px 8px; border-radius: 8px; font-size: 13px; color: var(--accent); }
+.cr-side-link:hover { background: var(--cr-hover-background-color, rgba(253, 252, 251, 0.08)); }
+@media (prefers-reduced-motion: reduce) { .cr-side { animation: none; } }
+
+/* ── chromium's translate bubble: the icon, the two languages as tabs (the open one underlined in teal), ⋮ and × ── */
+.cr-tr { height: auto !important; padding: 12px 12px 14px 16px !important; }
+.cr-tr-ic { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); flex-shrink: 0; }
+.cr-tr-tabs { display: flex; flex: 1; min-width: 0; gap: 2px; }
+.cr-tr-tabs button { position: relative; height: 36px; padding: 0 12px; border-radius: 6px; font-size: 13px; color: rgba(255, 255, 255, 0.7); white-space: nowrap; transition: background 0.12s, color 0.12s; }
+.cr-tr-tabs button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.cr-tr-tabs button.on { color: var(--accent); font-weight: 500; }
+.cr-tr-tabs button.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 2px; height: 3px; border-radius: 3px 3px 0 0; background: var(--accent); }
+.cr-tr-line { margin-top: 10px; padding-left: 40px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+
+/* ── chromium's media controls (the toolbar's media button): grey cards, chromium's icons, a teal play button ── */
+html[data-engine="chromium"] .media-hub { padding: 8px; gap: 8px; }
+html[data-engine="chromium"] .media-card { background: #2b2c2c !important; border-radius: 12px !important; box-shadow: none !important; }
+html[data-engine="chromium"] .media-card .media-art { border-radius: 8px; }
+html[data-engine="chromium"] .media-card .media-play { background: var(--accent) !important; color: #062e2c !important; }
+html[data-engine="chromium"] .media-card .media-bar { background: rgba(255, 255, 255, 0.14); }
+html[data-engine="chromium"] .media-card .ib { color: rgba(255, 255, 255, 0.85); }
+
+/* ── chrome's profile button and menu (eywa chromium): a coloured circle with the first letter ── */
+.cr-avatar-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px; flex-shrink: 0; transition: background 0.12s; }
+.cr-avatar-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.cr-avatar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0; font-size: 11px; font-weight: 600; color: #0b1414; }
+.cr-prof { padding: 0 0 8px; color: rgb(227, 227, 227); font-size: 13px; }
+.cr-prof-head { display: flex; flex-direction: column; align-items: center; padding: 22px 16px 16px; background: linear-gradient(180deg, color-mix(in srgb, var(--pc) 22%, transparent), transparent); }
+.cr-prof-dot { width: 18px; height: 18px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); transition: transform 0.12s; }
+.cr-prof-dot:hover { transform: scale(1.12); }
+.cr-prof-dot.on { box-shadow: 0 0 0 2px #2b2c2c, 0 0 0 4px rgba(255, 255, 255, 0.85); }
+.cr-prof-h { padding: 6px 16px 4px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
+
+/* ── chromium's autofill dropdown (saved passwords, passkeys) under a login field: two-line rows of 56 px, the
+   site's icon on the left, a separator, "manage passwords" at the bottom. comet's grey, a teal edge on the first ── */
+.cr-af { display: flex; flex-direction: column; padding: 6px 0; background: #282929; color: rgb(227, 227, 227); font-size: 13px; }
+.cr-af-list { max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
+.cr-af-row { position: relative; display: flex; width: 100%; align-items: center; gap: 14px; min-height: 56px; padding: 8px 16px; transition: background 0.1s; }
+.cr-af-row:hover, .cr-af-row.first { background: rgba(255, 255, 255, 0.07); }
+.cr-af-row.first::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent, #20b8cd); }
+.cr-af-row:hover:not(.first) { background: rgba(255, 255, 255, 0.05); }
+.cr-af-ic { display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; color: var(--accent, #20b8cd); }
+.cr-af-main { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #fff; }
+.cr-af-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; font-size: 12px; letter-spacing: 0.04em; color: rgb(199, 199, 199); }
+.cr-af-sep { height: 1px; margin: 6px 0; background: rgba(255, 255, 255, 0.1); }
+.cr-af-foot { display: flex; width: 100%; align-items: center; gap: 14px; min-height: 40px; padding: 0 16px; color: rgb(227, 227, 227); transition: background 0.1s; }
+.cr-af-foot svg { color: rgb(199, 199, 199); }
+.cr-af-foot:hover { background: rgba(255, 255, 255, 0.07); }
+
+/* ── chromium's appearance page in eywa chromium: colour chips like customize chrome (round, split in the toolbar
+   colour and the accent, a ring on the picked one), the other themes as small pictures, app icons inside the card ── */
+.cr-ap .cr-ap-block { padding: 6px 16px 16px; border-top: 1px solid var(--cr-separator-color, rgba(255, 255, 255, 0.1)); }
+.cr-ap .cr-ap-h { padding: 10px 0 8px; font-size: 12px; color: var(--cr-secondary-text-color, rgb(199, 199, 199)); }
+.cr-ap-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px 4px; }
+.cr-ap-chip { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; border-radius: 8px; }
+.cr-ap-dot { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); transition: box-shadow 0.15s, transform 0.15s; }
+.cr-ap-chip:hover .cr-ap-dot { transform: scale(1.06); }
+.cr-ap-chip.on .cr-ap-dot { box-shadow: 0 0 0 2px var(--cr-card-background-color, #282929), 0 0 0 4px var(--accent); }
+.cr-ap-tick { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 999px; background: var(--accent); color: #062e2c; }
+.cr-ap-name { font-size: 11.5px; color: var(--cr-secondary-text-color, rgb(199, 199, 199)); }
+.cr-ap-chip.on .cr-ap-name { color: var(--accent); }
+.cr-ap-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.cr-ap-pic { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--cr-secondary-text-color, rgb(199, 199, 199)); text-align: left; }
+.cr-ap-pic img { aspect-ratio: 16 / 10; width: 100%; object-fit: cover; object-position: left top; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); transition: box-shadow 0.15s; }
+.cr-ap-pic:hover img { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); }
+.cr-ap-pic.on img { box-shadow: 0 0 0 2px var(--accent); }
+.cr-ap-pic.on span { color: var(--accent); }
+.cr-ap-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.cr-ap-icon { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 2px; border-radius: 8px; font-size: 11.5px; color: var(--cr-secondary-text-color, rgb(199, 199, 199)); transition: background 0.12s; }
+.cr-ap-icon img { width: 40px; height: 40px; }
+.cr-ap-icon:hover { background: var(--cr-hover-background-color, rgba(253, 252, 251, 0.08)); }
+.cr-ap-icon.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+
+/* ── chromium's profile picker (comet grey, teal): its own small window, cards with a ⋮ on hover, guest mode and
+   "show on startup" in the bar at the bottom ── */
+.cr-pp { position: fixed; inset: 0; display: flex; flex-direction: column; background: #1f2020; color: #e3e3e3; user-select: none; }
+.cr-pp-drag { position: absolute; inset: 0 0 auto 0; z-index: 2; display: flex; justify-content: flex-end; height: 34px; -webkit-app-region: drag; }
+.cr-pp-win { display: grid; place-items: center; width: 46px; color: #c7c7c7; -webkit-app-region: no-drag; }
+.cr-pp-win:hover { background: rgba(255, 255, 255, 0.08); }
+.cr-pp-win.close:hover { background: #c42b1c; color: #fff; }
+.cr-pp-main { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px 16px; text-align: center; }
+.cr-pp-main h1 { margin-top: 20px; font-size: 28px; font-weight: 400; letter-spacing: -0.01em; }
+/* chromium's picker cards: the profile's colour as a band on top, the round avatar sitting on its edge, the name
+   under it, ⋮ in the corner on hover */
+.cr-pp-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; max-width: 760px; margin-top: 44px; }
+.cr-pp-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 168px; height: 196px; padding: 0 12px 14px; overflow: visible; border-radius: 12px; background: #2a2b2b; cursor: pointer; transition: background 0.12s, box-shadow 0.12s; }
+.cr-pp-card:hover { background: #313333; }
+.cr-pp-card:focus-visible { outline: 2px solid var(--accent, #20b8cd); outline-offset: 2px; }
+.cr-pp-banner { align-self: stretch; margin: 0 -12px; height: 64px; flex-shrink: 0; border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--pc, #3c3f3f) 45%, #2a2b2b); }
+.cr-pp-addcard .cr-pp-banner, form.cr-pp-card .cr-pp-banner { background: #333535; }
+.cr-pp-av { display: grid; place-items: center; width: 72px; height: 72px; margin-top: -40px; border-radius: 999px; font-size: 30px; font-weight: 500; color: #111; box-shadow: 0 0 0 4px #2a2b2b; transition: box-shadow 0.12s; }
+.cr-pp-card:hover .cr-pp-av { box-shadow: 0 0 0 4px #313333; }
+.cr-pp-addcard { background: #2a2b2b; box-shadow: none; }
+.cr-pp-add { background: #3a3d3d; color: var(--accent, #20b8cd); }
+.cr-pp-name { max-width: 100%; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.cr-pp-here { font-size: 12px; color: rgb(155, 158, 157); }
+.cr-pp-input { width: 100%; height: 30px; margin-top: 4px; padding: 0 8px; border-radius: 4px; background: #1f2020; text-align: center; font-size: 13px; outline: none; border-bottom: 2px solid var(--accent, #20b8cd); }
+.cr-pp-more { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; color: #e3e3e3; background: rgba(0, 0, 0, 0.25); opacity: 0; transition: opacity 0.12s; }
+.cr-pp-card:hover .cr-pp-more, .cr-pp-more:focus-visible { opacity: 1; }
+.cr-pp-more:hover { background: rgba(0, 0, 0, 0.4); }
+.cr-pp-menu { position: absolute; top: 36px; right: 6px; z-index: 5; display: flex; flex-direction: column; width: 150px; padding: 4px 0; text-align: left; }
+.cr-pp-foot { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 24px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 13px; color: #c7c7c7; }
+.cr-pp-foot input { width: 16px; height: 16px; accent-color: var(--accent, #20b8cd); }
+.cr-pp-guest { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 999px; font-weight: 500; color: var(--accent, #20b8cd); }
+.cr-pp-guest:hover { background: rgba(32, 184, 205, 0.1); }
+
+/* reading mode in the side panel */
+.cr-reader { display: flex; flex-direction: column; min-height: 100%; }
+.cr-reader-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: inherit; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.cr-reader-opt { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; color: rgb(199, 199, 199); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.cr-reader-opt.on { color: #062e2c; background: var(--accent); box-shadow: none; }
+.cr-reader-text { padding: 16px 18px 40px; line-height: 1.65; color: rgb(227, 227, 227); user-select: text; }
+.cr-reader-text h1 { font-size: 1.45em; line-height: 1.25; font-weight: 600; }
+.cr-reader-text h2 { margin-top: 1.3em; font-size: 1.12em; font-weight: 600; }
+.cr-reader-text p { margin-top: 0.8em; }
+.cr-reader-text .cr-reader-by { margin-top: 0.4em; font-size: 0.8em; color: rgb(155, 158, 157); }
+.cr-reader-text .cr-reader-li { position: relative; margin-top: 0.4em; padding-left: 1.1em; }
+.cr-reader-text .cr-reader-li::before { content: ""; position: absolute; left: 0.25em; top: 0.72em; width: 5px; height: 5px; border-radius: 9px; background: var(--accent); }
+.cr-reader-text blockquote { margin-top: 0.8em; padding-left: 0.9em; border-left: 3px solid var(--accent); color: rgb(199, 199, 199); }
+html[data-scheme="light"] .cr-reader-text { color: #1f1f1f; }
+
+/* customize eywa side panel */
+.cr-cust { padding: 4px 12px 24px; }
+.cr-cust-h { padding: 14px 4px 8px; font-size: 13px; font-weight: 500; }
+.cr-cust-card { border-radius: 12px; background: rgba(255, 255, 255, 0.04); padding: 8px 4px; }
+.cr-cust-card .cr-ap-chips { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); padding: 4px 6px 8px; }
+.cr-cust-row { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+.cr-cust-row:hover { background: rgba(255, 255, 255, 0.06); }
+html[data-scheme="light"] .cr-cust-card { background: rgba(0, 0, 0, 0.04); }
+.cr-reader-text .cr-reader-now { border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+.cr-memchip { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; color: #fdd663; background: rgba(253, 214, 99, 0.12); }
+.cr-memchip:hover { background: rgba(253, 214, 99, 0.2); }
+
+/* eywa chromium's tor window: chromium's incognito page, tor's purple only on its progress and button */
+.cr-incog-card + .cr-incog-card { margin-top: 12px; }
+.cr-tor-bar { height: 4px; margin-top: 12px; overflow: hidden; border-radius: 99px; background: rgba(255, 255, 255, 0.08); }
+.cr-tor-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #9b6bff, #d7b8ff); transition: width 0.7s; }
+.cr-tor-btn { height: 32px; padding: 0 16px; border-radius: 99px; font-size: 13px; font-weight: 500; color: #062e2c; background: var(--accent, #20b8cd); }
+.cr-tor-btn:hover { filter: brightness(1.08); }
+/* chromium's incognito button where the profile avatar is (private and tor windows) */
+.cr-incog-btn { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 9px; border-radius: 999px; flex-shrink: 0; font-size: 12.5px; font-weight: 500; color: rgb(227, 227, 227); background: rgba(255, 255, 255, 0.08); }
+.cr-incog-btn:hover { background: rgba(255, 255, 255, 0.13); }
+
+/* settings in eywa chromium: chromium's radio rows (no filled block, a ring radio) and theme-card like style tiles */
+html[data-engine="chromium"] .engine-row { border-radius: 0; padding-top: 10px; padding-bottom: 10px; }
+html[data-engine="chromium"] .engine-row:hover { background: rgba(255, 255, 255, 0.04); }
+html[data-engine="chromium"] .engine-row.on { background: transparent; box-shadow: none; }
+html[data-engine="chromium"] .cr-stylecard { padding: 0 0 10px; border: 0 !important; border-radius: 12px; background: transparent !important; }
+html[data-engine="chromium"] .cr-stylecard > div:first-child { border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1) !important; transition: box-shadow 0.15s; }
+html[data-engine="chromium"] .cr-stylecard:hover > div:first-child { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3) !important; }
+html[data-engine="chromium"] .cr-stylecard[style*="border-color"] > div:first-child { box-shadow: 0 0 0 2px var(--accent) !important; }
+html[data-engine="chromium"] .cr-stylecard > span { padding: 0 2px; font-weight: 500 !important; }
+html[data-engine="chromium"] .cr-stylecard > p, html[data-engine="chromium"] .cr-stylecard > span + span { padding: 0 2px; }
+.cr-glance { color: rgb(227, 227, 227); }
+.cr-glance .cr-btn { display: inline-flex; align-items: center; gap: 6px; }
+.cr-dl-scan { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12.5px; color: var(--accent); }
+.cr-dl-scan:hover { text-decoration: underline; }
+
+/* lens with 4how: chromium's lens overlay (frozen page, veil, the box with bright corners) */
+.cr-lens { position: fixed; inset: 0; cursor: crosshair; user-select: none; overflow: hidden; }
+.cr-lens img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.cr-lens-veil { position: absolute; inset: 0; background: rgba(10, 12, 12, 0.55); pointer-events: none; }
+.cr-lens-box { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2px #fff, 0 0 0 6px rgba(32, 184, 205, 0.45); pointer-events: none; }
+.cr-lens-hint { position: absolute; left: 50%; top: 18px; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; transform: translateX(-50%); border-radius: 999px; font-size: 13px; color: #e3e3e3; background: #282929; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); cursor: default; }
+.cr-read-prog { display: block; height: 3px; margin-top: 5px; overflow: hidden; border-radius: 9px; background: rgba(255, 255, 255, 0.1); }
+.cr-read-prog > span { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+
+/* the sharing hub's screenshot editor */
+.cr-shot { position: fixed; inset: 0; display: grid; place-items: center; padding: 64px 24px 24px; background: rgba(10, 12, 12, 0.78); }
+.cr-shot canvas { max-width: 100%; max-height: 100%; border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); cursor: crosshair; }
+.cr-shot-bar { position: absolute; left: 50%; top: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; transform: translateX(-50%); border-radius: 14px; background: #282929; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4); color: #e3e3e3; }
+.cr-shot-bar .cr-btn { display: inline-flex; align-items: center; gap: 6px; }
+.cr-shot-sep { width: 1px; height: 22px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+.cr-shot-color { width: 20px; height: 20px; border-radius: 99px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.cr-shot-color.on { box-shadow: 0 0 0 2px #282929, 0 0 0 4px var(--accent); }
+
+/* an installed site's window: chromium's app title bar (the window buttons are the system's, on the right) */
+.cr-appbar { position: fixed; inset: 0 140px 0 0; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; color: #e3e3e3; font-size: 13px; -webkit-app-region: drag; user-select: none; }
+.cr-appbar-btn { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 99px; color: #c7c7c7; -webkit-app-region: no-drag; }
+.cr-appbar-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+.cr-appbar-btn:disabled { opacity: 0.35; }
+.cr-appbar-title { min-width: 0; flex: 1; overflow: hidden; padding: 0 6px; text-overflow: ellipsis; white-space: nowrap; }
+.cr-appbar-menu { position: fixed; top: 36px; right: 148px; z-index: 5; display: flex; flex-direction: column; width: 210px; padding: 4px 0; -webkit-app-region: no-drag; }
+
+/* ctrl+tab with pictures */
+.cr-tsw { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 12px; background: #282929; border-radius: 16px; height: 100%; overflow: hidden; }
+.cr-tsw-item { display: flex; width: 184px; flex-direction: column; gap: 7px; padding: 6px; border-radius: 12px; text-align: left; color: #e3e3e3; }
+.cr-tsw-item.on { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+.cr-tsw-pic { display: grid; height: 104px; place-items: center; overflow: hidden; border-radius: 8px; background: #1f2020; }
+.cr-tsw-pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.cr-tsw-name { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 2px; font-size: 12.5px; }
+
+/* chromium's hover card on a folded tab group */
+.cr-gcard { padding: 10px 6px 8px; color: #e3e3e3; }
+.cr-gcard-h { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px; font-size: 13px; font-weight: 500; }
+.cr-gcard-row { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; font-size: 12.5px; color: rgb(199, 199, 199); }
+.cr-zoom { display: flex; height: 100%; align-items: center; gap: 6px; padding: 0 10px 0 16px; color: #e3e3e3; }
+.cr-perm { display: flex; height: 100%; flex-direction: column; padding: 16px 16px 16px 20px; color: #e3e3e3; }
+.cr-perm .cr-btn { display: flex; }

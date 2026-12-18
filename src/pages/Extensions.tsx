@@ -3,7 +3,7 @@ import { CometSky } from "@/lib/space";
 // the extensions as cards
 import { IPuzzle } from "@/lib/icons";
 import { useEffect, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { crLook, invoke, on, type Extension } from "@/lib/api";
 import { CrExtensionsPage } from "./CrExtensions";
 import { CometMark, Switch } from "@/lib/ui";

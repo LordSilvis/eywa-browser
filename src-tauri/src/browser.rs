@@ -131,7 +131,7 @@ pub struct Browser {
 /// the last tab list sent to the frame (to skip sending the same one again) and when
 static LAST_SENT: once_cell::sync::Lazy<Mutex<(String, Option<std::time::Instant>)>> = once_cell::sync::Lazy::new(|| Mutex::new((String::new(), None)));
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf", "media", "passwords", "taskmanager", "gpu", "reading", "version", "urls", "flags"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf", "media", "passwords", "taskmanager", "gpu", "reading", "version", "urls", "flags", "switch"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")

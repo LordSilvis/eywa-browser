@@ -3,7 +3,7 @@
 // events back as "cdp". elements (tree, pick, styles), console (logs, errors, run code), network (requests,
 // headers, response) and storage (cookies, local / session storage), in the comet look
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke, on } from "@/lib/api";
 import { CometMark } from "@/lib/ui";
 import { tr } from "@/lib/i18n";

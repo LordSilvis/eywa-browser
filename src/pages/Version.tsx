@@ -73,6 +73,7 @@ const URLS: [string, string][] = [
   ["eywa://reading", "Reading list"],
   ["eywa://settings", "Settings"],
   ["eywa://shields", "Shields"],
+  ["eywa://switch", "Eywa Chromium (switch)"],
   ["eywa://taskmanager", "Task manager"],
   ["eywa://urls", "This list"],
   ["eywa://version", "About version"],

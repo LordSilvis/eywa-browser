@@ -59,6 +59,9 @@ export const THEMES: Theme[] = [
   { id: "comet-gold", name: "Gold", group: "Comet", newtab: "launch", strip: "#1b1912", toolbar: "#262319", field: "#322e22", page: "#242118", panel: "#332f23", accent: "#e8c25a", art: "radial-gradient(70% 45% at 50% 0%,rgba(232,194,90,.10),transparent 70%),#242118", installer: "sand", ...dark },
   { id: "comet-slate", name: "Slate", group: "Comet", newtab: "launch", strip: "#141619", toolbar: "#1b1e22", field: "#24282d", page: "#1a1d21", panel: "#262a30", accent: "#8fa3bf", art: "radial-gradient(70% 45% at 50% 0%,rgba(143,163,191,.10),transparent 70%),#1a1d21", installer: "teal", ...dark },
   { id: "comet-mono", name: "Mono", group: "Comet", newtab: "launch", strip: "#141414", toolbar: "#1c1c1c", field: "#262626", page: "#1b1b1b", panel: "#282828", accent: "#e8e8e8", art: "radial-gradient(70% 45% at 50% 0%,rgba(232,232,232,.10),transparent 70%),#1b1b1b", ...dark },
+  // light comet: chromium's pages and menus in white (chromium-light.css)
+  { id: "comet-day", name: "Day", group: "Comet", newtab: "launch", strip: "#e8eae7", toolbar: "#f7f8f6", field: "#ffffff", page: "#f7f8f6", panel: "#ffffff", accent: "#127b89", art: "radial-gradient(70% 45% at 50% 0%,rgba(18,123,137,.12),transparent 70%),#f7f8f6", installer: "teal", ...light },
+  { id: "comet-paper", name: "Paper", group: "Comet", newtab: "launch", strip: "#ebe5da", toolbar: "#faf7f1", field: "#ffffff", page: "#faf7f1", panel: "#ffffff", accent: "#b4622a", art: "radial-gradient(70% 45% at 50% 0%,rgba(180,98,42,.12),transparent 70%),#faf7f1", installer: "sand", ...light },
   { id: "nova", name: "Nova", group: "Eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
   // the colours of the browsers people come from (with the matching browser style it feels like home, without their logos)
   { id: "brave-dark", name: "Brave dark", group: "Like your old browser", strip: "#1f1f23", toolbar: "#39393b", field: "#1c1c1d", page: "#1f1f23", panel: "#2c2c2f", accent: "#fb542b", art: "radial-gradient(70% 55% at 50% 0%,rgba(251,84,43,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,70,255,.14),transparent 70%),#1e1f25", ...dark },
@@ -140,7 +143,7 @@ export const THEMES: Theme[] = [
 
 /** what the theme picker offers: comet's themes, and of the old ones only windows and minecraft */
 export const PICKER: { label: string; ids: string[] }[] = [
-  { label: "Comet", ids: ["comet", "comet-midnight", "comet-ocean", "comet-forest", "comet-plum", "comet-ember", "comet-rose", "comet-gold", "comet-slate", "comet-mono"] },
+  { label: "Comet", ids: ["comet", "comet-midnight", "comet-ocean", "comet-forest", "comet-plum", "comet-ember", "comet-rose", "comet-gold", "comet-slate", "comet-mono", "comet-day", "comet-paper"] },
   { label: "Windows", ids: ["xp", "seven", "w98"] },
   { label: "Minecraft", ids: ["blockworld", "overworld", "caves", "nether", "end"] },
 ];

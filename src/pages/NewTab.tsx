@@ -4,8 +4,8 @@ import { CometSky, type SkyMood } from "@/lib/space";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { ArrowUp, Detective, DotsThree, Gear, MagnifyingGlass, PaintBrush, Plus } from "@phosphor-icons/react";
 import { Modal } from "./Account";
-import { hostOf, invoke, SEARCH_ENGINES, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
-import { useSettings } from "@/lib/hooks";
+import { hostOf, inElectron, invoke, SEARCH_ENGINES, timeAgo, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
+import { useBookmarkFolders, useSettings } from "@/lib/hooks";
 import { customOf } from "@/lib/custom";
 import { background, ntLayout, themeById, useLook, useTheme, useWallpaper, type NtLayout } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
@@ -16,6 +16,7 @@ import { PrivateTab } from "./PrivateStart";
 import { ChristmasGround, ChristmasScene } from "./ChristmasScene";
 import { ChromeTab, EdgeTab, FirefoxTab, PhotoTab } from "./NewTabBrowsers";
 import { FourhowMark } from "@/lib/assistants";
+import { CrIcon } from "@/lib/crIcons";
 
 type Stats = { blocked: number; bytes: number; seconds: number };
 
@@ -31,6 +32,10 @@ function duration(s: number) {
 }
 
 export function NewTab() {
+  // eywa://newtab/customize (from the customize side panel) opens the customize box right away
+  useEffect(() => {
+    if (location.hash.includes("/customize")) setTimeout(() => openCustomize(), 300);
+  }, []);
   const [me, setMe] = useState<Tab | null | undefined>(undefined);
   useEffect(() => {
     if (location.hash.includes("?private")) return setMe({ private: true } as Tab);
@@ -446,8 +451,10 @@ function LaunchTab({ sky, installer, sites, engine, bgCss, pixelated, google }: 
             ))}
           </div>
         )}
+        {inElectron && <FolderChips />}
+        {inElectron && <ResumeCard />}
       </div>
-      <button className="absolute bottom-5 z-30 left-1/2 -translate-x-1/2 text-[12.5px] text-fg/50 hover:text-fg/80" onClick={() => openCustomize()}>
+      <button className="absolute bottom-5 z-30 left-1/2 -translate-x-1/2 text-[12.5px] text-fg/50 hover:text-fg/80" onClick={() => (inElectron ? invoke("overlay_msg", { msg: { type: "sidepanel", kind: "customize" } }) : openCustomize())}>
         Customize this page
       </button>
     </div>
@@ -955,6 +962,57 @@ function OrbitTab({ sky, sites, engine, bgCss, pixelated }: SkinProps & { pixela
       <button className="glass absolute right-5 top-4 z-30 grid h-9 w-9 place-items-center rounded-full" title="Customize" onClick={() => openCustomize()}>
         <Gear size={17} />
       </button>
+    </div>
+  );
+}
+
+/** chromium's "continue with these tabs" card: what you saved to read and haven't read yet, and the last tabs from
+ * your other pcs. nothing there, no card */
+function ResumeCard() {
+  const [s] = useSettings();
+  const [devs, setDevs] = useState<{ name: string; at: number; tabs: { url: string; title: string }[] }[]>([]);
+  useEffect(() => {
+    invoke<typeof devs>("sync_devices").then(setDevs).catch(() => {});
+  }, []);
+  type Item = { url: string; title: string; sub: string; icon: string };
+  const unread = ((customOf(s) as { readingList?: { url: string; title: string; at: number; read: boolean }[] }).readingList ?? []).filter((x) => !x.read).slice(0, 2);
+  const items: Item[] = [
+    ...unread.map((x) => ({ url: x.url, title: x.title || hostOf(x.url), sub: `Reading list · ${hostOf(x.url)}`, icon: "v:reading_list" })),
+    ...devs.flatMap((d) => d.tabs.slice(0, 1).map((t) => ({ url: t.url, title: t.title || hostOf(t.url), sub: `From ${d.name} · ${timeAgo(d.at)}`, icon: "v:devices" }))),
+  ].slice(0, 3);
+  if (!items.length || (customOf(s).newtab?.resume ?? true) === false) return null;
+  return (
+    <div className="nt-resume welcome-rise mt-8 w-full max-w-[560px]" style={{ animationDelay: "0.22s" }}>
+      <p className="nt-resume-h">Continue where you left off</p>
+      {items.map((x) => (
+        <button key={x.url} className="nt-resume-row" onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: x.url, background: true }) : invoke("go", { input: x.url }))}>
+          <span className="nt-resume-ic">
+            <Favicon url={x.url} size={18} />
+          </span>
+          <span className="min-w-0 flex-1 text-left">
+            <span className="block truncate text-[13px] text-fg/90">{x.title}</span>
+            <span className="flex items-center gap-1 truncate text-[11.5px] text-fg/50">
+              <CrIcon name={x.icon} size={13} /> {x.sub}
+            </span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** your bookmark folders on the new tab: a chip each, opening the folder in the bookmark manager */
+function FolderChips() {
+  const folders = useBookmarkFolders();
+  const [s] = useSettings();
+  if (!folders.length || customOf(s).newtab?.shortcuts === false) return null;
+  return (
+    <div className="welcome-rise mt-5 flex max-w-[640px] flex-wrap justify-center gap-2" style={{ animationDelay: "0.19s" }}>
+      {folders.slice(0, 8).map((f) => (
+        <button key={f.id} className="nt-folder" onClick={() => invoke("go", { input: `eywa://bookmarks/${encodeURIComponent(f.name)}` })}>
+          <CrIcon name="folderOpen" size={16} /> <span className="max-w-[140px] truncate">{f.name}</span>
+        </button>
+      ))}
     </div>
   );
 }

@@ -33,7 +33,7 @@ function resolveInput(input, store, priv) {
   // chrome://settings, comet://downloads … → eywa's page of the same kind
   const cr = /^(chrome|comet|edge|brave|about):\/{0,2}([a-z-]+)(\/.*)?$/i.exec(t);
   if (cr) {
-    const map = { "chrome-urls": "urls", "about": "urls", "password-manager": "passwords", "settings": "settings", "extensions": "extensions", "downloads": "downloads", "history": "history", "bookmarks": "bookmarks", "version": "version", "flags": "flags", "gpu": "gpu", "taskmanager": "taskmanager", "reading-list": "reading" };
+    const map = { "chrome-urls": "urls", "about": "urls", "password-manager": "passwords", "settings": "settings", "extensions": "extensions", "downloads": "downloads", "history": "history", "bookmarks": "bookmarks", "version": "version", "flags": "flags", "gpu": "gpu", "taskmanager": "taskmanager", "reading-list": "reading", "profile-picker": "profile-picker" };
     const page = map[cr[2].toLowerCase()];
     if (page) return `eywa://${page}${page === "settings" || page === "extensions" ? (cr[3] ?? "").replace(/\/+$/, "") : ""}`;
   }

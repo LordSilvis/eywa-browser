@@ -41,4 +41,4 @@ function pageInit(s) {
   return js;
 }
 
-module.exports = { pageInit, eqConfig, PAGE_TEXT_JS: JS.PAGE_TEXT_JS };
+module.exports = { pageInit, eqConfig, PAGE_TEXT_JS: JS.PAGE_TEXT_JS, PW_JS: JS.PW_JS };

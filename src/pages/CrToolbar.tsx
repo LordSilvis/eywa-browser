@@ -1,7 +1,7 @@
 // chromium's page toolbar (cr-toolbar): eywa's logo and the page's name on the left, the search field in the
 // middle (as wide as the page's cards), the page's own buttons on the right. used by the pages chromium shows
 // without a side list (downloads)
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { CometMark } from "@/lib/ui";
 
 export function CrToolbar({ title, search, children }: { title: string; search?: { value: string; set: (v: string) => void; placeholder: string }; children?: React.ReactNode }) {

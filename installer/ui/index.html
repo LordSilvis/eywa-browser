@@ -587,9 +587,9 @@
       // real screenshots of eywa (shots/), one per slide
       const SLIDES = [
         { t: "Blocks <em>the junk.</em>", s: "Ads, trackers and cookie banners are gone before the page even loads.", img: "shots/shields.jpg", cap: "Shields" },
-        { t: "Looks like <em>you.</em>", s: "The look of Eywa, Comet, Brave, Zen, Chrome or Firefox. Switch any time.", img: "shots/styles.jpg", cap: "Browser style" },
+        { t: "Looks like <em>you.</em>", s: "Comet themes in twelve colours, light and dark, plus Windows XP, 7, 98 and Minecraft worlds.", img: "shots/styles.jpg", cap: "Themes" },
         { t: "A new tab <em>that's yours.</em>", s: "The comet sky, your shortcuts, your search. Or one of the other worlds.", img: "shots/newtab.jpg", cap: "New tab" },
-        { t: "Feels like <em>home.</em>", s: "Coming from another browser? Its themes are here, and your bookmarks and passwords come along.", img: "shots/oldbrowser.jpg", cap: "Like your old browser" },
+        { t: "Feels like <em>home.</em>", s: "Coming from another browser? Your bookmarks and passwords come along, kept safe in Eywa's own password manager.", img: "shots/oldbrowser.jpg", cap: "Password manager" },
       ];
       const shot = (sl) => `<div class="shot"><div class="corners"><i style="left:-6px;top:-6px"></i><i style="right:-6px;top:-6px"></i><i style="left:-6px;bottom:-6px"></i><i style="right:-6px;bottom:-6px"></i></div><div class="card"><span class="beam"></span><img src="${sl.img}" alt="" /></div><span class="cap">${sl.cap}</span></div>`;
       SLIDES.forEach((sl) => { const im = new Image(); im.src = sl.img; });

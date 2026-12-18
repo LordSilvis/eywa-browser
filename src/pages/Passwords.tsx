@@ -2,7 +2,7 @@
 // sites you said "never" for, and adding one by hand. the passwords themselves only come out when you ask
 import { tr } from "@/lib/i18n";
 import { useEffect, useState } from "react";
-import * as L from "lucide-react";
+import { L } from "@/lib/crL";
 import { invoke, on } from "@/lib/api";
 import { Favicon, Switch } from "@/lib/ui";
 import { useSettings } from "@/lib/hooks";
@@ -11,7 +11,7 @@ import { CrIcon } from "../lib/crIcons";
 import { Modal } from "./Account";
 
 type Login = { id: number; site: string; url: string; user: string; created: number; used: number };
-type Vault = { logins: Login[]; never: string[] };
+type Vault = { logins: Login[]; never: string[]; ready?: boolean };
 
 export function PasswordManager() {
   const [v, setV] = useState<Vault | null>(null);
@@ -50,7 +50,9 @@ export function PasswordManager() {
           <L.ShieldCheck size={17} />
         </span>
         <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-fg/60">
-          Encrypted on this PC and locked to your Windows account. They never leave this PC, not even with sync.
+          {v?.ready === false
+            ? "Eywa can't keep passwords on this PC: there's no system keyring to lock them with. Install one (GNOME Keyring or KWallet) and restart."
+            : "Encrypted on this PC and locked to your account on it. They never leave this PC, not even with sync."}
         </p>
         <span className="text-[12px] tabular-nums text-fg/45">{v ? `${v.logins.length} saved` : ""}</span>
       </div>
@@ -176,7 +178,7 @@ function EditLogin({ login, onClose, onDone }: { login: Login | null; onClose: (
 
 /** eywa://passwords, like chromium's password manager: its toolbar, "passwords" and "settings" on the left */
 export function PasswordsPage() {
-  const [view, setView] = useState<"list" | "settings">(() => (location.hash.includes("settings") ? "settings" : "list"));
+  const [view, setView] = useState<"list" | "checkup" | "settings">(() => (location.hash.includes("settings") ? "settings" : location.hash.includes("checkup") ? "checkup" : "list"));
   const [s, set] = useSettings();
   return (
     <CrShell
@@ -184,12 +186,15 @@ export function PasswordsPage() {
       className="cr-pm"
       nav={[
         { id: "list", name: "Passwords", icon: <CrIcon name="password" size={20} />, on: view === "list", go: () => setView("list") },
+        { id: "checkup", name: "Checkup", icon: <CrIcon name="v:shield" size={20} />, on: view === "checkup", go: () => setView("checkup") },
         { id: "settings", name: "Settings", icon: <CrIcon name="settings" size={20} />, on: view === "settings", go: () => setView("settings") },
       ]}
     >
       <div className="mx-auto max-w-[680px]">
         {view === "list" ? (
           <PasswordManager />
+        ) : view === "checkup" ? (
+          <Checkup />
         ) : (
           <div className="mt-6">
             <h2 className="mb-3 text-[15px] font-medium">Settings</h2>
@@ -213,5 +218,61 @@ export function PasswordsPage() {
         )}
       </div>
     </CrShell>
+  );
+}
+
+/** chromium's password checkup: leaked passwords first, then the reused count. only the first 5 characters of
+ * each password's sha-1 are sent (have i been pwned's range api), never the password */
+function Checkup() {
+  type R = { checked: number; leaked: { id: number; site: string; user: string; count: number }[]; reused: number; at: number };
+  const [r, setR] = useState<R | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = () => {
+    setBusy(true);
+    setErr(null);
+    invoke<R>("pw_breach")
+      .then(setR)
+      .catch((e) => setErr(String(e?.message ?? e)))
+      .finally(() => setBusy(false));
+  };
+  useEffect(run, []);
+  const ok = r && !r.leaked.length;
+  return (
+    <div className="mt-6">
+      <div className="card">
+        <div className="flex items-center gap-4 px-5 py-5">
+          <CrIcon name={busy ? "v:shield" : ok ? "v:check_circle" : "v:warning"} size={34} className={busy ? "text-fg/50" : ok ? "text-[var(--accent)]" : "text-[#f28b82]"} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-medium">{busy ? "Checking passwords…" : err ? "Couldn't check your passwords" : ok ? "No leaked passwords" : `${r?.leaked.length} leaked password${r?.leaked.length === 1 ? "" : "s"}`}</span>
+            <span className="block text-[12.5px] text-fg/55">{err ?? (r ? `Checked ${r.checked} password${r.checked === 1 ? "" : "s"} just now` : "Against known data leaks")}</span>
+          </span>
+          <button className="cr-btn" disabled={busy} onClick={run}>
+            Check again
+          </button>
+        </div>
+        {r && (
+          <div className="divide-y divide-fg/10 border-t border-fg/10">
+            {r.leaked.map((l) => (
+              <div key={l.id} className="flex items-center gap-4 px-5 py-3.5">
+                <Favicon url={`https://${l.site}/`} size={20} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px]">{l.site}</span>
+                  <span className="block truncate text-[12px] text-fg/55">{`${l.user || "No username"} · seen in ${l.count.toLocaleString()} leaks`}</span>
+                </span>
+                <button className="cr-btn" onClick={() => invoke("tab_new", { url: `https://${l.site}` })}>
+                  Change password
+                </button>
+              </div>
+            ))}
+            <div className="flex items-center gap-4 px-5 py-3.5">
+              <CrIcon name={r.reused ? "v:warning" : "v:check_circle"} size={20} className={r.reused ? "text-amber-300" : "text-[var(--accent)]"} />
+              <span className="flex-1 text-[13px]">{r.reused ? `${r.reused} passwords are reused on more than one site` : "No reused passwords"}</span>
+            </div>
+          </div>
+        )}
+      </div>
+      <p className="mt-3 px-1 text-[12px] text-fg/45">Only the first 5 characters of a scrambled copy of each password are sent to Have I Been Pwned. Your passwords never leave this PC.</p>
+    </div>
   );
 }

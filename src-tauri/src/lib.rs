@@ -19,6 +19,8 @@ mod store;
 mod sync;
 mod tor;
 mod win;
+#[cfg(target_os = "linux")]
+mod gtk;
 
 use browser::{internal_page, label, resolve_input, Bounds, Browser};
 use once_cell::sync::Lazy;
@@ -116,6 +118,7 @@ pub fn page_init_js(s: &store::Settings) -> String {
     // pop-ups a page opens by itself (no click or key press right before): held back, eywa asks first
     js.push_str(POPUP_JS);
     js.push_str(DL_JS);
+    js.push_str(MEDIA_JS);
     // the eywa cursor (make it yours): the comet as the pointer on websites too. no !important, so text fields keep
     // their text cursor and sites that draw their own keep theirs
     if s.custom["cursor"].as_bool() == Some(true) {
@@ -228,6 +231,21 @@ window.__eywaEq=function(c){cfg=c;nodes.forEach(set1);if(ctx&&ctx.state!=='runni
 const DL_JS: &str = r#"(function(){if(window.__eywaDl)return;window.__eywaDl=1;var L=/download|herunterladen|t[eé]l[eé]charger|descargar|baixar|scarica|pobierz|indir|downloaden|ladda ner|скачать|ダウンロード/i;
 document.addEventListener('click',function(e){try{if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;var u=new URL(a.href,location.href);if(u.protocol!=='https:'&&u.protocol!=='http:')return;if(u.origin===location.origin)return;var t=(a.getAttribute('target')||'').toLowerCase();var dl=a.hasAttribute('download');var lab=(a.getAttribute('aria-label')||'')+' '+(a.getAttribute('title')||'');if(!dl&&!L.test(lab))return;if(!dl&&t!=='_blank')return;if(!(window.chrome&&chrome.webview))return;e.preventDefault();e.stopImmediatePropagation();chrome.webview.postMessage(JSON.stringify({__eywa:'dl',url:u.href,name:dl?(a.getAttribute('download')||''):''}))}catch(_){}},true)})();"#;
 
+/// what's playing in a page, for the media button (like brave's): the title, artist and cover the page tells the
+/// system (media session), where it is in the song, and play / pause / seek / next for it. the page's own "next"
+/// and "previous" handlers are kept when it sets them, so next works on youtube, spotify, soundcloud & co
+const MEDIA_JS: &str = r#"(function(){if(window.__eywaMedia)return;var H={};var ms=navigator.mediaSession;
+if(ms&&ms.setActionHandler){var o=ms.setActionHandler.bind(ms);ms.setActionHandler=function(a,f){H[a]=f;try{return o(a,f)}catch(e){}}}
+function el(){var l=Array.prototype.slice.call(document.querySelectorAll('video,audio'));var p=l.filter(function(x){return !x.paused&&!x.ended});if(p.length)return p.sort(function(a,b){return b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight})[0];return l.filter(function(x){return x.currentTime>0&&!x.ended})[0]||null}
+window.__eywaMedia={info:function(){var x=el();var md=ms&&ms.metadata;if(!x&&!md)return '';var art='';if(md&&md.artwork&&md.artwork.length){var a=md.artwork[md.artwork.length-1];art=a&&a.src||''}
+return JSON.stringify({title:(md&&md.title)||document.title||'',artist:(md&&md.artist)||'',art:art,playing:!!x&&!x.paused,t:x?x.currentTime:0,d:x&&isFinite(x.duration)?x.duration:0,next:!!H.nexttrack||!!document.querySelector('.ytp-next-button,[data-testid=control-button-skip-forward],.skipControl__next'),prev:!!H.previoustrack||!!document.querySelector('.ytp-prev-button,[data-testid=control-button-skip-back],.skipControl__previous'),video:!!x&&x.tagName==='VIDEO'})},
+act:function(a,v){var x=el();try{
+if(a==='toggle'){if(x){if(x.paused)x.play();else x.pause()}else if(H.play)H.play({action:'play'});return}
+if(a==='seek'&&x){x.currentTime=Math.max(0,Math.min((x.duration||1e9)-0.5,x.currentTime+v));return}
+if(a==='to'&&x&&isFinite(x.duration)){x.currentTime=Math.max(0,Math.min(1,v))*x.duration;return}
+if((a==='nexttrack'||a==='previoustrack')&&H[a]){H[a]({action:a});return}
+var b=document.querySelector(a==='nexttrack'?'.ytp-next-button,[data-testid=control-button-skip-forward],.skipControl__next':'.ytp-prev-button,[data-testid=control-button-skip-back],.skipControl__previous');if(b)b.click()}catch(e){}}}})();"#;
+
 const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPop=1;var o=window.open;
 // eywa opens new windows as tabs, so the page gets no window back. many pages go on with it (w.focus(), w.location=…)
 // and stop with an error on null, often right before they start the download: they get a stand-in instead.
@@ -236,9 +254,9 @@ const POPUP_JS: &str = r#"(function(){if(window.__eywaPop)return;window.__eywaPo
 function W(){return window.chrome&&chrome.webview}
 function abs(x){try{return new URL(String(x),location.href).href}catch(e){return String(x)}}
 function send(x,user){try{W().postMessage(JSON.stringify({__eywa:'popup',url:abs(x),user:!!user}))}catch(e){}}
-function stub(user,f){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){if(!x||String(x)==='about:blank'||w.closed)return;if(W()&&!(f&&/width|height/i.test(String(f))))send(x,user);else o.call(window,abs(x),'_blank',f||'')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});return w}
+function stub(user,f){var w={closed:false,opener:window,focus:function(){},blur:function(){},close:function(){w.closed=true},postMessage:function(){},addEventListener:function(){},removeEventListener:function(){},document:{write:function(){},writeln:function(){},open:function(){},close:function(){},body:{},head:{}}};var go=function(x){if(!x||String(x)==='about:blank'||w.closed)return;if(W()&&!(f&&/width|height/i.test(String(f))))send(x,user);else o.call(window,abs(x),'_blank',f||'')};var loc={assign:go,replace:go,reload:function(){},toString:function(){return'about:blank'}};Object.defineProperty(loc,'href',{get:function(){return'about:blank'},set:go});Object.defineProperty(w,'location',{get:function(){return loc},set:go});Object.defineProperty(w.document,'location',{get:function(){return loc},set:go});return w}
 var last=0;['pointerdown','pointerup','click','keydown','touchend'].forEach(function(ev){window.addEventListener(ev,function(e){if(e.isTrusted)last=Date.now()},true)});
-window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive||ua.hasBeenActive&&Date.now()-last<12000;else act=Date.now()-last<12000;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
+window.open=function(u,n,f){var self=n==='_self'||n==='_top'||n==='_parent';try{if(!self&&W()){var act=true;var ua=navigator.userActivation;if(ua)act=ua.isActive||ua.hasBeenActive&&Date.now()-last<12000;else act=Date.now()-last<12000;var blank=!u||String(u)==='about:blank';if(blank)return stub(act,f);if(!(f&&/width|height/i.test(String(f)))){send(u,act);return stub(act)}if(!act){send(u,false);return stub(false)}}}catch(e){}var w=o.apply(window,arguments);return w||(self?null:stub(true))}})();"#;
 
 /// finds a site's "please turn off your ad blocker" box: a big box on top of the page (fixed / absolute or a
 /// dialog) whose text says so. looks four times in the first 16 seconds, when the page is idle, and only at the
@@ -262,13 +280,16 @@ pub static START_ARGS: once_cell::sync::OnceCell<String> = once_cell::sync::Once
 
 fn start_args(s: &store::Settings) -> String {
     // what wry would set on its own (no edge mini menu, no smartscreen): setting our own replaces those
-    let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    // SpareRendererForSitePerProcess: chromium keeps one empty page process warm all the time, only so the next
+    // tab opens a few ms sooner. that's a whole process (tens of MB) sitting there: off
+    let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,SpareRendererForSitePerProcess");
     // less memory: tabs of the same site share one page process instead of one each (ten youtube tabs were ten
     // processes of a few hundred MB). sites stay apart from each other like before
     a.push_str(" --process-per-site");
     if !s.hw_accel {
         a.push_str(" --disable-gpu");
     }
+    *GPU_STATE.lock() = if s.hw_accel { "on" } else { "off" };
     // settings → privacy → webrtc: what calls and video chats may tell sites about your network
     match s.custom["webrtc"].as_str() {
         Some("public") => a.push_str(" --force-webrtc-ip-handling-policy=default_public_interface_only"),
@@ -287,6 +308,16 @@ fn per_machine() -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let exe = exe.to_string_lossy().to_lowercase();
     ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"].iter().filter_map(|k| std::env::var(k).ok()).any(|p| !p.is_empty() && exe.starts_with(&p.to_lowercase()))
+}
+
+/// eywa's own layers back on top of the page windows, top-most last: the link preview, an extension's popup, the
+/// status bubble, the popup layer (menus and popups)
+pub fn raise_layers(app: &AppHandle) {
+    for l in ["glance", "extpopup", "status", "overlay"] {
+        if let Some(w) = app.get_webview(l) {
+            win::bring_to_front(&w);
+        }
+    }
 }
 
 /// the theme's colours (page background, text as "r g b", accent) for pages rust draws itself (the error page)
@@ -743,6 +774,95 @@ async fn tab_mute(wv: Webview, app: AppHandle, b: B<'_>, id: u32, muted: bool) -
     b.update(id, |t| t.muted = muted);
     b.changed(&app);
     Ok(())
+}
+
+// ───────────── media button (what's playing, like brave's) ─────────────
+
+/// tabs that played sound at some point: only those are asked what they play
+pub static HEARD: Lazy<Mutex<std::collections::HashSet<u32>>> = Lazy::new(|| Mutex::new(Default::default()));
+/// the volume boost per tab (1.0 = normal), shown again when the popup opens
+static BOOST: Lazy<Mutex<std::collections::HashMap<u32, f64>>> = Lazy::new(|| Mutex::new(Default::default()));
+
+/// what each tab that made sound plays now: title, artist, cover, position, playing or not. the tabs answer at the
+/// same time; one that takes longer than a moment is left out this round
+#[tauri::command]
+async fn media_list(wv: Webview, app: AppHandle, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let tabs: Vec<(u32, String, String, Option<String>, bool, bool)> = {
+        let heard = HEARD.lock();
+        b.inner.lock().tabs.iter().filter(|t| heard.contains(&t.id) && !t.asleep && !t.private).map(|t| (t.id, t.url.clone(), t.title.clone(), t.favicon.clone(), t.muted, t.audible)).take(8).collect()
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<(u32, String)>();
+    let mut asked = 0;
+    for (id, ..) in &tabs {
+        if let Ok(t) = tab_view(&app, *id) {
+            let tx = tx.clone();
+            let id = *id;
+            if t.eval_with_callback("window.__eywaMedia?__eywaMedia.info():''", move |r| {
+                let _ = tx.send((id, r));
+            }).is_ok() {
+                asked += 1;
+            }
+        }
+    }
+    drop(tx);
+    let mut got = std::collections::HashMap::new();
+    let until = std::time::Instant::now() + Duration::from_millis(700);
+    while got.len() < asked {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok((id, r)) => {
+                // the answer comes as a json string holding the info's own json
+                let inner: String = serde_json::from_str(&r).unwrap_or_default();
+                if let Ok(v) = serde_json::from_str::<Value>(&inner) {
+                    got.insert(id, v);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let boost = BOOST.lock().clone();
+    let out: Vec<Value> = tabs
+        .into_iter()
+        .filter_map(|(id, url, title, fav, muted, audible)| {
+            let v = got.remove(&id)?;
+            let host = Url::parse(&url).ok().and_then(|u| u.host_str().map(|h| h.trim_start_matches("www.").to_string())).unwrap_or_default();
+            Some(json!({ "tab": id, "host": host, "tabTitle": title, "favicon": fav, "muted": muted, "audible": audible, "boost": boost.get(&id).copied().unwrap_or(1.0), "info": v }))
+        })
+        .collect();
+    Ok(json!(out))
+}
+
+/// play / pause, seek, next / previous in one tab
+#[tauri::command]
+async fn media_act(wv: Webview, app: AppHandle, tab: u32, action: String, value: Option<f64>) -> R<()> {
+    guard(&wv)?;
+    if !matches!(action.as_str(), "toggle" | "seek" | "to" | "nexttrack" | "previoustrack") {
+        return Err("unknown action".into());
+    }
+    let v = value.unwrap_or(0.0);
+    if !v.is_finite() {
+        return Err("bad value".into());
+    }
+    tab_view(&app, tab)?.eval(format!("window.__eywaMedia&&__eywaMedia.act({},{})", json!(action), v)).map_err(|e| e.to_string())
+}
+
+/// louder than the page allows (up to 300%) for one tab: its sound goes through the equalizer's volume knob,
+/// with your equalizer bands as they are (flat if it's off)
+#[tauri::command]
+async fn media_boost(wv: Webview, app: AppHandle, b: B<'_>, tab: u32, gain: f64) -> R<()> {
+    guard(&wv)?;
+    let g = if gain.is_finite() { gain.clamp(1.0, 3.0) } else { 1.0 };
+    let mut cfg = eq_config(&b.store.settings.lock().custom);
+    let eq_on = cfg["on"].as_bool().unwrap_or(false);
+    if !eq_on {
+        cfg["bands"] = json!(vec![0.0f64; 10]);
+    }
+    let base = if eq_on { cfg["gain"].as_f64().unwrap_or(1.0) } else { 1.0 };
+    cfg["on"] = json!(eq_on || g > 1.001);
+    cfg["gain"] = json!((base * g).min(4.0));
+    BOOST.lock().insert(tab, g);
+    tab_view(&app, tab)?.eval(format!("window.__eywaEq&&__eywaEq({cfg})")).map_err(|e| e.to_string())
 }
 
 // ───────────── navigation ─────────────
@@ -1386,7 +1506,7 @@ async fn overlay_open(wv: Webview, app: AppHandle, b: B<'_>, panel: Value, x: f6
         o.insert("__seq".into(), seq);
     }
     *PANEL.lock() = panel.clone();
-    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "sitenote" | "winnote" | "pwfill" | "pkfill"));
+    let takes_focus = !matches!(panel["kind"].as_str(), Some("suggest" | "tabcard" | "toast" | "tip" | "sitenote" | "winnote" | "pwfill" | "pkfill"));
     // the same place as now (the address bar's list on every key): nothing to move, only the new content.
     // only the popup layer moves, never the tabs (that made typing in the address bar lag)
     let seq = panel["__seq"].as_u64().unwrap_or(0);
@@ -1874,6 +1994,9 @@ async fn settings_set(wv: Webview, app: AppHandle, b: B<'_>, settings: Settings)
             b.changed(&app);
         }
     }
+    if old.shields != settings.shields {
+        win::shields_changed(&app);
+    }
     // other filter lists (cookie banners, aggressive, social, annoyances): build the ad blocker again
     if shields::Lists::of(&old) != shields::Lists::of(&settings) {
         let dir = b.store.dir.clone();
@@ -2103,10 +2226,13 @@ pub fn popup_message(app: &AppHandle, b: &std::sync::Arc<Browser>, tab: u32, sou
     let mut rule = b.store.settings.lock().permissions.get(&format!("{site}|popups")).copied();
     // the page opened an empty window on your click and sends it somewhere afterwards (w = open(); w.location = …,
     // trading and download sites do that): that's your click, it opens like a link. at most one every 2 seconds
-    if v["user"] == true && rule.is_none() {
+    // (window.open after your click comes here too now instead of going through edge's own pop-up blocker, which
+    // dropped it without a word when the page loaded something first: "nothing happens". your click opens the tab
+    // like in chrome, also on a site whose pop-ups you blocked; only a burst of them from one click is held back)
+    if v["user"] == true {
         static LAST: Lazy<Mutex<std::collections::HashMap<u32, std::time::Instant>>> = Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
         let mut l = LAST.lock();
-        if l.get(&tab).map_or(true, |t| t.elapsed().as_millis() > 2000) {
+        if l.get(&tab).map_or(true, |t| t.elapsed().as_millis() > 700) {
             l.insert(tab, std::time::Instant::now());
             rule = Some(true);
         }
@@ -2717,6 +2843,33 @@ async fn workspace_switch(wv: Webview, app: AppHandle, b: B<'_>, id: u32) -> R<(
     Ok(())
 }
 
+/// a workspace goes away: all its tabs move into another one in one step (the page used to move them one by one,
+/// and every move re-sent the whole tab list to every window)
+#[tauri::command]
+async fn workspace_merge(wv: Webview, app: AppHandle, b: B<'_>, from: u32, into: u32) -> R<()> {
+    guard(&wv)?;
+    let was_open = {
+        let mut g = b.inner.lock();
+        let moving: std::collections::HashSet<u32> = g.tabs.iter().filter(|t| t.workspace == from).map(|t| t.id).collect();
+        if let Some((l, r)) = g.split {
+            if moving.contains(&l) || moving.contains(&r) {
+                g.split = None;
+            }
+        }
+        for t in g.tabs.iter_mut().filter(|t| t.workspace == from) {
+            t.workspace = into;
+        }
+        g.workspace == from
+    };
+    if was_open {
+        close_overlay(&app, &b);
+        b.inner().switch_workspace(&app, into);
+    } else {
+        b.changed(&app);
+    }
+    Ok(())
+}
+
 /// move a tab into another workspace
 #[tauri::command]
 async fn tab_workspace(wv: Webview, app: AppHandle, b: B<'_>, id: u32, workspace: u32) -> R<()> {
@@ -2789,6 +2942,7 @@ async fn shields_site(wv: Webview, app: AppHandle, b: B<'_>, site: String, on: b
     b.store.save_settings();
     let settings = b.store.settings.lock().clone();
     b.emit_all(&app, "settings", settings);
+    win::shields_changed(&app);
     let ids: Vec<u32> = b.inner.lock().tabs.iter().filter(|t| shields::site_of(&t.url).as_deref() == Some(site.as_str())).map(|t| t.id).collect();
     for id in ids {
         if let Some(t) = app.get_webview(&label(id)) {
@@ -2820,7 +2974,12 @@ async fn shields_update(wv: Webview, b: B<'_>) -> R<Value> {
 #[tauri::command]
 async fn history(wv: Webview, b: B<'_>, q: Option<String>, limit: Option<i64>) -> R<Value> {
     guard(&wv)?;
-    Ok(json!(b.store.history(q.as_deref().unwrap_or(""), limit.unwrap_or(300))))
+    // the search runs on a worker thread, not on the threads that answer every other call (typing, tabs …)
+    let store = b.store.clone();
+    let q = q.unwrap_or_default();
+    let limit = limit.unwrap_or(300).clamp(1, 2000);
+    let list = tauri::async_runtime::spawn_blocking(move || store.history(&q, limit)).await.map_err(|e| e.to_string())?;
+    Ok(json!(list))
 }
 #[tauri::command]
 async fn history_delete(wv: Webview, b: B<'_>, id: Option<i64>) -> R<()> {
@@ -2843,6 +3002,50 @@ async fn bookmark_state(wv: Webview, b: B<'_>, url: String) -> R<bool> {
     guard(&wv)?;
     Ok(b.store.is_bookmarked(&url))
 }
+/// a bookmarks.html export (the format every browser saves) read here in one go: parsed, checked and written in one
+/// database transaction, the list sent to the windows once. the page used to add them one by one, and every one
+/// re-sent the whole, growing list to every window (thousands of bookmarks took minutes)
+#[tauri::command]
+async fn bookmarks_import_html(wv: Webview, app: AppHandle, b: B<'_>, html: String) -> R<usize> {
+    guard(&wv)?;
+    if html.len() > 40_000_000 {
+        return Err("That file is too big.".into());
+    }
+    let store = b.store.clone();
+    let n = tauri::async_runtime::spawn_blocking(move || {
+        let have: std::collections::HashSet<String> = store.bookmarks().into_iter().map(|x| x.url).collect();
+        let list: Vec<(String, String)> = parse_bookmarks_html(&html).into_iter().filter(|(u, _)| !have.contains(u)).collect();
+        let n = store.add_bookmarks(&list);
+        sync::added_bookmarks(&store, &list.iter().map(|(u, _)| u.clone()).collect::<Vec<_>>());
+        n
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    if n > 0 {
+        kick_sync();
+        b.emit_all(&app, "bookmarks", b.store.bookmarks());
+    }
+    Ok(n)
+}
+
+/// every link in a bookmarks.html (http and https only, each address once, titles without tags and entities)
+fn parse_bookmarks_html(html: &str) -> Vec<(String, String)> {
+    static A: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r#"(?is)<a\s[^>]*?href\s*=\s*"([^"]*)"[^>]*>(.*?)</a>"#).unwrap());
+    static TAG: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"(?s)<[^>]*>").unwrap());
+    let decode = |s: &str| s.replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&");
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for c in A.captures_iter(html).take(20_000) {
+        let url = decode(c[1].trim());
+        if !(url.starts_with("https://") || url.starts_with("http://")) || url.len() > 4000 || !seen.insert(url.clone()) {
+            continue;
+        }
+        let title = decode(TAG.replace_all(&c[2], "").trim()).chars().take(200).collect::<String>();
+        out.push((url, title));
+    }
+    out
+}
+
 #[tauri::command]
 async fn bookmark_toggle(wv: Webview, app: AppHandle, b: B<'_>, url: String, title: String) -> R<bool> {
     guard(&wv)?;
@@ -3298,6 +3501,8 @@ async fn webpanel_show(wv: Webview, app: AppHandle, url: String, x: f64, y: f64,
             let window = app.get_window("main").ok_or("no window")?;
             let builder = WebviewBuilder::new("webpanel", WebviewUrl::External(u)).web_dir().browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
             let p = window.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(w.max(1.0), h.max(1.0))).map_err(|e| e.to_string())?;
+            raise_layers(&app);
+            win::hook_own(&p, &["eywa.lol"]);
             win::round_corners(&p, 10.0);
         }
     }
@@ -3438,6 +3643,7 @@ async fn glance_open(wv: Webview, app: AppHandle, b: B<'_>, url: String) -> R<()
             let window = app.get_window("main").ok_or("no window")?;
             let builder = WebviewBuilder::new("glance", WebviewUrl::External(u.clone())).web_dir().browser_extensions_enabled(true).zoom_hotkeys_enabled(false).background_color(tauri::webview::Color(13, 13, 16, 255));
             let g = window.add_child(builder, LogicalPosition::new(x, y), LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
+            win::hook_own(&g, &[]);
             win::bring_to_front(&g);
             win::round_corners(&g, 12.0);
         }
@@ -3525,6 +3731,7 @@ async fn ext_open(wv: Webview, app: AppHandle, b: B<'_>, id: String, page: Strin
                 .zoom_hotkeys_enabled(false)
                 .background_color(tauri::webview::Color(255, 255, 255, 255));
             let p = window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
+            win::hook_own(&p, &[]);
             win::bring_to_front(&p);
             let _ = p.set_focus();
             p
@@ -3631,12 +3838,27 @@ fn urls_from_args(args: &[String]) -> Vec<Url> {
         .collect()
 }
 
+/// what the graphics card does for eywa right now (settings → performance)
+static GPU_STATE: Lazy<parking_lot::Mutex<&'static str>> = Lazy::new(|| parking_lot::Mutex::new("on"));
+
+#[tauri::command]
+fn gpu_status(wv: Webview, b: B<'_>) -> R<Value> {
+    guard(&wv)?;
+    let want = b.store.settings.lock().hw_accel;
+    Ok(serde_json::json!({ "state": *GPU_STATE.lock(), "want": want, "os": std::env::consts::OS }))
+}
+
 /// linux: webkitgtk's newer gpu path (dma-buf) shows a white / black window or crashes on a lot of setups, mostly
-/// fedora-based ones like nobara and on nvidia cards. these switches turn it off before the engine starts. anything the
-/// person set themselves (env vars) wins. EYWA_GPU=1 keeps webkit's defaults for people where it works
+/// fedora-based ones like nobara and on nvidia cards: that one stays off. the graphics card itself (compositing) is
+/// used unless settings → performance → gpu acceleration is off, or eywa runs in a virtual machine (no real card
+/// there, the gpu path is what draws grey windows). before, compositing was always off: every page, every video
+/// frame was drawn by the processor, which is why eywa felt heavy on linux. anything set by hand (env vars) wins,
+/// EYWA_GPU=1 keeps all of webkit's defaults, EYWA_GPU=0 forces everything onto the processor
 #[cfg(target_os = "linux")]
 fn linux_render_fixes() {
-    if std::env::var("EYWA_GPU").map(|v| v == "1").unwrap_or(false) {
+    let forced = std::env::var("EYWA_GPU").ok();
+    if forced.as_deref() == Some("1") {
+        *GPU_STATE.lock() = "on";
         return;
     }
     let set = |k: &str, v: &str| {
@@ -3645,10 +3867,26 @@ fn linux_render_fixes() {
             unsafe { std::env::set_var(k, v) };
         }
     };
-    // the same two switches that fixed rimalcord's grey window: on many setups (nvidia, amd on wayland, VMs)
-    // webkitgtk's gpu path draws only a grey window. this path always draws. EYWA_GPU=1 turns it back on
+    // the settings file, read early (the engine reads these switches when it starts)
+    let dir = portable_dir().or_else(|| dirs::data_dir().map(|d| d.join("lol.eywa.browser")));
+    let want = dir
+        .and_then(|d| std::fs::read(d.join("settings.json")).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .and_then(|v| v["hw_accel"].as_bool())
+        .unwrap_or(true);
+    let vm = std::fs::read_to_string("/sys/class/dmi/id/product_name")
+        .map(|p| {
+            let p = p.to_lowercase();
+            ["virtualbox", "vmware", "qemu", "kvm", "virtual machine", "bochs", "hyper-v"].iter().any(|v| p.contains(v))
+        })
+        .unwrap_or(false);
     set("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-    set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+    if !want || vm || forced.as_deref() == Some("0") {
+        set("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
+        *GPU_STATE.lock() = if vm && want { "vm" } else { "off" };
+    } else {
+        *GPU_STATE.lock() = "on";
+    }
     // nvidia: explicit sync on wayland breaks webkit windows (flicker / freezes)
     if std::path::Path::new("/proc/driver/nvidia/version").exists() {
         set("__NV_DISABLE_EXPLICIT_SYNC", "1");
@@ -3658,6 +3896,62 @@ fn linux_render_fixes() {
     if std::env::var_os("APPIMAGE").is_some() && std::env::var_os("DISPLAY").is_some() {
         set("GDK_BACKEND", "x11");
     }
+}
+
+/// the last things eywa did (tabs opened / closed / switched, popups), newest last. when eywa freezes, these go into
+/// freeze.log next to crash.log, so the freeze can be found: a freeze writes nothing on its own
+pub static CRUMBS: Lazy<parking_lot::Mutex<std::collections::VecDeque<String>>> = Lazy::new(Default::default);
+pub fn crumb(what: impl Into<String>) {
+    let when = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let thread = std::thread::current().name().unwrap_or("?").to_string();
+    let mut c = CRUMBS.lock();
+    c.push_back(format!("[{when}] {thread}: {}", what.into()));
+    while c.len() > 60 {
+        c.pop_front();
+    }
+}
+
+/// a watchdog: every 2 s it asks the window's thread for a sign of life. no answer for 8 s = eywa hangs: what it did
+/// last is written to freeze.log (and when it comes back, how long it was stuck)
+fn freeze_watch(app: AppHandle) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static ALIVE: AtomicU64 = AtomicU64::new(0);
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    ALIVE.store(now(), Ordering::Relaxed);
+    std::thread::Builder::new()
+        .name("freeze-watch".into())
+        .spawn(move || {
+            let mut stuck_since: Option<u64> = None;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                let _ = app.run_on_main_thread(move || ALIVE.store(now(), Ordering::Relaxed));
+                let last = ALIVE.load(Ordering::Relaxed);
+                let t = now();
+                let write = |text: String| {
+                    if let Some(dir) = dirs::data_local_dir() {
+                        let path = dir.join("eywa").join("freeze.log");
+                        let _ = std::fs::create_dir_all(dir.join("eywa"));
+                        if std::fs::metadata(&path).map(|m| m.len() > 200_000).unwrap_or(false) {
+                            let _ = std::fs::remove_file(&path);
+                        }
+                        use std::io::Write;
+                        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+                            let _ = f.write_all(text.as_bytes());
+                        }
+                    }
+                };
+                if t.saturating_sub(last) >= 8 {
+                    if stuck_since.is_none() {
+                        stuck_since = Some(last);
+                        let crumbs: Vec<String> = CRUMBS.lock().iter().cloned().collect();
+                        write(format!("[{t}] v{} eywa hangs (window thread silent since {last})\n  {}\n", env!("CARGO_PKG_VERSION"), crumbs.join("\n  ")));
+                    }
+                } else if let Some(since) = stuck_since.take() {
+                    write(format!("[{t}] back after {} s\n", t.saturating_sub(since)));
+                }
+            }
+        })
+        .ok();
 }
 
 /// when something does go wrong, it's written down (in the eywa data folder, crash.log, newest last, at most
@@ -3723,6 +4017,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            freeze_watch(app.handle().clone());
+            #[cfg(target_os = "linux")]
+            {
+                let h = app.handle().clone();
+                let _ = shields::ON_REFRESH.set(Box::new(move || win::shields_changed(&h)));
+            }
             if UNINSTALL.load(std::sync::atomic::Ordering::SeqCst) {
                 tauri::WebviewWindowBuilder::new(app, "uninstall", WebviewUrl::App("index.html#/uninstall".into()))
                     .title("Uninstall Eywa")
@@ -3785,7 +4085,8 @@ pub fn run() {
                 .zoom_hotkeys_enabled(false)
                 .background_color(tauri::webview::Color(10, 10, 14, 255))
                 .auto_resize();
-            window.add_child(ui, LogicalPosition::new(0.0, 0.0), size)?;
+            let uiv = window.add_child(ui, LogicalPosition::new(0.0, 0.0), size)?;
+            win::hook_own(&uiv, &[]);
             let overlay = WebviewBuilder::new("overlay", WebviewUrl::App("index.html#/overlay".into())).web_dir()
                 .devtools(cfg!(debug_assertions))
                 .browser_extensions_enabled(true)
@@ -3793,6 +4094,7 @@ pub fn run() {
                 .transparent(true)
                 .background_color(tauri::webview::Color(0, 0, 0, 0));
             let ov = window.add_child(overlay, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
+            win::hook_own(&ov, &[]);
             let _ = ov.hide();
             // the link preview bubble (bottom-left of the page)
             let status = WebviewBuilder::new("status", WebviewUrl::App("index.html#/status".into())).web_dir()
@@ -3802,6 +4104,7 @@ pub fn run() {
                 .transparent(true)
                 .background_color(tauri::webview::Color(0, 0, 0, 0));
             let sv = window.add_child(status, LogicalPosition::new(0.0, 0.0), LogicalSize::new(10.0, 10.0))?;
+            win::hook_own(&sv, &[]);
             let _ = sv.hide();
 
             // tabs from last time (or a new tab)
@@ -4190,10 +4493,16 @@ pub fn run() {
             tab_workspace,
             ext_open,
             ext_popup_close,
+            media_list,
+            media_act,
+            media_boost,
+            gpu_status,
             webpanel_show,
             webpanel_layout,
             webpanel_page,
             webpanel_read,
+            bookmarks_import_html,
+            workspace_merge,
             webpanel_hide,
             glance_open,
             glance_close,

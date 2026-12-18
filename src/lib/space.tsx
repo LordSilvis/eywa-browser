@@ -48,7 +48,7 @@ export function PanelSpace() {
   const [stars] = useState(() => Array.from({ length: 34 }, () => ({ x: Math.random() * 100, y: Math.random() * 100, s: Math.random() * 1.3 + 0.5, d: Math.random() * 5 })));
   return (
     // behind everything in the panel (it's its own layer: .cpanel isolates), so planets never cover a button
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: -1 }}>
+    <div aria-hidden className="panel-space pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: -1 }}>
       {/* the stars twinkle in four groups: four animations instead of one per star (that kept old pcs busy) */}
       {[0, 1, 2, 3].map((g) => (
         <span key={g} className="welcome-twinkle absolute inset-0" style={{ animationDelay: `${g * 1.1}s` }}>

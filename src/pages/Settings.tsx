@@ -1,4 +1,5 @@
 // eywa://settings — sections on the left like other browsers' settings
+import { CrIcon } from "../lib/crIcons";
 import { CometSky } from "@/lib/space";
 import { IAmbient, IPuzzle, IShield } from "@/lib/icons";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -38,7 +39,7 @@ import {
   Sparkle,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { invoke, on, SEARCH_ENGINES, type Settings } from "@/lib/api";
+import { crLook, inElectron, invoke, on, SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import {
   background,
@@ -46,6 +47,8 @@ import {
   setLook,
   setWallpaper,
   THEMES,
+  PICKER,
+  PICKER_IDS,
   useLook,
   useWallpaper,
   type Theme,
@@ -60,32 +63,34 @@ import { LAYOUTS, LayoutPreview } from "@/lib/layouts";
 import { ImportFrom } from "./ImportFrom";
 import { lookLike } from "@/lib/looklike";
 import { SiteSettings } from "./SiteSettings";
-import { PasswordManager } from "./Passwords";
 import { UI_LANGS, uiLang, uiLangName } from "@/lib/i18n";
 import { ACCENTS, MOTION_LOOKS, customOf, STYLES, type MotionLook, type StyleId, type Custom } from "@/lib/custom";
 
 // laid out like comet / chrome: you, privacy, look… then the smaller stuff, then extensions and about
 const SECTIONS = [
-  { id: "you", name: "You and Eywa", icon: L.User },
-  { id: "privacy", name: "Privacy and security", icon: L.ShieldCheck },
-  { id: "performance", name: "Performance", icon: L.Gauge },
-  { id: "customize", name: "Make it yours", icon: L.SlidersHorizontal },
-  { id: "appearance", name: "Themes and new tab", icon: L.Palette },
-  { id: "tabs", name: "Tabs and layout", icon: L.AppWindow },
-  { id: "search", name: "Search engine", icon: L.Search },
-  { id: "default", name: "Default browser", icon: L.Monitor },
-  { id: "autofill", name: "Autofill and passwords", icon: L.KeyRound },
-  { id: "startup", name: "On startup", icon: L.Power },
-  { id: "languages", name: "Languages", icon: L.Languages },
-  { id: "accessibility", name: "Accessibility", icon: L.Accessibility },
-  { id: "system", name: "System", icon: L.Cpu },
-  { id: "-", name: "", icon: L.Minus },
-  { id: "downloads", name: "Downloads", icon: L.Download },
-  { id: "shortcuts", name: "Keyboard shortcuts", icon: L.Keyboard },
-  { id: "reset", name: "Reset settings", icon: L.RotateCcw },
-  { id: "-", name: "", icon: L.Minus },
-  { id: "extensions", name: "Extensions", icon: IPuzzle },
-  { id: "about", name: "About Eywa", icon: L.Info },
+  // chromium's order (you, autofill, privacy, performance, appearance, search, default browser, on startup | languages,
+  // downloads, accessibility, system, reset | extensions, about), eywa's own pages where comet has its extras
+  { id: "you", name: "You and Eywa", icon: L.User, cr: "person" },
+  { id: "autofill", name: "Autofill and passwords", icon: L.KeyRound, cr: "password" },
+  { id: "privacy", name: "Privacy and security", icon: L.ShieldCheck, cr: "security" },
+  { id: "performance", name: "Performance", icon: L.Gauge, cr: "speed" },
+  { id: "appearance", name: "Appearance", icon: L.Palette, cr: "palette" },
+  { id: "customize", name: "Make it yours", icon: L.SlidersHorizontal, cr: "tune" },
+  { id: "tabs", name: "Tabs", icon: L.AppWindow, cr: "tab" },
+  { id: "notifications", name: "Notifications", icon: L.Bell, cr: "notifications" },
+  { id: "search", name: "Search engine", icon: L.Search, cr: "search" },
+  { id: "default", name: "Default browser", icon: L.Monitor, cr: "webAsset" },
+  { id: "startup", name: "On startup", icon: L.Power, cr: "power" },
+  { id: "-", name: "", icon: L.Minus, cr: "" },
+  { id: "languages", name: "Languages", icon: L.Languages, cr: "translate" },
+  { id: "downloads", name: "Downloads", icon: L.Download, cr: "download" },
+  { id: "accessibility", name: "Accessibility", icon: L.Accessibility, cr: "accessibility" },
+  { id: "shortcuts", name: "Keyboard shortcuts", icon: L.Keyboard, cr: "keyboard" },
+  { id: "system", name: "System", icon: L.Cpu, cr: "build" },
+  { id: "reset", name: "Reset settings", icon: L.RotateCcw, cr: "restart" },
+  { id: "-", name: "", icon: L.Minus, cr: "" },
+  { id: "extensions", name: "Extensions", icon: IPuzzle, cr: "extension" },
+  { id: "about", name: "About Eywa", icon: L.Info, cr: "person" },
 ] as const;
 
 /** the big title + one line on top of each section (comet style) */
@@ -95,6 +100,7 @@ const INTRO: Record<string, [string, string]> = {
   performance: ["Performance", "Memory saver, sites that stay awake and the tab hover card."],
   customize: ["Make it yours", "The buttons in your toolbar, corners, animations and your own styles."],
   appearance: ["Themes and new tab", "The app icon, the theme and what a new tab looks like."],
+  notifications: ["Notifications", "Which sites may send you notifications."],
   tabs: ["Tabs and layout", "Where your tabs go and how the window is laid out."],
   search: ["Search engine", "Where searches from the address bar go, in normal and private windows."],
   default: ["Default browser", "Open links from other apps in Eywa."],
@@ -190,6 +196,8 @@ function sectionFromHash() {
   // old links: get started → you
   if (sub === "start") return "you";
   if (sub === "site") return "site";
+  // chromium's address for its "delete browsing data" box
+  if (sub === "clearBrowserData") return "privacy";
   return SECTIONS.some((s) => s.id === sub && s.id !== "-") ? sub : "you";
 }
 
@@ -251,7 +259,7 @@ export function SettingsPage() {
               <nav className="settings-topnav sticky top-[64px] z-10 flex gap-1 overflow-x-auto border-b px-6 py-2" style={{ borderColor: "var(--line)", background: "var(--strip)" }}>
                 {SECTIONS.filter((x) => x.id !== "-").map((x) => (
                   <button key={x.id} onClick={() => go(x.id)} className={`nav-item row !w-auto shrink-0 whitespace-nowrap px-3 text-[13px] ${!query && sec === x.id ? "sel font-semibold" : ""}`}>
-                    {x.id === "about" ? <CometMark size={15} /> : <x.icon size={15} strokeWidth={1.75} />}
+                    {x.id === "about" ? <CometMark size={15} /> : <CrIcon name={x.cr} size={16} />}
                     <span>{x.name}</span>
                   </button>
                 ))}
@@ -268,9 +276,9 @@ export function SettingsPage() {
                       title={lay === "icons" ? x.name : undefined}
                       className={`nav-item row mb-0.5 w-full text-left text-[14px] ${lay === "icons" ? "justify-center !px-0" : ""} ${!query && sec === x.id ? "sel font-semibold" : ""}`}
                     >
-                      {x.id === "about" ? <CometMark size={18} /> : <x.icon size={18} strokeWidth={1.75} />}
+                      {x.id === "about" ? <CometMark size={18} /> : <CrIcon name={x.cr} size={20} />}
                       {lay !== "icons" && <span className="flex-1">{x.name}</span>}
-                      {lay !== "icons" && x.id === "extensions" && <L.ExternalLink size={14} className="text-fg/40" />}
+                      {lay !== "icons" && x.id === "extensions" && <CrIcon name="openInNew" size={18} className="cr-ext-out" />}
                       {lay !== "icons" && x.id === "about" && version && <span className="text-[11.5px] text-fg/40">v{version}</span>}
                     </button>
                   ),
@@ -297,6 +305,7 @@ export function SettingsPage() {
                 <Languages s={s} set={set} />
                 <Accessibility s={s} set={set} />
                 <System s={s} set={set} />
+                <Notifications s={s} set={set} />
                 <Downloads />
                 <Shortcuts />
                 <Reset />
@@ -349,7 +358,7 @@ function H({ children }: { children: React.ReactNode }) {
   const q = useContext(Query);
   if (q) return null;
   return (
-    <h2 className="mb-3 mt-9 text-[15px] font-semibold first:mt-0">
+    <h2 className="cr-title mb-3 mt-9 text-[15px] font-semibold first:mt-0">
       {children}
     </h2>
   );
@@ -368,11 +377,11 @@ function Row({
   const q = useContext(Query);
   if (q && !`${title} ${sub ?? ""}`.toLowerCase().includes(q)) return null;
   return (
-    <div className="flex items-center gap-4 px-4 py-3.5">
-      {icon && <span className="text-fg/60">{icon}</span>}
+    <div className="cr-row flex items-center gap-4 px-4 py-3.5">
+      {icon && <span className="cr-row-ic text-fg/60">{icon}</span>}
       <div className="min-w-0 flex-1">
-        <p className="text-[13.5px]">{title}</p>
-        {sub && <p className="mt-0.5 text-[12px] text-fg/50">{sub}</p>}
+        <p className="cr-label text-[13.5px]">{title}</p>
+        {sub && <p className="cr-sub mt-0.5 text-[12px] text-fg/50">{sub}</p>}
       </div>
       {children}
     </div>
@@ -380,13 +389,107 @@ function Row({
 }
 
 /** "import from another browser": a row that opens up */
+/** chromium's row with an icon in front (privacy and security): icon, title, sub, arrow */
+function CrLinkRow({ icon, title, sub, onClick }: { icon: string; title: string; sub?: string; onClick: () => void }) {
+  const q = useContext(Query);
+  if (q && !`${title} ${sub ?? ""}`.toLowerCase().includes(q)) return null;
+  return (
+    <button className="cr-row cr-icon-row flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={onClick}>
+      <CrIcon name={icon} size={20} className="shrink-0 text-fg/70" />
+      <span className="min-w-0 flex-1">
+        <span className="cr-label block text-[13.5px]">{title}</span>
+        {sub && <span className="cr-sub block text-[12px] text-fg/50">{sub}</span>}
+      </span>
+      <L.ChevronRight size={18} className="text-fg/60" />
+    </button>
+  );
+}
+
+/** chromium's "delete browsing data" box: a time range, what to delete, cancel / delete data */
+const RANGES: [string, string, number][] = [
+  ["15m", "Last 15 minutes", 15 * 60_000],
+  ["1h", "Last hour", 3_600_000],
+  ["24h", "Last 24 hours", 86_400_000],
+  ["7d", "Last 7 days", 7 * 86_400_000],
+  ["4w", "Last 4 weeks", 28 * 86_400_000],
+  ["all", "All time", 0],
+];
+function ClearDataDialog({ onClose }: { onClose: () => void }) {
+  const [range, setRange] = useState("1h");
+  const [hist, setHist] = useState(true);
+  const [cookies, setCookies] = useState(true);
+  const [cache, setCache] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const opts: [string, string, boolean, (b: boolean) => void][] = [
+    ["Browsing history", "Clears history from all synced devices", hist, setHist],
+    ["Cookies and other site data", "Signs you out of most sites", cookies, setCookies],
+    ["Cached images and files", "Frees up space. Some sites may load more slowly on your next visit.", cache, setCache],
+  ];
+  const go = async () => {
+    setBusy(true);
+    const ms = RANGES.find((r) => r[0] === range)![2];
+    if (hist) await (inElectron ? invoke("history_delete_since", { since: ms ? Date.now() - ms : 0 }) : ms === 0 ? invoke("history_delete", { id: null }) : Promise.resolve()).catch(() => {});
+    if (cookies || cache) await invoke("clear_data", { cookies, cache }).catch(() => {});
+    setBusy(false);
+    setDone(true);
+    setTimeout(onClose, 700);
+  };
+  return (
+    <Modal title="Delete browsing data" onClose={onClose} w={520}>
+      <div className="cr-dialog px-6 pb-5 pt-1">
+        <div className="cr-chips mb-3 flex flex-wrap gap-2">
+          {RANGES.map(([id, name]) => (
+            <button key={id} className={range === id ? "on" : ""} onClick={() => setRange(id)}>
+              {range === id && <L.Check size={14} />} {name}
+            </button>
+          ))}
+        </div>
+        {opts.map(([title, sub, v, f]) => (
+          <label key={title} className="flex cursor-default items-start gap-4 py-2.5">
+            <input type="checkbox" className="cr-check mt-0.5" checked={v} onChange={(e) => f(e.target.checked)} />
+            <span className="flex-1">
+              <span className="block text-[13px] font-medium">{title}</span>
+              <span className="block text-[12px] text-fg/55">{sub}</span>
+            </span>
+          </label>
+        ))}
+        <div className="mt-4 flex items-center justify-end gap-2">
+          {done && <span className="mr-auto text-[12.5px] text-fg/60">Deleted.</span>}
+          <button className="btn cr-text-btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={busy || (!hist && !cookies && !cache)} onClick={go}>
+            {busy ? "Deleting…" : "Delete data"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** chromium's link row: the whole row clicks, an arrow (or ↗ for something that opens elsewhere) on the right */
+function LinkRow({ title, sub, out, onClick }: { title: string; sub?: string; out?: boolean; onClick: () => void }) {
+  const q = useContext(Query);
+  if (q && !`${title} ${sub ?? ""}`.toLowerCase().includes(q)) return null;
+  return (
+    <button className="cr-row flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={onClick}>
+      <span className="min-w-0 flex-1">
+        <span className="cr-label block text-[13.5px]">{title}</span>
+        {sub && <span className="cr-sub block text-[12px] text-fg/50">{sub}</span>}
+      </span>
+      {out ? <CrIcon name="openInNew" size={20} className="text-fg/60" /> : <L.ChevronRight size={18} className="text-fg/60" />}
+    </button>
+  );
+}
+
 function ImportRow() {
   const [open, setOpen] = useState(false);
   const [s, set] = useSettings();
   return (
     <div>
-      <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => setOpen(!open)}>
-        <span className="flex-1 text-[14px]">Import from another browser</span>
+      <button className="cr-row flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => setOpen(!open)}>
+        <span className="cr-label flex-1 text-[14px]">Import from another browser</span>
         <L.ChevronRight size={17} className={`text-fg/40 transition-transform ${open ? "rotate-90" : ""}`} />
       </button>
       {open && (
@@ -418,7 +521,8 @@ function Start({ s, set }: P) {
       <Part id="you">
         <H>You and Eywa</H>
         <AccountCard s={s} set={set} importRow={<ImportRow />} />
-        <div className="card mt-3">
+        <H>Import</H>
+        <div className="card">
           <Row icon={<BookmarkSimple size={18} />} title="Bookmarks file" sub="An HTML bookmarks export from any browser.">
             <ImportBookmarks />
           </Row>
@@ -448,13 +552,60 @@ function Start({ s, set }: P) {
       </Part>
       <Part id="startup">
         <H>On startup</H>
-        <div className="card">
-          <Row icon={<ArrowCounterClockwise size={18} />} title="Open the tabs from last time" sub="Otherwise Eywa starts with a new tab.">
-            <Switch on={s.restore_session} onChange={(v) => set({ restore_session: v })} />
-          </Row>
-        </div>
+        <StartupChoice s={s} set={set} />
       </Part>
     </>
+  );
+}
+
+/** on startup, like chromium: the new tab page, where you left off, or pages you pick */
+function StartupChoice({ s, set }: P) {
+  const c = customOf(s) as Custom & { startPages?: string[]; startMode?: string };
+  const mode = c.startMode === "pages" ? "pages" : s.restore_session ? "continue" : "newtab";
+  const pages = c.startPages ?? [];
+  const [adding, setAdding] = useState("");
+  const pick = (m: "newtab" | "continue" | "pages") => set({ restore_session: m === "continue", custom: { ...c, startMode: m } } as Partial<Settings>);
+  const opt = (m: "newtab" | "continue" | "pages", label: string) => (
+    <button className={`cr-radio flex w-full items-center gap-4 px-4 py-3 text-left ${mode === m ? "on" : ""}`} onClick={() => pick(m)}>
+      <span className="radio" />
+      <span className="cr-label text-[13.5px]">{label}</span>
+    </button>
+  );
+  return (
+    <div className="card">
+      {opt("newtab", "Open the New Tab page")}
+      {opt("continue", "Continue where you left off")}
+      {opt("pages", "Open a specific page or set of pages")}
+      {mode === "pages" && (
+        <div className="cr-indent pb-2">
+          {pages.map((u) => (
+            <div key={u} className="cr-row flex items-center gap-3 px-4 py-2.5">
+              <Favicon url={u} size={16} />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{u}</span>
+              <button className="ib !h-7 !w-7" title="Remove" onClick={() => set({ custom: { ...c, startPages: pages.filter((x) => x !== u) } } as Partial<Settings>)}>
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+          <form
+            className="flex items-center gap-2 px-4 py-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              let u = adding.trim();
+              if (!u) return;
+              if (!/^[a-z]+:\/\//i.test(u)) u = `https://${u}`;
+              set({ custom: { ...c, startPages: [...pages.filter((x) => x !== u), u].slice(0, 20) } } as Partial<Settings>);
+              setAdding("");
+            }}
+          >
+            <input className="field h-9 flex-1 rounded-lg px-3 text-[13px]" value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="Add a new page (address)" spellCheck={false} />
+            <button className="btn" disabled={!adding.trim()}>
+              Add
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -472,27 +623,8 @@ function ImportBookmarks() {
         onChange={async (e) => {
           const f = e.target.files?.[0];
           if (!f) return;
-          const doc = new DOMParser().parseFromString(
-            await f.text(),
-            "text/html",
-          );
-          const have = new Set(
-            (await invoke<{ url: string }[]>("bookmarks")).map((b) => b.url),
-          );
-          let n = 0;
-          for (const a of Array.from(doc.querySelectorAll("a[href]")).slice(
-            0,
-            5000,
-          )) {
-            const url = a.getAttribute("href") ?? "";
-            if (!/^https?:\/\//.test(url) || have.has(url)) continue;
-            have.add(url);
-            await invoke("bookmark_toggle", {
-              url,
-              title: (a.textContent ?? "").trim().slice(0, 200),
-            });
-            n++;
-          }
+          // rust reads the whole file in one go (it used to be one call per bookmark from here)
+          const n = await invoke<number>("bookmarks_import_html", { html: await f.text() }).catch(() => 0);
           setDone(n);
           e.target.value = "";
         }}
@@ -505,7 +637,6 @@ function ImportBookmarks() {
 }
 
 const GROUPS: Theme["group"][] = [
-  "Christmas",
   "Eywa",
   "Like your old browser",
   "Retro desktop",
@@ -529,22 +660,32 @@ function Appearance({ s, set }: P) {
       <Part id="appearance">
       <AppIcon s={s} />
       <H>Theme</H>
-      {has("theme themes colour color dark light retro xp windows") &&
-        GROUPS.map((g) => (
-          <div key={g} className="mb-5">
-            <p className="mb-2 text-[12px] font-semibold text-fg/50">{g}</p>
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-              {THEMES.filter((t) => t.group === g).map((t) => (
-                <ThemeCard
-                  key={t.id}
-                  t={t}
-                  on={s.theme === t.id}
-                  pick={() => set({ theme: t.id })}
-                />
-              ))}
+      {has("theme themes colour color dark light retro xp windows minecraft comet") && (
+        <>
+          {/* a theme from before that isn't offered any more stays on, shown here so it can be switched back to */}
+          {!PICKER_IDS.has(s.theme) && THEMES.some((t) => t.id === s.theme) && (
+            <div className="mb-5">
+              <p className="mb-2 text-[12px] font-semibold text-fg/50">Your current theme</p>
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                <ThemeCard t={THEMES.find((t) => t.id === s.theme)!} on pick={() => {}} />
+              </div>
             </div>
-          </div>
-        ))}
+          )}
+          {PICKER.map((g) => (
+            <div key={g.label} className="mb-5">
+              <p className="mb-2 text-[12px] font-semibold text-fg/50">{g.label}</p>
+              <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                {g.ids
+                  .map((id) => THEMES.find((t) => t.id === id))
+                  .filter((t): t is Theme => !!t)
+                  .map((t) => (
+                    <ThemeCard key={t.id} t={t} on={s.theme === t.id} pick={() => set({ theme: t.id })} />
+                  ))}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
 
       <H>New tab</H>
       <p className="hint -mt-1 mb-3 text-[12.5px] text-fg/50">
@@ -581,7 +722,7 @@ function Appearance({ s, set }: P) {
               >
                 Theme's
               </button>
-              {THEMES.map((t) => {
+              {THEMES.filter((t) => PICKER_IDS.has(t.id)).map((t) => {
                 const bg = background(t, null);
                 return (
                   <button
@@ -740,6 +881,9 @@ function Appearance({ s, set }: P) {
           sub="Tabs and address bar hide until the mouse touches the top (or left) edge."
         >
           <Switch on={s.compact} onChange={(v) => set({ compact: v })} />
+        </Row>
+        <Row icon={<L.PictureInPicture2 size={18} />} title="Automatic picture in picture" sub="A video keeps playing in a small window when you switch to another tab (Eywa Chromium).">
+          <Switch on={(customOf(s) as Custom & { autoPip?: boolean }).autoPip ?? true} onChange={(v) => set({ custom: { ...customOf(s), autoPip: v } } as Partial<Settings>)} />
         </Row>
         <Row
           icon={<CircleHalf size={18} />}
@@ -969,68 +1113,78 @@ function Languages({ s, set }: P) {
   };
   return (
     <Part id="languages">
+      <H>Preferred languages</H>
+      <div className="card">
+        <Row title="Websites in your languages" sub="Tell websites which languages you speak. They show their content in those languages when they can.">
+          <button className="btn" onClick={() => setAdding(true)}>
+            Add languages
+          </button>
+        </Row>
+        <div className="cr-indent">
+          {langs.length === 0 && <p className="cr-row px-4 py-3 text-[13px] text-fg/50">Like Windows</p>}
+          {langs.map((l, i) => (
+            <div key={l} className="cr-row flex items-center gap-3 px-4 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="cr-label block text-[13.5px]">
+                  {i + 1}. {langName(l)}
+                </span>
+                {i === 0 && <span className="cr-sub block text-[12px] text-fg/50">Pages are translated into this language</span>}
+              </span>
+              <LangMenu first={i === 0} last={i === langs.length - 1} onUp={() => move(i, -1)} onDown={() => move(i, 1)} onRemove={() => set({ languages: langs.filter((x) => x !== l) })} />
+            </div>
+          ))}
+          {changed && (
+            <p className="cr-row flex items-center gap-2 px-4 py-2.5 text-[12.5px] text-fg/60">
+              <L.Check size={14} style={{ color: "var(--accent)" }} /> Saved. Pages you load from now on use it
+            </p>
+          )}
+        </div>
+      </div>
       <H>Eywa's language</H>
-      <div className="card mb-8">
-        <div className="flex items-center gap-4 px-4 py-3.5">
-          <L.Languages size={18} className="text-fg/70" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[13.5px]">Eywa's language</p>
-            <p className="text-[12px] text-fg/50">Menus, settings and Eywa's pages. Websites keep their own.</p>
-          </div>
+      <div className="card">
+        <Row title="Eywa's language" sub="Menus, settings and Eywa's pages. Websites keep their own.">
           <Select
-            width={200}
+            width={220}
             value={(customOf(s).uiLang ?? "auto") as (typeof UI_LANGS)[number]["id"]}
             options={UI_LANGS.map((l) => ({ id: l.id, name: l.id === "auto" ? `${l.name} (${uiLangName(uiLang(null, s.languages))})` : l.name }))}
             onChange={(v) => set({ custom: { ...customOf(s), uiLang: v } } as Partial<Settings>)}
           />
-        </div>
-      </div>
-      <H>Preferred languages</H>
-      <p className="hint mb-3 text-[13px] text-fg/55">Websites show their content in the first of these languages they have. With none, Eywa goes by Windows.</p>
-      <div className="card divide-y divide-fg/10">
-        {langs.length === 0 && <p className="px-4 py-3.5 text-[13px] text-fg/50">Like Windows</p>}
-        {langs.map((l, i) => (
-          <div key={l} className="flex items-center gap-3 px-4 py-2.5">
-            <span className="w-5 text-center text-[12px] text-fg/40">{i + 1}</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13.5px]">{langName(l)}</span>
-              <span className="block text-[11.5px] text-fg/45">{LANGUAGES.find((x) => x[0] === l)?.[2] ?? l}</span>
-            </span>
-            <button className="ib !h-7 !w-7" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
-              <L.ArrowUp size={14} />
-            </button>
-            <button className="ib !h-7 !w-7" title="Move down" disabled={i === langs.length - 1} onClick={() => move(i, 1)}>
-              <L.ArrowDown size={14} />
-            </button>
-            <button className="ib !h-7 !w-7" title="Remove" onClick={() => set({ languages: langs.filter((x) => x !== l) })}>
-              <X size={13} />
-            </button>
-          </div>
-        ))}
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          {changed ? (
-            <span className="flex items-center gap-2 text-[12.5px] text-fg/60">
-              <L.Check size={14} style={{ color: "var(--accent)" }} /> Saved. Pages you load from now on use it
-            </span>
-          ) : (
-            <span />
-          )}
-          <button className="btn" onClick={() => setAdding(true)}>
-            <L.Plus size={14} /> Add languages
-          </button>
-        </div>
+        </Row>
       </div>
       <H>Google Translate</H>
       <div className="card divide-y divide-fg/10">
-        <Row icon={<L.Languages size={18} />} title="Offer to translate pages" sub="“Translate to …” in the right-click menu opens the page through Google Translate.">
+        <Row title="Use Google Translate" sub="When this is on, Eywa offers to translate pages into your language (right-click → Translate).">
           <Switch on={s.translate ?? true} onChange={(v) => set({ translate: v })} />
         </Row>
-        <Row icon={<L.ArrowRightLeft size={18} />} title="Translate into this language">
+        <Row title="Translate into this language">
           <Select width={220} value={s.translate_to ?? "en"} options={LANGUAGES.filter((l) => !l[0].includes("-") || l[0].startsWith("zh") || l[0] === "pt-BR").map(([id, name]) => ({ id, name }))} onChange={(v) => set({ translate_to: v })} />
         </Row>
       </div>
       {adding && <AddLanguages have={langs} onClose={() => setAdding(false)} onAdd={(add) => (set({ languages: [...langs, ...add] }), setAdding(false))} />}
     </Part>
+  );
+}
+
+/** the ⋮ next to a language: up, down, remove (chromium's menu) */
+function LangMenu({ first, last, onUp, onDown, onRemove }: { first: boolean; last: boolean; onUp: () => void; onDown: () => void; onRemove: () => void }) {
+  const [open, setOpen] = useState(false);
+  const go = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
+  return (
+    <span className="relative">
+      <button className="ib !h-8 !w-8" title="More" onClick={() => setOpen(!open)}>
+        <L.EllipsisVertical size={16} />
+      </button>
+      {open && (
+        <span className="cr-menu absolute right-0 top-9 z-30 flex w-[170px] flex-col py-1" onMouseLeave={() => setOpen(false)}>
+          {!first && <button onClick={go(onUp)}>Move up</button>}
+          {!last && <button onClick={go(onDown)}>Move down</button>}
+          <button onClick={go(onRemove)}>Remove</button>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -1100,6 +1254,7 @@ function Accessibility({ s, set }: P) {
           <Switch on={s.copy_toast ?? true} onChange={(v) => set({ copy_toast: v })} />
         </Row>
         <Row icon={<L.ZoomIn size={18} />} title="Page zoom" sub="Ctrl + and Ctrl − on any page, Ctrl 0 back to 100 %. Eywa remembers it per tab." />
+        <LinkRow title="Add accessibility features" sub="Open Chrome Web Store" out onClick={() => invoke("tab_new", { url: "https://chromewebstore.google.com/category/extensions/make_chrome_yours/accessibility" })} />
       </div>
     </Part>
   );
@@ -1155,101 +1310,164 @@ function MorePrivacy({ s, set }: P) {
   );
 }
 
-function System({ s, set }: P) {
-  const [start] = useState(() => s.hw_accel ?? true);
+/** settings → notifications, like comet's: may sites ask at all, and the sites you answered */
+function Notifications({ s, set }: P) {
+  const c = customOf(s) as Custom & { noAskNotify?: boolean };
+  const sites = Object.entries(s.permissions ?? {})
+    .filter(([k]) => k.endsWith("|notifications"))
+    .map(([k, v]) => [k.split("|")[0], v] as const);
+  const put = (site: string, v: boolean | null) => {
+    const p = { ...(s.permissions ?? {}) };
+    if (v === null) delete p[`${site}|notifications`];
+    else p[`${site}|notifications`] = v;
+    set({ permissions: p });
+  };
   return (
-    <Part id="system">
-      <H>System</H>
+    <Part id="notifications">
+      <H>Notifications</H>
+      <div className="card">
+        <Row title="Sites can ask to send notifications" sub="When this is off, sites can't ask and nothing pops up.">
+          <Switch on={!c.noAskNotify} onChange={(v) => set({ custom: { ...c, noAskNotify: !v } } as Partial<Settings>)} />
+        </Row>
+      </div>
+      <H>Allowed to send notifications</H>
       <div className="card divide-y divide-fg/10">
-        <Row icon={<L.Cpu size={18} />} title="Use graphics acceleration when available" sub={(s.hw_accel ?? true) !== start ? "Takes effect when Eywa restarts." : "Smoother scrolling and video. Switch off if pages flicker or show black boxes."}>
-          <Switch on={s.hw_accel ?? true} onChange={(v) => set({ hw_accel: v })} />
-        </Row>
-        <Row icon={<L.Network size={18} />} title="Open your computer's proxy settings" sub="Eywa uses the same proxy as Windows.">
-          <button className="ib" title="Open" onClick={() => invoke("open_proxy_settings").catch(() => {})}>
-            <ArrowSquareOut size={16} />
-          </button>
-        </Row>
+        {sites.filter(([, v]) => v).length === 0 && <p className="cr-row px-4 py-3 text-[13px] text-fg/50">No sites added</p>}
+        {sites
+          .filter(([, v]) => v)
+          .map(([site]) => (
+            <div key={site} className="cr-row flex items-center gap-3 px-4 py-2.5">
+              <Favicon url={`https://${site}`} size={16} />
+              <span className="cr-label min-w-0 flex-1 truncate text-[13.5px]">{site}</span>
+              <button className="btn" onClick={() => put(site, false)}>
+                Block
+              </button>
+              <button className="ib !h-8 !w-8" title="Remove" onClick={() => put(site, null)}>
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+      </div>
+      <H>Not allowed to send notifications</H>
+      <div className="card divide-y divide-fg/10">
+        {sites.filter(([, v]) => !v).length === 0 && <p className="cr-row px-4 py-3 text-[13px] text-fg/50">No sites added</p>}
+        {sites
+          .filter(([, v]) => !v)
+          .map(([site]) => (
+            <div key={site} className="cr-row flex items-center gap-3 px-4 py-2.5">
+              <Favicon url={`https://${site}`} size={16} />
+              <span className="cr-label min-w-0 flex-1 truncate text-[13.5px]">{site}</span>
+              <button className="btn" onClick={() => put(site, true)}>
+                Allow
+              </button>
+              <button className="ib !h-8 !w-8" title="Remove" onClick={() => put(site, null)}>
+                <X size={14} />
+              </button>
+            </div>
+          ))}
       </div>
     </Part>
   );
 }
 
-function Privacy({ s, set }: P) {
-  const [cookies, setCookies] = useState(true);
-  const [cache, setCache] = useState(true);
-  const [hist, setHist] = useState(false);
-  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">(
-    "idle",
+function System({ s, set }: P) {
+  const c = customOf(s) as Custom & { bgApps?: boolean };
+  const [start] = useState(() => s.hw_accel ?? true);
+  return (
+    <Part id="system">
+      <H>System</H>
+      <div className="card divide-y divide-fg/10">
+        <Row title="Continue running background apps when Eywa is closed">
+          <Switch on={c.bgApps ?? false} onChange={(v) => set({ custom: { ...c, bgApps: v } } as Partial<Settings>)} />
+        </Row>
+        <Row title="Use graphics acceleration when available" sub={(s.hw_accel ?? true) !== start ? "Takes effect when Eywa restarts." : undefined}>
+          <Switch on={s.hw_accel ?? true} onChange={(v) => set({ hw_accel: v })} />
+        </Row>
+        <LinkRow title="Open your computer's proxy settings" out onClick={() => invoke("open_proxy_settings").catch(() => {})} />
+      </div>
+    </Part>
   );
-  const opts: [string, string, boolean, (b: boolean) => void][] = [
-    [
-      "Cookies and site data",
-      "Signs you out of most sites.",
-      cookies,
-      setCookies,
-    ],
-    [
-      "Cached pictures and files",
-      "Pages load a bit slower the first time again.",
-      cache,
-      setCache,
-    ],
-    ["History", "Every page in eywa://history.", hist, setHist],
-  ];
+}
+
+/** chromium's safety check (eywa chromium): updates, passwords, extensions, shields and site permissions at a glance,
+ * each with a link to fix it. "check now" runs it again */
+function SafetyCheck({ s }: { s: Settings }) {
+  type Row = { id: string; ok: boolean | null; title: string; sub: string; go?: string };
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    const [up, pw, ext, sh] = await Promise.all([
+      invoke<{ version: string } | null>("update_check", { fresh: true }).catch(() => "error" as const),
+      invoke<{ logins: unknown[] }>("pw_list").catch(() => null),
+      invoke<{ enabled: boolean; source?: string }[]>("ext_list").catch(() => []),
+      invoke<{ enabled: boolean; ready: boolean; engine?: string | null; offSites: string[] }>("shields_info", { url: "" }).catch(() => null),
+    ]);
+    const allowed = Object.entries(s.permissions ?? {}).filter(([, v]) => v === true);
+    const sites = new Set(allowed.map(([k]) => k.split("|")[0]));
+    const on = ext.filter((e) => e.enabled);
+    const logins = Array.isArray(pw) ? pw : (pw?.logins ?? []);
+    setRows([
+      up === "error"
+        ? { id: "up", ok: null, title: "Couldn't check for updates", sub: "Check your connection and try again" }
+        : up
+          ? { id: "up", ok: false, title: `Eywa Chromium ${up.version} is available`, sub: "Update to get the newest fixes", go: "eywa://settings/about" }
+          : { id: "up", ok: true, title: "Eywa Chromium is up to date", sub: "You have the newest version" },
+      { id: "pw", ok: true, title: logins.length ? `${logins.length} saved password${logins.length === 1 ? "" : "s"}` : "No saved passwords", sub: "Kept encrypted on this device, only for you", go: "eywa://passwords" },
+      { id: "ext", ok: true, title: on.length ? `${on.length} extension${on.length === 1 ? " is" : "s are"} turned on` : "No extensions turned on", sub: on.length ? "Review what they can read and change" : "Extensions are off in private tabs anyway", go: on.length ? "eywa://extensions" : undefined },
+      sh && sh.enabled && sh.ready
+        ? { id: "sh", ok: true, title: "Shields are on", sub: `${sh.engine ? `${sh.engine[0].toUpperCase()}${sh.engine.slice(1)}` : "Ads and trackers are blocked"}${sh.offSites.length ? ` · off on ${sh.offSites.length} site${sh.offSites.length === 1 ? "" : "s"}` : ""}` }
+        : sh && sh.enabled
+          ? { id: "sh", ok: null, title: "Shields are getting ready", sub: "The filter lists are still downloading" }
+          : { id: "sh", ok: false, title: "Shields are off", sub: "Ads and trackers aren't blocked", go: "eywa://settings/privacy" },
+      { id: "perm", ok: sites.size === 0 ? true : null, title: sites.size ? `${sites.size} site${sites.size === 1 ? " has" : "s have"} extra permissions` : "No site has extra permissions", sub: sites.size ? "Camera, microphone, location, notifications …" : "Sites ask you first", go: sites.size ? "eywa://settings/site" : undefined },
+    ]);
+    setBusy(false);
+  };
+  useEffect(() => {
+    void run();
+  }, []);
+  return (
+    <>
+      <H>Safety check</H>
+      <div className="card divide-y divide-fg/10">
+        <div className="flex items-center gap-4 px-5 py-4">
+          <CrIcon name="v:shield" size={22} className="text-[var(--accent)]" />
+          <span className="flex-1 text-[13.5px]">{busy ? "Checking…" : rows?.every((r) => r.ok) ? "Eywa Chromium is keeping you safe" : "A few things to look at"}</span>
+          <button className="btn" disabled={busy} onClick={() => void run()}>
+            Check now
+          </button>
+        </div>
+        {(rows ?? []).map((r) => (
+          <button key={r.id} className="flex w-full items-center gap-4 px-5 py-3.5 text-left disabled:cursor-default" disabled={!r.go} onClick={() => r.go && invoke("go", { input: r.go })}>
+            <CrIcon name={r.ok ? "v:check_circle" : "v:warning"} size={20} className={r.ok ? "text-[var(--accent)]" : "text-amber-300"} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px]">{r.title}</span>
+              <span className="block text-[12.5px] text-fg/55">{r.sub}</span>
+            </span>
+            {r.go && <CrIcon name="v:submenu_arrow" size={18} className="text-fg/50" />}
+          </button>
+        ))}
+      </div>
+      <div className="h-6" />
+    </>
+  );
+}
+
+function Privacy({ s, set }: P) {
+  const [open, setOpen] = useState(() => location.hash.includes("clearBrowserData"));
   return (
     <>
       <Part id="privacy">
-      <H>Clear browsing data</H>
-      <div className="card">
-        {opts.map(([title, sub, v, f]) => (
-          <label
-            key={title}
-            className="flex cursor-default items-center gap-3 px-4 py-3"
-          >
-            <input
-              type="checkbox"
-              checked={v}
-              onChange={(e) => f(e.target.checked)}
-              style={{ accentColor: "var(--accent)" }}
-            />
-            <span className="flex-1">
-              <span className="block text-[13.5px]">{title}</span>
-              <span className="block text-[12px] text-fg/50">{sub}</span>
-            </span>
-          </label>
-        ))}
-        <div className="flex items-center justify-end gap-3 border-t border-fg/10 px-4 py-3">
-          {state === "done" && (
-            <span className="text-[12.5px] text-fg/60">Cleared.</span>
-          )}
-          {state === "failed" && (
-            <span className="text-[12.5px] text-red-400">
-              Couldn't clear everything. Open a tab and try again.
-            </span>
-          )}
-          <button
-            className="btn primary"
-            disabled={state === "busy" || (!cookies && !cache && !hist)}
-            onClick={async () => {
-              setState("busy");
-              let ok = true;
-              if (hist)
-                await invoke("history_delete", { id: null }).catch(
-                  () => (ok = false),
-                );
-              if (cookies || cache)
-                ok =
-                  (await invoke<boolean>("clear_data", {
-                    cookies,
-                    cache,
-                  }).catch(() => false)) && ok;
-              setState(ok ? "done" : "failed");
-            }}
-          >
-            {state === "busy" ? "Clearing…" : "Clear data"}
-          </button>
-        </div>
+      {inElectron && <SafetyCheck s={s} />}
+      <H>Privacy and security</H>
+      <div className="card divide-y divide-fg/10">
+        <CrLinkRow icon="delete" title="Delete browsing data" sub="Delete history, cookies, cache and more" onClick={() => setOpen(true)} />
+        <CrLinkRow icon="security" title="Security" sub="Shields, blocking and more protection" onClick={() => document.getElementById("cr-shields")?.scrollIntoView({ behavior: "smooth" })} />
+        <CrLinkRow icon="web" title="Site settings" sub="Controls what information sites can use and show (location, camera, pop-ups and more)" onClick={() => invoke("go", { input: "eywa://settings/site" })} />
       </div>
+      {open && <ClearDataDialog onClose={() => (setOpen(false), location.hash.includes("clearBrowserData") && history.replaceState(null, "", "#/settings/privacy"))} />}
+      <span id="cr-shields" />
       <H>Shields</H>
       <div className="card divide-y divide-fg/10">
         <Row
@@ -1386,7 +1604,8 @@ function Privacy({ s, set }: P) {
 }
 
 function About() {
-  const [info, setInfo] = useState<{ version: string; portable?: boolean; everyone?: boolean } | null>(null);
+  const [info, setInfo] = useState<{ version: string; portable?: boolean; everyone?: boolean; chromium?: string } | null>(null);
+  const cr = crLook();
   const [up, setUp] = useState<
     | "idle"
     | "checking"
@@ -1397,7 +1616,7 @@ function About() {
   const [pct, setPct] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    invoke<{ version: string; portable?: boolean; everyone?: boolean }>("app_info")
+    invoke<{ version: string; portable?: boolean; everyone?: boolean; chromium?: string }>("app_info")
       .then(setInfo)
       .catch(() => {});
     invoke<{ version: string; ready?: boolean } | null>("update_check")
@@ -1416,19 +1635,19 @@ function About() {
         <H>About Eywa</H>
         <div className="card divide-y divide-fg/10">
           <div className="flex items-center gap-3 px-5 py-4">
-            <CometMark size={30} />
-            <span className="text-[19px] font-medium">Eywa</span>
+            <CometMark size={cr ? 38 : 30} />
+            <span className={cr ? "text-[22px] font-medium" : "text-[19px] font-medium"}>{inElectron ? "Eywa Chromium" : "Eywa"}</span>
           </div>
           <div className="flex items-center gap-4 px-5 py-4">
             <span style={{ color: "var(--accent)" }}>
-              {up === "error" ? <WarningCircle size={22} className="text-red-400" /> : typeof up === "object" ? <ArrowCircleUp size={22} /> : <CheckCircle size={22} />}
+              {up === "error" ? <WarningCircle size={22} className="text-red-400" /> : typeof up === "object" ? <ArrowCircleUp size={22} /> : cr ? <CrIcon name="v:check_circle" size={22} /> : <CheckCircle size={22} />}
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px]">
-                {typeof up === "object" ? (up.ready ? `Eywa ${up.version} is ready` : up.error ? `Eywa ${up.version} couldn't be downloaded` : `Downloading Eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : "Eywa is up to date"}
+                {typeof up === "object" ? (up.ready ? `Eywa ${up.version} is ready` : up.error ? `Eywa ${up.version} couldn't be downloaded` : `Downloading Eywa ${up.version}${pct != null ? ` · ${pct}%` : "…"}`) : up === "error" ? "Couldn't check for updates" : up === "checking" ? "Checking for updates…" : inElectron ? "Eywa Chromium is up to date" : "Eywa is up to date"}
               </p>
               <p className="text-[12.5px] text-fg/50">
-                Version {info?.version ?? ""} (64-bit){info?.portable ? " · portable" : info?.everyone ? " · installed for everyone" : ""}
+                Version {info?.version ?? ""} {inElectron ? "(Beta) " : ""}(64-bit){info?.chromium ? ` · Chromium ${info.chromium}` : ""}{info?.portable ? " · portable" : info?.everyone ? " · installed for everyone" : ""}
               </p>
               {(err || (typeof up === "object" && up.error)) && <p className="mt-1 break-words text-[12px] text-red-400">{err || (typeof up === "object" ? up.error : "")}</p>}
             </div>
@@ -1463,15 +1682,15 @@ function About() {
           </button>
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/support" })}>
             <span className="flex-1">Get help with Eywa</span>
-            <ArrowSquareOut size={16} className="text-fg/50" />
+            {cr ? <CrIcon name="v:open_in_new" size={20} className="text-fg/70" /> : <ArrowSquareOut size={16} className="text-fg/50" />}
           </button>
           <button className="flex w-full items-center px-5 py-3.5 text-left text-[13.5px] hover:bg-fg/[0.03]" onClick={() => invoke("tab_new", { url: "https://eywa.lol/discord" })}>
             <span className="flex-1">Report a problem</span>
-            <ArrowSquareOut size={16} className="text-fg/50" />
+            {cr ? <CrIcon name="v:open_in_new" size={20} className="text-fg/70" /> : <ArrowSquareOut size={16} className="text-fg/50" />}
           </button>
         </div>
-        <div className="card mt-6 px-5 py-4 text-[12.5px] leading-relaxed text-fg/50">
-          <p>Eywa</p>
+        <div className={cr ? "cr-credits-box mt-6" : "card mt-6 px-5 py-4 text-[12.5px] leading-relaxed text-fg/50"}>
+          <p>{inElectron ? "Eywa Chromium" : "Eywa"}</p>
           <p>
             <span data-no-tr>{`Copyright ${new Date().getFullYear()} `}</span>
             <span>{`The Eywa authors. All rights reserved.`}</span>
@@ -1481,15 +1700,19 @@ function About() {
             <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://www.chromium.org" })}>
               Chromium
             </button>{" "}
-            {`open-source project (through WebView2),`}{" "}
-            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://github.com/brave/adblock-rust" })}>
-              adblock-rust
+            {"open-source project,"}{" "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: inElectron ? "https://www.electronjs.org" : "https://tauri.app" })}>
+              {inElectron ? "Electron" : "Tauri"}
             </button>
-            ,{" "}
-            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: "https://tauri.app" })}>
-              Tauri
+            {", "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => invoke("tab_new", { url: inElectron ? "https://github.com/ghostery/adblocker" : "https://github.com/brave/adblock-rust" })}>
+              {inElectron ? "Ghostery adblocker" : "adblock-rust"}
             </button>{" "}
-            and other open-source software.
+            and other{" "}
+            <button className="underline underline-offset-2" style={{ color: "var(--accent)" }} onClick={() => document.getElementById("credits")?.scrollIntoView({ behavior: "smooth" })}>
+              open-source software
+            </button>
+            .
           </p>
         </div>
         <Credits />
@@ -1507,14 +1730,25 @@ function Downloads() {
   return (
     <Part id="downloads">
       <H>Downloads</H>
-      <div className="card">
-        <Row icon={<DownloadSimple size={18} />} title="Where downloads go" sub={dir || "Your Downloads folder"}>
-          <button className="btn" onClick={() => invoke("tab_new", { url: "eywa://downloads" })}>
-            Show downloads
+      <div className="card divide-y divide-fg/10">
+        <Row icon={<DownloadSimple size={18} />} title="Location" sub={dir || "Your Downloads folder"}>
+          <span className="cr-vsep" />
+          <button
+            className="btn"
+            onClick={() =>
+              invoke<string | null>("downloads_dir_pick")
+                .then((d) => d && setDir(d))
+                .catch(() => invoke("tab_new", { url: "eywa://downloads" }))
+            }
+          >
+            Change
           </button>
         </Row>
-        <Row icon={<L.FolderOpen size={18} strokeWidth={1.75} />} title="Ask where to save each file" sub="Windows' “Save as” box opens before every download, so you can pick the folder and name.">
+        <Row icon={<L.FolderOpen size={18} strokeWidth={1.75} />} title="Ask where to save each file before downloading">
           <Switch on={s?.ask_download ?? true} onChange={(v) => set({ ask_download: v })} />
+        </Row>
+        <Row icon={<L.Download size={18} />} title="Show downloads when they're done">
+          <Switch on={(s ? (customOf(s) as Custom & { dlDone?: boolean }).dlDone : true) ?? true} onChange={(v) => s && set({ custom: { ...customOf(s), dlDone: v } } as Partial<Settings>)} />
         </Row>
       </div>
     </Part>
@@ -1523,7 +1757,10 @@ function Downloads() {
 
 /** what eywa is built from, with each one's licence (shown under About) */
 const CREDITS: [string, string, string][] = [
-  ["Microsoft Edge WebView2 (Chromium)", "Microsoft WebView2 runtime licence; Chromium: BSD-3-Clause", "https://developer.microsoft.com/microsoft-edge/webview2/"],
+  ["Chromium (with Electron) or Microsoft Edge WebView2", "Chromium: BSD-3-Clause; Electron: MIT; WebView2 runtime licence", "https://www.chromium.org"],
+  ["Electron, electron-chrome-extensions, electron-chrome-web-store", "MIT", "https://www.electronjs.org"],
+  ["Ghostery adblocker", "MPL-2.0", "https://github.com/ghostery/adblocker"],
+  ["Chromium WebUI styles and icons (settings, history, downloads, extensions)", "BSD-3-Clause", "https://source.chromium.org/chromium/chromium/src/+/main:ui/webui/resources/"],
   ["Tauri", "MIT / Apache-2.0", "https://tauri.app"],
   ["adblock-rust", "MPL-2.0", "https://github.com/brave/adblock-rust"],
   ["Filter lists: EasyList, EasyPrivacy, uBlock filters, Peter Lowe's list", "GPL-3.0 / CC BY-SA 3.0 (each list's own)", "https://easylist.to"],
@@ -1543,7 +1780,7 @@ const CREDITS: [string, string, string][] = [
 function Credits() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="card mt-3">
+    <div id="credits" className="card mt-3">
       <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left" onClick={() => setOpen(!open)}>
         <L.Scale size={18} strokeWidth={1.75} className="text-fg/60" />
         <span className="flex-1 text-[14px]">Open-source licences</span>
@@ -1678,8 +1915,8 @@ function Reset() {
     <Part id="reset">
       <H>Reset settings</H>
       <div className="card">
-        <button className="flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => (setState("idle"), setOpen(true))}>
-          <span className="text-fg/60">
+        <button className="cr-row flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-fg/[0.03]" onClick={() => (setState("idle"), setOpen(true))}>
+          <span className="cr-row-ic text-fg/60">
             <ResetIcon size={18} />
           </span>
           <span className="min-w-0 flex-1">
@@ -1690,38 +1927,32 @@ function Reset() {
         </button>
       </div>
       {open && (
-        <Modal title="Reset settings?" onClose={() => setOpen(false)} w={460}>
-          <div className="mx-auto mt-4 grid h-14 w-14 place-items-center rounded-full" style={{ background: "color-mix(in srgb, var(--accent) 16%, transparent)", color: "var(--accent)" }}>
-            <L.RotateCcw size={24} className="reset-spin" />
-          </div>
-          <p className="mx-6 mt-4 text-center text-[13px] leading-relaxed text-fg/60">This puts these back to how they came with Eywa:</p>
-          <ul className="mx-6 mt-3 grid grid-cols-2 gap-1.5 text-[12.5px]">
-            {["Theme and new tab", "Search engine", "Startup and layout", "Shields and privacy", "Site permissions", "Languages and system"].map((x, i) => (
-              <li key={x} className="stagger flex items-center gap-2 rounded-xl bg-fg/[0.05] px-3 py-2" style={{ animationDelay: `${60 + i * 35}ms` }}>
-                <L.Check size={13} style={{ color: "var(--accent)" }} /> {x}
-              </li>
-            ))}
-          </ul>
-          <p className="mx-6 mt-3 flex items-start gap-2 rounded-xl px-3 py-2.5 text-[12px] leading-relaxed text-fg/55 ring-1 ring-fg/10">
-            <L.ShieldCheck size={14} className="mt-0.5 shrink-0" />
-            Your bookmarks, history, sign-ins on sites, extensions, workspaces and your profile stay as they are.
-          </p>
-          <div className="flex justify-end gap-2 px-6 pb-6 pt-5">
-            <button className="btn" onClick={() => setOpen(false)}>
-              Cancel
-            </button>
-            <button
-              className="btn primary"
-              disabled={state === "busy"}
-              onClick={async () => {
-                setState("busy");
-                await invoke("settings_reset").catch(() => {});
-                setState("done");
-                setOpen(false);
-              }}
-            >
-              {state === "busy" ? "Resetting…" : "Reset settings"}
-            </button>
+        <Modal title="Reset settings?" onClose={() => setOpen(false)} w={520}>
+          <div className="cr-dialog px-6 pb-5 pt-2 text-[13px] leading-relaxed text-fg/70">
+            <p>This will:</p>
+            <ul className="mt-2 list-disc pl-5">
+              <li>Reset your startup page, new tab page, search engine and layout</li>
+              <li>Reset shields, privacy settings and site permissions</li>
+              <li>Reset themes, languages and system settings</li>
+            </ul>
+            <p className="mt-3">Your bookmarks, history, saved passwords, extensions, workspaces and profile aren't changed.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button className="btn cr-text-btn" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+              <button
+                className="btn primary"
+                disabled={state === "busy"}
+                onClick={async () => {
+                  setState("busy");
+                  await invoke("settings_reset").catch(() => {});
+                  setState("done");
+                  setOpen(false);
+                }}
+              >
+                {state === "busy" ? "Resetting…" : "Reset settings"}
+              </button>
+            </div>
           </div>
         </Modal>
       )}
@@ -2015,8 +2246,23 @@ function Performance({ s, set }: P) {
 function Autofill({ s, set }: P) {
   return (
     <Part id="autofill">
+      <div className="cr-hero">
+        <h1>Autofill and passwords</h1>
+        <p>Manage your autofill info to browse faster: your passwords, passkeys and what you type into forms.</p>
+      </div>
       <H>Autofill and passwords</H>
-      <div className="card divide-y divide-fg/10">
+      <div className="card">
+        <LinkRow title="Password manager" out onClick={() => invoke("tab_new", { url: "eywa://passwords" })} />
+        <div className="cr-subnav flex gap-2 px-4 pb-3 pt-1">
+          <button onClick={() => invoke("tab_new", { url: "eywa://passwords" })}>
+            <L.KeyRound size={18} /> Passwords
+          </button>
+          <button onClick={() => invoke("tab_new", { url: "eywa://passwords" })}>
+            <L.Fingerprint size={18} /> Passkeys
+          </button>
+        </div>
+      </div>
+      <div className="card mt-3 divide-y divide-fg/10">
         <Row icon={<L.KeyRound size={18} />} title="Save and fill in passwords" sub="Eywa offers to remember a password when you sign in and fills it in next time.">
           <Switch on={s.save_passwords ?? true} onChange={(v) => set({ save_passwords: v })} />
         </Row>
@@ -2025,7 +2271,6 @@ function Autofill({ s, set }: P) {
         </Row>
       </div>
       <p className="mt-2 px-1 text-[12px] text-fg/45">Switching these applies to tabs you open afterwards.</p>
-      <PasswordManager />
     </Part>
   );
 }

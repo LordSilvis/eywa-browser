@@ -8,7 +8,7 @@ import { applyCustom, customOf } from "./custom";
 export type Theme = {
   id: string;
   name: string;
-  group: "Christmas" | "Eywa" | "Like your old browser" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds" | "Effects";
+  group: "Comet" | "Eywa" | "Like your old browser" | "Retro desktop" | "Game worlds" | "Plain" | "Colour" | "Block worlds" | "Brick worlds" | "Effects";
   /** tab strip, toolbar (+ active tab), address field, page background, popups */
   strip: string;
   toolbar: string;
@@ -27,6 +27,8 @@ export type Theme = {
   newtab?: "launch" | "focus" | "clock" | "orbit";
   /** stars, planets and shooting stars moving on the new tab */
   sky?: boolean;
+  /** the installer's sky behind the new tab (teal haze, a soft glow, grain, thin orbits), in this mood */
+  installer?: "teal" | "dusk" | "ember" | "aurora" | "ocean" | "sand";
   /** snow falling on the new tab (the christmas themes) */
   snow?: boolean;
   /** texture for the tab strip / toolbar (block skin) */
@@ -40,18 +42,23 @@ const dark = { fg: "236 238 242" };
 const light = { fg: "24 26 32" };
 
 export const THEMES: Theme[] = [
-  // christmas 2026: snow on the new tab, the comet sky behind the dark ones
-  { id: "xmaseve", name: "Christmas Eve", group: "Christmas", newtab: "launch", sky: true, snow: true, strip: "#08110d", toolbar: "#0f1c16", field: "#0b1611", page: "#08100c", panel: "#14241c", accent: "#ff6b6b", art: "radial-gradient(55% 45% at 20% 10%,rgba(255,92,92,.22),transparent 70%),radial-gradient(55% 45% at 85% 85%,rgba(76,222,128,.18),transparent 70%),radial-gradient(40% 30% at 50% 0%,rgba(255,214,140,.14),transparent 70%),#060c09", ...dark },
-  { id: "frost", name: "Frost", group: "Christmas", newtab: "launch", sky: true, snow: true, strip: "#07101c", toolbar: "#0e1a2b", field: "#0a1422", page: "#08111c", panel: "#13223a", accent: "#9fd8ff", art: "radial-gradient(70% 55% at 50% 0%,rgba(159,216,255,.24),transparent 70%),radial-gradient(45% 40% at 10% 90%,rgba(200,230,255,.12),transparent 70%),linear-gradient(180deg,#0b1a2e,#050b14)", ...dark },
-  { id: "gingerbread", name: "Gingerbread", group: "Christmas", newtab: "orbit", snow: true, strip: "#1b120c", toolbar: "#2a1c12", field: "#20150d", page: "#17100a", panel: "#311f14", accent: "#f2b25c", art: "radial-gradient(60% 50% at 50% 0%,rgba(242,178,92,.22),transparent 70%),radial-gradient(45% 40% at 90% 90%,rgba(255,107,107,.14),transparent 70%),linear-gradient(180deg,#2a1a10,#120b06)", ...dark },
-  { id: "candycane", name: "Candy Cane", group: "Christmas", snow: true, strip: "#f3dcdc", toolbar: "#fff6f6", field: "#fbe8e8", page: "#fff4f4", panel: "#ffffff", accent: "#d62839", art: "radial-gradient(60% 50% at 20% 15%,#ffd6d6,transparent 70%),radial-gradient(55% 50% at 85% 80%,#e3f6ea,transparent 70%),#fff4f4", ...light },
   { id: "eywa", name: "Eywa", group: "Eywa", strip: "#0b0d0e", toolbar: "#151819", field: "#0e1112", page: "#0c0e0f", panel: "#1a1e1f", accent: "#22b8cf", art: "comet", ...dark },
   { id: "xp", name: "XP Luna", group: "Retro desktop", strip: "#0b52d6", toolbar: "#ece9d8", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#316ac5", art: "hills", skin: "xp", ...light },
   { id: "seven", name: "Seven Aero", group: "Retro desktop", strip: "#5d8fc7", toolbar: "#dbe7f5", field: "#ffffff", page: "#ffffff", panel: "#f5f9fd", accent: "#2b78d6", art: "aero", skin: "seven", ...light },
   { id: "w98", name: "Classic 98", group: "Retro desktop", strip: "#000080", toolbar: "#c0c0c0", field: "#ffffff", page: "#ffffff", panel: "#c0c0c0", accent: "#000080", art: "#008080", skin: "w98", ...light },
   { id: "blockworld", name: "Block World", group: "Game worlds", strip: "#2a1f15", toolbar: "#3a3a3a", field: "#000000", page: "#1d1a16", panel: "#100010", accent: "#ffff55", art: "overworld", pixel: true, skin: "block", stripTile: "dirt", toolbarTile: "plank", ...dark },
   { id: "classic06", name: "Classic 2006", group: "Game worlds", strip: "#1d4f9c", toolbar: "#e7eaf0", field: "#ffffff", page: "#ffffff", panel: "#ffffff", accent: "#0b5cc4", art: "baseplate", skin: "classic06", ...light },
-  { id: "comet", name: "Comet", group: "Eywa", newtab: "launch", sky: true, strip: "#121415", toolbar: "#1b1e20", field: "#24282a", page: "#101213", panel: "#1d2123", accent: "#22b8cf", art: "radial-gradient(60% 45% at 50% 0%,rgba(34,184,207,.16),transparent 70%),radial-gradient(50% 40% at 90% 100%,rgba(140,90,255,.14),transparent 70%),radial-gradient(40% 35% at 0% 80%,rgba(45,134,196,.14),transparent 70%),#0d0f11", ...dark },
+  // the main theme: comet's flat grey, comet's teal, a faint teal light at the top of the new tab
+  { id: "comet", name: "Comet", group: "Comet", newtab: "launch", strip: "#18191a", toolbar: "#1f2020", field: "#262727", page: "#1f2020", panel: "#2b2c2c", accent: "#20b8cd", art: "radial-gradient(70% 45% at 50% 0%,rgba(32,184,205,.10),transparent 70%),#1f2020", installer: "teal", ...dark },
+  { id: "comet-midnight", name: "Midnight", group: "Comet", newtab: "launch", strip: "#0d0f14", toolbar: "#14171d", field: "#1a1e26", page: "#13161c", panel: "#1d222b", accent: "#5b8cff", art: "radial-gradient(70% 45% at 50% 0%,rgba(91,140,255,.10),transparent 70%),#13161c", installer: "ocean", ...dark },
+  { id: "comet-ocean", name: "Ocean", group: "Comet", newtab: "launch", strip: "#10181d", toolbar: "#172128", field: "#1e2b34", page: "#162027", panel: "#1f2d37", accent: "#3fb6e8", art: "radial-gradient(70% 45% at 50% 0%,rgba(63,182,232,.10),transparent 70%),#162027", installer: "ocean", ...dark },
+  { id: "comet-forest", name: "Forest", group: "Comet", newtab: "launch", strip: "#111814", toolbar: "#17211b", field: "#1e2b23", page: "#16201a", panel: "#1f2c24", accent: "#3ccf8e", art: "radial-gradient(70% 45% at 50% 0%,rgba(60,207,142,.10),transparent 70%),#16201a", installer: "aurora", ...dark },
+  { id: "comet-plum", name: "Plum", group: "Comet", newtab: "launch", strip: "#18131d", toolbar: "#201a27", field: "#2a2233", page: "#1f1925", panel: "#2b2335", accent: "#b48cff", art: "radial-gradient(70% 45% at 50% 0%,rgba(180,140,255,.10),transparent 70%),#1f1925", installer: "dusk", ...dark },
+  { id: "comet-ember", name: "Ember", group: "Comet", newtab: "launch", strip: "#1c1411", toolbar: "#271c17", field: "#33251f", page: "#251b16", panel: "#342720", accent: "#ff8a4c", art: "radial-gradient(70% 45% at 50% 0%,rgba(255,138,76,.10),transparent 70%),#251b16", installer: "ember", ...dark },
+  { id: "comet-rose", name: "Rose", group: "Comet", newtab: "launch", strip: "#1c1317", toolbar: "#271b20", field: "#33232a", page: "#251a1f", panel: "#34242b", accent: "#ff7aa8", art: "radial-gradient(70% 45% at 50% 0%,rgba(255,122,168,.10),transparent 70%),#251a1f", installer: "dusk", ...dark },
+  { id: "comet-gold", name: "Gold", group: "Comet", newtab: "launch", strip: "#1b1912", toolbar: "#262319", field: "#322e22", page: "#242118", panel: "#332f23", accent: "#e8c25a", art: "radial-gradient(70% 45% at 50% 0%,rgba(232,194,90,.10),transparent 70%),#242118", installer: "sand", ...dark },
+  { id: "comet-slate", name: "Slate", group: "Comet", newtab: "launch", strip: "#141619", toolbar: "#1b1e22", field: "#24282d", page: "#1a1d21", panel: "#262a30", accent: "#8fa3bf", art: "radial-gradient(70% 45% at 50% 0%,rgba(143,163,191,.10),transparent 70%),#1a1d21", installer: "teal", ...dark },
+  { id: "comet-mono", name: "Mono", group: "Comet", newtab: "launch", strip: "#141414", toolbar: "#1c1c1c", field: "#262626", page: "#1b1b1b", panel: "#282828", accent: "#e8e8e8", art: "radial-gradient(70% 45% at 50% 0%,rgba(232,232,232,.10),transparent 70%),#1b1b1b", ...dark },
   { id: "nova", name: "Nova", group: "Eywa", newtab: "launch", strip: "#191a1a", toolbar: "#202222", field: "#2a2c2c", page: "#191a1a", panel: "#242626", accent: "#20b8cd", art: "radial-gradient(70% 60% at 50% 0%,rgba(32,184,205,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,90,255,.12),transparent 70%),#191a1a", ...dark },
   // the colours of the browsers people come from (with the matching browser style it feels like home, without their logos)
   { id: "brave-dark", name: "Brave dark", group: "Like your old browser", strip: "#1f1f23", toolbar: "#39393b", field: "#1c1c1d", page: "#1f1f23", panel: "#2c2c2f", accent: "#fb542b", art: "radial-gradient(70% 55% at 50% 0%,rgba(251,84,43,.16),transparent 70%),radial-gradient(60% 50% at 85% 100%,rgba(140,70,255,.14),transparent 70%),#1e1f25", ...dark },
@@ -131,6 +138,14 @@ export const THEMES: Theme[] = [
   { id: "retro", name: "Retro gray", group: "Brick worlds", strip: "#202124", toolbar: "#34363b", field: "#26282c", page: "#1f2023", panel: "#383a40", accent: "#e0e0e0", art: "retroGray", pixel: true, ...dark },
 ];
 
+/** what the theme picker offers: comet's themes, and of the old ones only windows and minecraft */
+export const PICKER: { label: string; ids: string[] }[] = [
+  { label: "Comet", ids: ["comet", "comet-midnight", "comet-ocean", "comet-forest", "comet-plum", "comet-ember", "comet-rose", "comet-gold", "comet-slate", "comet-mono"] },
+  { label: "Windows", ids: ["xp", "seven", "w98"] },
+  { label: "Minecraft", ids: ["blockworld", "overworld", "caves", "nether", "end"] },
+];
+export const PICKER_IDS = new Set(PICKER.flatMap((g) => g.ids));
+
 export function themeById(id: string | undefined): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0];
 }
@@ -173,8 +188,13 @@ export function background(t: Theme, wallpaper: string | null): { css: string; p
   return { css: t.art, pixelated: false };
 }
 
-function apply(t: Theme) {
+// eywa chromium with one of eywa's own themes (eywa, comet, nova): comet's flat grey frame (strip, toolbar and pages one grey, teal accent)
+const COMET_GREY = { strip: "#18191a", toolbar: "#1f2020", field: "#262727", page: "#1f2020", panel: "#2b2c2c", accent: "#20b8cd" };
+function apply(t0: Theme) {
   const r = document.documentElement;
+  const t = r.dataset.engine === "chromium" && ["eywa", "nova"].includes(t0.id) ? { ...t0, ...COMET_GREY } : t0;
+  if (r.dataset.engine === "chromium" && (t !== t0 || t0.group === "Comet")) r.dataset.crframe = "1";
+  else delete r.dataset.crframe;
   r.dataset.theme = t.id;
   r.style.setProperty("--strip", t.strip);
   r.style.setProperty("--toolbar", t.toolbar);

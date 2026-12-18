@@ -59,7 +59,7 @@ function make() {
   box.setAttribute('aria-hidden', 'true');
   // a soft ring around the player, below the site's own bars and menus, lightening what's under it instead of covering it
   // (the outer layer fades out towards its edges, the inner one leaves the video itself alone)
-  box.style.cssText = 'position:fixed;pointer-events:none;z-index:0;opacity:0;transition:opacity .9s ease;mix-blend-mode:screen;';
+  box.style.cssText = 'position:fixed;pointer-events:none;z-index:0;opacity:0;transition:opacity .9s ease;contain:strict;';
   ring = document.createElement('div');
   ring.style.cssText = 'position:absolute;inset:0;box-sizing:border-box;' +
     '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;';
@@ -72,8 +72,13 @@ function make() {
   (document.body || document.documentElement).appendChild(box);
 }
 function hideGlow() { if (box) box.style.opacity = '0'; }
+var lastRect = '';
 function place(v) {
   var r = v.getBoundingClientRect();
+  // nothing moved: no style writes, so the page doesn't lay itself out again
+  var key = Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) + ',' + Math.round(r.height);
+  if (key === lastRect) return;
+  lastRect = key;
   var pad = Math.round(Math.min(r.width, r.height) * 0.22);
   box.style.left = (r.left - pad) + 'px';
   box.style.top = (r.top - pad) + 'px';
@@ -110,35 +115,35 @@ function check() {
       else if (c) try { window.top.postMessage({ __eywaTint: c }, '*'); } catch (e) {}
     }
   }
-  if (top && v) { if (!raf) raf = requestAnimationFrame(frame); }
-  else { if (raf) { cancelAnimationFrame(raf); raf = 0; } hideGlow(); }
+  if (top && v) { if (!raf) { raf = setInterval(frame, 200); frame(); } }
+  else { if (raf) { clearInterval(raf); raf = 0; } hideGlow(); }
 }
 check.n = 0;
 function far(a, b) {
   var x = a.match(/\d+/g), y = b.match(/\d+/g);
   return Math.abs(x[0] - y[0]) + Math.abs(x[1] - y[1]) + Math.abs(x[2] - y[2]) > 36;
 }
-// only while a video glows: keep the ring on the player (it scrolls), draw a new picture 5 times a second
-function frame(t) {
-  raf = 0;
+// only while a video glows: a new picture 5 times a second, nothing in between. before, this ran on every frame
+// (60 a second) and asked the page where the player is each time, which made it lay itself out again and again:
+// with a youtube video that was most of the cpu eywa used. the ring follows the player on scroll / resize instead
+function frame() {
   var v = cur && cur.isConnected && !cur.paused ? cur : null;
-  if (!v) return hideGlow();
-  raf = requestAnimationFrame(frame);
-  if (!box || !box.isConnected) make();
+  if (!v) { if (raf) { clearInterval(raf); raf = 0; } return hideGlow(); }
+  if (!box || !box.isConnected) { make(); lastRect = ''; }
   place(v);
-  if (t - lastDraw >= 200) {
-    lastDraw = t;
-    try { ctx.drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { return hideGlow(); }
-  }
-  box.style.opacity = '0.55';
+  try { ctx.drawImage(v, 0, 0, cv.width, cv.height); } catch (e) { return hideGlow(); }
+  if (box.style.opacity !== '0.55') box.style.opacity = '0.55';
 }
+var follow = 0;
+function refollow() { if (follow || !raf) return; follow = requestAnimationFrame(function () { follow = 0; if (cur && box) place(cur); }); }
+if (top) { window.addEventListener('scroll', refollow, { passive: true, capture: true }); window.addEventListener('resize', refollow, { passive: true }); }
 if (top) window.addEventListener('message', function (e) {
   var c = e.data && e.data.__eywaTint;
   if (typeof c === 'string' && /^rgb\(\d{1,3},\d{1,3},\d{1,3}\)$/.test(c)) { fromFrame = c; fromFrameAt = Date.now(); publish(); }
 });
 window.__eywaAmbient = function (v) {
   on = !!v;
-  cancelAnimationFrame(raf); raf = 0;
+  clearInterval(raf); raf = 0;
   clearTimeout(timer); timer = 0;
   // tiny frames (ads, buttons, trackers) can't hold a video worth glowing for: they stay out of it
   if (on && (top || (innerWidth >= 240 && innerHeight >= 135))) check();

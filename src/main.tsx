@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
+import "./chromium.css";
 import { Shell } from "./shell/Shell";
 import { Overlay } from "./overlay/Overlay";
 import { Uninstall } from "./pages/Uninstall";
@@ -10,6 +11,14 @@ import { invoke, on, type Settings } from "./lib/api";
 import { startTranslating, uiLang } from "./lib/i18n";
 import { customOf } from "./lib/custom";
 import { applyZoom } from "./lib/uiscale";
+import { installTips } from "./shell/tips";
+
+// eywa chromium (the beta on its own chromium) wears chromium's design: settings, pages, menus, popups (chromium.css).
+// the preview in a normal browser can ask for it with ?engine=chromium
+if (typeof window !== "undefined" && ("eywa" in window || new URLSearchParams(location.search).get("engine") === "chromium")) document.documentElement.dataset.engine = "chromium";
+
+// the frame's buttons get comet's tooltips instead of windows' grey box
+if (typeof location !== "undefined" && location.hash.startsWith("#/shell")) installTips();
 
 // lag: the frame's endless little animations (light lines, comets, pulsing bits) stop while eywa is minimised or
 // hidden behind other windows (not on blur: clicking into a page blurs the frame, and a tab opening mid-way would

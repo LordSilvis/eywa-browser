@@ -123,6 +123,20 @@ pub fn added_bookmark(store: &Store, url: &str) {
         save(store, &s);
     }
 }
+/// many bookmarks came in at once (an import): one read and one write of the sync state, not one per bookmark
+pub fn added_bookmarks(store: &Store, urls: &[String]) {
+    let mut s = load(store);
+    if s.code.is_none() {
+        return;
+    }
+    let mut changed = false;
+    for u in urls {
+        changed |= s.removed.remove(u).is_some();
+    }
+    if changed {
+        save(store, &s);
+    }
+}
 /// a bookmark was taken away here
 pub fn removed_bookmark(store: &Store, url: &str) {
     let mut s = load(store);

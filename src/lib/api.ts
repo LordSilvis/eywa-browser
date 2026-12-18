@@ -25,6 +25,11 @@ export type Tab = {
   /** goes through tor */
   tor?: boolean;
   asleep: boolean;
+  /** eywa chromium: bytes the memory saver freed by putting it to sleep, and "just woke up" (for 12 s) */
+  freed?: number;
+  woke?: number;
+  /** eywa chromium: when it was last looked at (ms) */
+  seen?: number;
   workspace: number;
 };
 export type TabGroup = { id: number; name: string; color: string; collapsed: boolean };
@@ -96,13 +101,39 @@ export function bytes(n: number): string {
   }
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${u[i]}`;
 }
-export type Extension = { id: string; name: string; version: string; description: string; icon: string | null; enabled: boolean; popup: string | null; options: string | null };
+export type Extension = {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  icon: string | null;
+  enabled: boolean;
+  popup: string | null;
+  options: string | null;
+  // eywa chromium knows more (chromium's extensions page shows it)
+  permissions?: string[];
+  hosts?: string[];
+  commands?: { name: string; description: string; key: string }[];
+  source?: "store" | "unpacked";
+  path?: string;
+  worker?: string | null;
+};
 export type ShieldsInfo = { enabled: boolean; site: string | null; siteOn: boolean; filters: number; updated: number; ready: boolean; blocked: number; offSites: string[] };
 export type Suggestions = { local: { url: string; title: string; kind: "bookmark" | "history"; icon?: string }[]; search: string[]; past?: string[] };
 
-export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+/** the electron version (its own chromium): the same calls go through window.eywa (see electron/main/preload.js) */
+type EywaBridge = { invoke: (cmd: string, args?: Record<string, unknown>) => Promise<unknown>; on: (ev: string, cb: (p: unknown) => void) => () => void; platform: string };
+const bridge: EywaBridge | undefined = typeof window !== "undefined" ? (window as unknown as { eywa?: EywaBridge }).eywa : undefined;
+export const inElectron = !!bridge;
+/** chromium's design: only in eywa chromium */
+export function crLook() {
+  return typeof document !== "undefined" && document.documentElement.dataset.engine === "chromium";
+}
+/** inside the real app (tauri or electron), not the preview in a normal browser */
+export const inTauri = inElectron || (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window);
 
 export function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (bridge) return bridge.invoke(cmd, args) as Promise<T>;
   return inTauri ? tauriInvoke<T>(cmd, args) : mock<T>(cmd, args ?? {});
 }
 
@@ -110,9 +141,12 @@ const fakeListeners = new Map<string, Set<(p: unknown) => void>>();
 export function fakeEmit(ev: string, payload: unknown) {
   fakeListeners.get(ev)?.forEach((f) => f(payload));
 }
+// the preview only (vite dev, outside eywa): screenshots can hand a page a popup the way rust would
+if (import.meta.env.DEV && !inTauri && typeof window !== "undefined") (window as unknown as { __fakeEmit: typeof fakeEmit }).__fakeEmit = fakeEmit;
 
 /** subscribe to an event from the rust side. returns the unsubscribe function */
 export function on<T>(ev: string, cb: (payload: T) => void): () => void {
+  if (bridge) return bridge.on(ev, cb as (p: unknown) => void);
   if (!inTauri) {
     const set = fakeListeners.get(ev) ?? new Set();
     set.add(cb as (p: unknown) => void);
@@ -168,6 +202,13 @@ export function faviconFor(url: string): string | null {
 export const PAGE_TITLES: Record<string, string> = {
   newtab: "New tab",
   history: "History",
+  passwords: "Password manager",
+  taskmanager: "Task manager",
+  gpu: "Graphics",
+  reading: "Reading list",
+  version: "About version",
+  urls: "Eywa URLs",
+  flags: "Experiments",
   bookmarks: "Bookmarks",
   downloads: "Downloads",
   settings: "Settings",

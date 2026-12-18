@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import { Detective } from "@phosphor-icons/react";
-import { invoke, on } from "@/lib/api";
+import { crLook, invoke, on } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { customOf } from "@/lib/custom";
 import { TorMark } from "@/overlay/Overlay";
@@ -316,8 +316,48 @@ function TorBrowserPage({ status }: { status?: TorStatus }) {
 }
 
 /** a private tab's start page, in your browser style */
+/** the private tab the way chromium (and comet) show it: a picture on the left, what private means on the right, and
+ * a card that third-party cookies are blocked. the picture is eywa's own: the comet as a cloud of dots */
+function CometPrivate() {
+  return (
+    <div className="cr-incog">
+      <div className="cr-incog-art" aria-hidden>
+        <ParticleComet size={420} color="245,245,245" />
+      </div>
+      <div className="cr-incog-text">
+        <h1>You've gone private</h1>
+        <p>Eywa won't save your browsing history, cookies or site data from this session on this device.</p>
+        <p>Going private doesn't make you invisible to the websites you visit, your network or trackers that don't rely on cookies. Your shields and privacy settings still apply.</p>
+        <ul>
+          <li>4how in the sidebar is off. It can't see the pages you open here.</li>
+          <li>Personal suggestions are off. Eywa doesn't look at your history and does nothing in the background for you.</li>
+        </ul>
+        <p>Eywa won't save:</p>
+        <ul>
+          <li>Your browsing history</li>
+          <li>Cookies and site data</li>
+          <li>Information entered in forms</li>
+        </ul>
+        <div className="cr-incog-card">
+          <p className="flex items-center gap-3 font-medium">
+            <L.EyeOff size={18} /> Third-party cookies are blocked
+          </p>
+          <p>
+            In private tabs, sites can't use third-party cookies. If a site that relies on them doesn't work, you can change this in{" "}
+            <button className="underline underline-offset-2" style={{ color: "#8ab4f8" }} onClick={() => invoke("tab_new", { url: "eywa://settings/privacy" })}>
+              privacy settings
+            </button>
+            .
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PrivateTab() {
   const skin = useSkin();
+  if (crLook()) return <CometPrivate />;
   if (skin === "brave") return <BravePrivate />;
   if (skin === "chrome") return <ChromePrivate />;
   if (skin === "edge") return <ChromePrivate edge />;

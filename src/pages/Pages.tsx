@@ -1,3 +1,4 @@
+import { CrIcon } from "../lib/crIcons";
 import { CometSky } from "@/lib/space";
 // our own pages, opened in tabs as eywa://<page>
 import { useEffect } from "react";
@@ -17,6 +18,12 @@ import { PlayerPage } from "./Player";
 import { WhatsNew } from "./WhatsNew";
 import { PdfPage } from "./Pdf";
 import { MediaPage } from "./Media";
+import { PasswordsPage } from "./Passwords";
+import { TaskManagerPage } from "./TaskManager";
+import { GpuPage } from "./Gpu";
+import { ReadingPage } from "./Reading";
+import { UrlsPage, VersionPage } from "./Version";
+import { FlagsPage } from "./Flags";
 
 export function Pages({ page }: { page: string }) {
   useEffect(() => {
@@ -25,6 +32,20 @@ export function Pages({ page }: { page: string }) {
   switch (page) {
     case "history":
       return <HistoryPage />;
+    case "gpu":
+      return <GpuPage />;
+    case "reading":
+      return <ReadingPage />;
+    case "version":
+      return <VersionPage />;
+    case "urls":
+      return <UrlsPage />;
+    case "flags":
+      return <FlagsPage />;
+    case "taskmanager":
+      return <TaskManagerPage />;
+    case "passwords":
+      return <PasswordsPage />;
     case "bookmarks":
       return <BookmarksPage />;
     case "downloads":
@@ -53,10 +74,11 @@ export function Pages({ page }: { page: string }) {
 }
 
 const LIBRARY = [
-  { id: "history", name: "History", icon: L.History },
-  { id: "bookmarks", name: "Bookmarks", icon: L.Bookmark },
-  { id: "downloads", name: "Downloads", icon: L.Download },
-  { id: "shields", name: "Shields", icon: L.ShieldCheck },
+  { id: "history", name: "History", icon: "history" },
+  { id: "bookmarks", name: "Bookmarks", icon: "bookmark" },
+  { id: "downloads", name: "Downloads", icon: "download" },
+  { id: "reading", name: "Reading list", icon: "star" },
+  { id: "shields", name: "Shields", icon: "shield" },
 ] as const;
 
 /** the frame for history, bookmarks, downloads and shields: comet style, a bar on top with the title and a search,
@@ -91,12 +113,12 @@ export function PageShell({ title, sub, right, children, search }: { title: stri
         <nav className="sticky top-[64px] h-[calc(100vh-64px)] w-[270px] shrink-0 px-3 py-4">
           {LIBRARY.map((x) => (
             <button key={x.id} onClick={() => invoke("go", { input: `eywa://${x.id}` })} className={`row mb-0.5 w-full text-left text-[14px] ${here === x.id ? "sel font-semibold" : ""}`} style={here === x.id ? { color: "var(--accent)" } : undefined}>
-              <x.icon size={18} strokeWidth={1.75} /> {x.name}
+              <CrIcon name={x.icon} size={20} /> {x.name}
             </button>
           ))}
           <div className="mx-3 my-3 h-px" style={{ background: "var(--line)" }} />
           <button onClick={() => invoke("go", { input: "eywa://settings" })} className="row mb-0.5 w-full text-left text-[14px]">
-            <L.Settings size={18} strokeWidth={1.75} /> Settings
+            <CrIcon name="settings" size={20} /> Settings
           </button>
         </nav>
         <main className="min-w-0 flex-1 px-10 pb-24 pt-8">

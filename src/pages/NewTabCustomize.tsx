@@ -5,7 +5,7 @@ import * as L from "lucide-react";
 import { SEARCH_ENGINES, type Settings } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { customOf, type Custom } from "@/lib/custom";
-import { background, NT_LAYOUTS, setLook, setWallpaper, THEMES, useLook, useWallpaper, type NtLayout } from "@/lib/themes";
+import { background, NT_LAYOUTS, PICKER_IDS, setLook, setWallpaper, THEMES, useLook, useWallpaper, type NtLayout } from "@/lib/themes";
 import { Switch } from "@/lib/ui";
 import { defaultFeeds, MiniNewTab } from "./NewTab";
 
@@ -124,7 +124,7 @@ function Backgrounds() {
   const isColor = !!wall?.startsWith("css:#");
   const isGradient = !!wall?.startsWith("css:") && !isColor && !plain;
   const isPhoto = !!wall && !wall.startsWith("css:");
-  const pictures = THEMES.filter((t) => !t.skin && (t.art === "comet" || /url\(|gradient/.test(background(t, null).css)));
+  const pictures = THEMES.filter((t) => PICKER_IDS.has(t.id) && !t.skin && (t.art === "comet" || /url\(|gradient/.test(background(t, null).css)));
 
   if (sub) {
     const items =

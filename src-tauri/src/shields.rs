@@ -15,38 +15,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-/// the lists brave uses by default (easylist, easyprivacy, ublock's lists, peter lowe's, brave's unbreak list).
-/// all public, downloaded straight from their authors
-const LISTS: &[(&str, &str)] = &[
-    ("EasyList", "https://easylist.to/easylist/easylist.txt"),
-    ("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt"),
-    ("uBlock filters", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt"),
-    ("uBlock privacy", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt"),
-    ("uBlock badware", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt"),
-    ("uBlock unbreak", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt"),
-    ("uBlock quick fixes", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt"),
-    // ublock moves newer rules into yearly files (youtube's live there)
-    ("uBlock filters 2025", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2025.txt"),
-    ("uBlock filters 2026", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2026.txt"),
-    ("Peter Lowe", "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=0&mimetype=plaintext"),
-    ("Brave unbreak", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt"),
-];
-/// more of what brave and ublock have on the "aggressive" level
-const AGGRESSIVE_LISTS: &[(&str, &str)] = &[
-    ("AdGuard Base", "https://filters.adtidy.org/extension/ublock/filters/2_without_easylist.txt"),
-    ("AdGuard Tracking Protection", "https://filters.adtidy.org/extension/ublock/filters/3.txt"),
-    ("AdGuard URL Tracking", "https://filters.adtidy.org/extension/ublock/filters/17.txt"),
-    ("uBlock resource abuse", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt"),
-    ("Online Malicious URL Blocklist", "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-ag-online.txt"),
-    ("Phishing URL Blocklist", "https://malware-filter.gitlab.io/malware-filter/phishing-filter-ag.txt"),
-];
-/// share buttons and embeds that follow you from site to site
-const SOCIAL_LISTS: &[(&str, &str)] = &[("Fanboy Social", "https://easylist.to/easylist/fanboy-social.txt")];
-/// "open in app", newsletter boxes, chat bubbles, notification asks
-const ANNOYANCE_LISTS: &[(&str, &str)] = &[
-    ("uBlock annoyances", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-others.txt"),
-    ("Fanboy Annoyances", "https://secure.fanboy.co.nz/fanboy-annoyance.txt"),
-];
+include!("shield_lists.rs");
+
 /// which extra lists are in (from the settings). the engine cache is per combination
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Lists {
@@ -63,36 +33,6 @@ impl Lists {
         [(self.cookies, 'c'), (self.aggressive, 'a'), (self.social, 's'), (self.annoyances, 'n')].iter().filter(|(on, _)| *on).map(|(_, c)| *c).collect()
     }
 }
-/// against "we use cookies" popups (on when "block cookie banners" is on)
-const COOKIE_LISTS: &[(&str, &str)] = &[
-    ("EasyList Cookie", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"),
-    ("uBlock cookie notices", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt"),
-];
-/// brave's scriptlets (small scripts that remove ads that can't be blocked by url, e.g. on video sites)
-const RESOURCES: &str = "https://raw.githubusercontent.com/brave/adblock-resources/master/dist/resources.json";
-/// eywa's own few rules on top: ad servers of video / music sites, and youtube's ad fields emptied before the
-/// player reads them (brave's scriptlets, in the syntax adblock-rust understands)
-const EYWA_RULES: &str = r#"
-||pubads.g.doubleclick.net^
-||googleads.g.doubleclick.net^
-||securepubads.g.doubleclick.net^
-||imasdk.googleapis.com/js/sdkloader/ima3.js$domain=~youtube.com
-||youtube.com/api/stats/ads^
-||youtube.com/pagead/
-||youtube.com/get_midroll_
-||spclient.wg.spotify.com/ads/
-||spclient.wg.spotify.com/ad-logic/
-youtube.com##+js(set-constant, ytInitialPlayerResponse.playerAds, undefined)
-youtube.com##+js(set-constant, ytInitialPlayerResponse.adPlacements, undefined)
-youtube.com##+js(set-constant, ytInitialPlayerResponse.adSlots, undefined)
-youtube.com##+js(json-prune, playerResponse.adPlacements playerResponse.playerAds playerResponse.adSlots adPlacements playerAds adSlots)
-youtube.com###player-ads
-youtube.com##ytd-ad-slot-renderer
-youtube.com##ytd-in-feed-ad-layout-renderer
-youtube.com##ytd-banner-promo-renderer
-youtube.com##ytd-promoted-sparkles-web-renderer
-youtube.com##.ytd-merch-shelf-renderer
-"#;
 
 /// sites whose scriptlets must run before the page's own scripts (they read their ad settings right away).
 /// these get their scriptlets at document start instead of after loading
@@ -159,7 +99,9 @@ pub fn start(dir: PathBuf, lists: Lists) {
         if let Some((n, t)) = fs::read(&info_file).ok().and_then(|b| serde_json::from_slice::<(usize, u64)>(&b).ok()) {
             *INFO.write() = (n, t);
         }
-        if fresh && ENGINE.read().is_some() {
+        // linux: the rules for webkit come from the same lists (made on the first start after this update)
+        let webkit_ok = !cfg!(target_os = "linux") || webkit_rules_file(&dir).exists();
+        if fresh && webkit_ok && ENGINE.read().is_some() {
             return;
         }
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
@@ -176,6 +118,8 @@ pub async fn refresh(dir: &Path, lists: Lists) -> Result<(), String> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(40)).user_agent("eywa-browser").build().map_err(|e| e.to_string())?;
     let mut set = FilterSet::new(false);
     let mut count = 0usize;
+    #[allow(unused_mut)]
+    let mut texts: Vec<String> = Vec::new();
     let pick = |on: bool, l: &'static [(&'static str, &'static str)]| if on { l } else { &[][..] };
     let all = LISTS.iter().chain(pick(lists.cookies, COOKIE_LISTS)).chain(pick(lists.aggressive, AGGRESSIVE_LISTS)).chain(pick(lists.social, SOCIAL_LISTS)).chain(pick(lists.annoyances, ANNOYANCE_LISTS));
     for (name, url) in all {
@@ -183,6 +127,9 @@ pub async fn refresh(dir: &Path, lists: Lists) -> Result<(), String> {
             Ok(r) => match r.text().await {
                 Ok(text) => {
                     count += text.lines().count();
+                    if cfg!(target_os = "linux") {
+                        texts.push(text.clone());
+                    }
                     set.add_filter_list(text, Default::default());
                 }
                 Err(e) => eprintln!("shields: {name}: {e}"),
@@ -219,7 +166,53 @@ pub async fn refresh(dir: &Path, lists: Lists) -> Result<(), String> {
     *INFO.write() = (count, now);
     let _ = fs::write(dir.join("shields").join("info.json"), serde_json::to_vec(&(count, now)).unwrap_or_default());
     *ENGINE.write() = Some(Arc::new(engine));
+    #[cfg(target_os = "linux")]
+    {
+        write_webkit_rules(dir, texts);
+        if let Some(f) = ON_REFRESH.get() {
+            f();
+        }
+    }
     Ok(())
+}
+
+/// linux: told when new rules are ready (every tab gets them)
+#[cfg(target_os = "linux")]
+pub static ON_REFRESH: once_cell::sync::OnceCell<Box<dyn Fn() + Send + Sync>> = once_cell::sync::OnceCell::new();
+
+#[allow(dead_code)]
+pub fn webkit_rules_file(dir: &Path) -> PathBuf {
+    dir.join("shields").join("webkit.json")
+}
+
+/// linux: the network rules of the lists as webkit content rules (webkit blocks with those itself, before a request
+/// leaves). webkit takes up to ~150k rules: the block rules are cut there, every exception is kept
+#[cfg(target_os = "linux")]
+fn write_webkit_rules(dir: &Path, texts: Vec<String>) {
+    use adblock::content_blocking::{CbRule, CbType};
+    let mut set = FilterSet::new(true);
+    for t in texts {
+        set.add_filter_list(t, Default::default());
+    }
+    set.add_filter_list(EYWA_RULES.to_string(), Default::default());
+    let Ok((rules, _)) = set.into_content_blocking() else { return };
+    let (mut block, keep): (Vec<CbRule>, Vec<CbRule>) = rules.into_iter().filter(|r| !matches!(r.action.typ, CbType::CssDisplayNone)).partition(|r| matches!(r.action.typ, CbType::Block | CbType::BlockCookies));
+    block.truncate(140_000usize.saturating_sub(keep.len()));
+    block.extend(keep);
+    if let Ok(json) = serde_json::to_vec(&block) {
+        let _ = fs::write(webkit_rules_file(dir), json);
+    }
+}
+
+/// the rules with the sites shields are switched off on (nothing is blocked on those pages)
+#[cfg(target_os = "linux")]
+pub fn webkit_rules_with_off(file: &Path, off: &[String]) -> Option<String> {
+    let mut rules: Vec<serde_json::Value> = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    let sites: Vec<String> = off.iter().filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c))).map(|s| format!("*{s}")).collect();
+    if !sites.is_empty() {
+        rules.push(serde_json::json!({ "trigger": { "url-filter": ".*", "if-domain": sites }, "action": { "type": "ignore-previous-rules" } }));
+    }
+    serde_json::to_string(&rules).ok()
 }
 
 fn engine() -> Option<Arc<Engine>> {

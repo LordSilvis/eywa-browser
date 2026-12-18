@@ -6,13 +6,14 @@ import { ArrowRight, Check, ShieldCheck, ClockCounterClockwise, Lightning, Sun, 
 import { invoke, SEARCH_ENGINES } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { LAYOUTS } from "@/lib/layouts";
-import { background, themeById, THEMES, useTheme } from "@/lib/themes";
+import { background, PICKER, themeById, THEMES, useTheme } from "@/lib/themes";
 import { ImportFrom } from "./ImportFrom";
 import { lookLike } from "@/lib/looklike";
 import { CometMark, Favicon, Switch } from "@/lib/ui";
 import { AVATARS, AvatarArt } from "@/lib/avatars";
 
-const PICKS = ["comet", "nova", "eywa", "midnight", "graphite", "paper", "sand", "aurora", "sunset", "sakura", "xp", "seven", "w98", "blockworld", "classic06"];
+// the looks offered on the welcome page: comet's themes first, then windows and minecraft
+const PICKS = PICKER.flatMap((g) => g.ids);
 const STEPS = ["Hello", "Import", "You", "Search", "Default", "Last"];
 
 /** the dark teal sky of every step: soft light, film grain, three thin orbit lines (teal, red, gold) */

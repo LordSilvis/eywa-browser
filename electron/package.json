@@ -1,0 +1,112 @@
+{
+  "name": "eywa-chromium",
+  "private": true,
+  "version": "0.11.3-beta.17",
+  "description": "Eywa Chromium (beta)",
+  "main": "main/index.js",
+  "scripts": {
+    "ui": "cd .. && npx vite build --outDir electron/app --emptyOutDir",
+    "start": "electron .",
+    "dev": "EYWA_DEV=1 electron .",
+    "pagejs": "python3 tools/pagejs.py",
+    "dist:win": "npm run ui && (node native/build.js || echo eywa-native skipped: shields use the js blocker) && electron-builder --win nsis --x64",
+    "dist:linux": "npm run ui && (node native/build.js || echo eywa-native skipped: shields use the js blocker) && electron-builder --linux AppImage --x64",
+    "native": "node native/build.js"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3",
+    "adm-zip": "^0.6.1",
+    "electron-chrome-extensions": "^4.10.0",
+    "electron-chrome-web-store": "^0.13.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.1",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Eywa (eywa.lol)",
+  "homepage": "https://eywa.lol",
+  "build": {
+    "appId": "lol.eywa.chromium",
+    "productName": "Eywa Chromium",
+    "copyright": "© 2026 Eywa (eywa.lol)",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main/**",
+      "app/**",
+      "assets/**",
+      "native/eywa-native.node",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "de"
+    ],
+    "protocols": [
+      {
+        "name": "Web",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "executableName": "eywa-chromium",
+      "artifactName": "Eywa-Chromium-Beta-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Eywa Chromium",
+      "installerLanguages": [
+        "en_US",
+        "de_DE"
+      ],
+      "include": "build/installer.nsh"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png",
+      "category": "Network;WebBrowser",
+      "executableName": "eywa-chromium",
+      "artifactName": "Eywa-Chromium-Beta-${version}-${arch}.${ext}",
+      "mimeTypes": [
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html"
+      ],
+      "desktop": {
+        "entry": {
+          "Name": "Eywa Chromium",
+          "Comment": "Eywa browser",
+          "StartupWMClass": "Eywa"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://eywa.lol/api/browser/electron/${os}"
+      }
+    ],
+    "asarUnpack": [
+      "native/*.node"
+    ]
+  },
+  "desktopName": "eywa-chromium.desktop",
+  "repository": "https://github.com/lordsilvis/eywa-browser",
+  "overrides": {
+    "adm-zip": "^0.6.1",
+    "tar": "^8.1.9"
+  }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "eywa-native"
+version = "0.1.0"
+edition = "2021"
+description = "Eywa Chromium's native part: Eywa's Rust code (adblock-rust shields) for the Electron beta"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# the same engine and features as eywa (src-tauri), so both browsers block the same way
+adblock = { version = "0.13", default-features = false, features = ["full-regex-handling", "embedded-domain-resolver"] }
+napi = { version = "3", default-features = false, features = ["napi4"] }
+napi-derive = "3"
+parking_lot = "0.12"
+serde_json = "1"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

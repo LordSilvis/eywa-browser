@@ -1,7 +1,8 @@
 // the new tab page: the theme's picture, shields stats, clock, search and your most used sites.
 // a private tab gets its own page saying what private means
+import { CometSky, type SkyMood } from "@/lib/space";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Detective, DotsThree, Gear, MagnifyingGlass, PaintBrush, Plus } from "@phosphor-icons/react";
+import { ArrowUp, Detective, DotsThree, Gear, MagnifyingGlass, PaintBrush, Plus } from "@phosphor-icons/react";
 import { Modal } from "./Account";
 import { hostOf, invoke, SEARCH_ENGINES, type Bookmark, type HistoryItem, type Settings, type Tab } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
@@ -197,7 +198,9 @@ function NormalTab({ preview }: { preview?: NtLayout }) {
   const [tv, tu] = duration(stats?.seconds ?? 0);
   // the comet theme: stars, planets and shooting stars moving behind everything
   const sky = !!theme.sky && !wall && !look.bg;
-  const props = { sites, stats, engine, bgCss: bg.css, version, custom, sky };
+  // comet's themes: the installer's sky behind the new tab (not over your own picture)
+  const installer = !wall && !look.bg ? theme.installer : undefined;
+  const props = { sites, stats, engine, bgCss: bg.css, version, custom, sky, installer };
 
   // a layout from another theme gets that theme's look for its own buttons and boxes
   const wrap = (skin: string, el: React.ReactNode) => (theme.skin === skin ? el : <div data-skin={skin}>{el}</div>);
@@ -329,7 +332,7 @@ function Stat({ value, unit, label, color }: { value: string; unit: string; labe
   );
 }
 
-type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string; custom?: boolean; sky?: boolean };
+type SkinProps = { sites: { url: string; title: string }[]; stats: Stats | null; engine: string; bgCss: string; version: string; custom?: boolean; sky?: boolean; installer?: SkyMood };
 
 const SPLASHES = ["Now with tabs!", "Made in Rust!", "Ads not included!", "Shields up!", "Also try eywa.lol!", "Comet powered!", "Zero trackers!", "100% blocky!", "Blocks ads, not fun!", "Tabs in every direction!"];
 
@@ -349,7 +352,7 @@ const MODES = [
 ] as const;
 
 /** a launch pad: the wordmark, one big search card with modes, your sites as pills underneath */
-function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps & { pixelated: boolean; google: boolean }) {
+function LaunchTab({ sky, installer, sites, engine, bgCss, pixelated, google }: SkinProps & { pixelated: boolean; google: boolean }) {
   const [q, setQ] = useState("");
   const [mode, setMode] = useState<(typeof MODES)[number]["k"] | "4how">("all");
   const input = useRef<HTMLTextAreaElement>(null);
@@ -367,6 +370,7 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
   return (
     <div className="relative h-screen overflow-hidden text-fg">
       <div className={`absolute inset-0 ${pixelated ? "pixelated" : ""}`} style={{ background: bgCss }} />
+      {installer && <CometSky mood={installer} />}
       <ChristmasGround />
       {sky && <Sky />}
       <div className="launch-dim absolute inset-0" />
@@ -398,34 +402,46 @@ function LaunchTab({ sky, sites, engine, bgCss, pixelated, google }: SkinProps &
             spellCheck={false}
             className="w-full resize-none bg-transparent px-2 pt-1 text-[16px] text-fg outline-none placeholder:text-fg/45"
           />
-          <div className="mt-1 flex items-center gap-1">
-            {google &&
-              MODES.map((m) => (
-                <button key={m.k} type="button" onClick={() => setMode(m.k)} className={`h-8 rounded-full px-3 text-[12.5px] transition-colors ${mode === m.k ? "font-semibold" : "text-fg/55 hover:bg-fg/[0.06]"}`} style={mode === m.k ? { background: "color-mix(in srgb, var(--accent) 22%, transparent)", color: "var(--accent)" } : undefined}>
-                  {m.l}
-                </button>
-              ))}
-            <button type="button" onClick={() => setMode(mode === "4how" ? "all" : "4how")} className={`flex h-8 items-center gap-1.5 rounded-full pl-1.5 pr-3 text-[12.5px] transition-colors ${mode === "4how" ? "font-semibold" : "text-fg/55 hover:bg-fg/[0.06]"}`} style={mode === "4how" ? { background: "color-mix(in srgb, var(--accent) 22%, transparent)", color: "var(--accent)" } : undefined}>
-              <FourhowMark size={17} /> Ask 4how
-            </button>
+          <div className="mt-1 flex items-center gap-3">
+            {/* comet's switch: search the web or ask the assistant. what you search for only shows while searching */}
+            <div className="nt-seg flex h-9 items-center rounded-full p-[3px]">
+              <button type="button" onClick={() => setMode("all")} className={`nt-seg-b flex h-full items-center gap-1.5 rounded-full px-3 text-[12.5px] ${mode !== "4how" ? "on" : ""}`}>
+                <MagnifyingGlass size={14} weight="bold" /> Search
+              </button>
+              <button type="button" onClick={() => setMode("4how")} className={`nt-seg-b flex h-full items-center gap-1.5 rounded-full pl-1.5 pr-3 text-[12.5px] ${mode === "4how" ? "on" : ""}`}>
+                <FourhowMark size={17} /> 4how
+              </button>
+            </div>
+            {google && mode !== "4how" && (
+              <div className="flex items-center gap-3 text-[12.5px]">
+                {MODES.map((m) => (
+                  <button key={m.k} type="button" onClick={() => setMode(m.k)} className={`nt-kind ${mode === m.k ? "on" : ""}`}>
+                    {m.l}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex-1" />
             <button type="submit" disabled={!q.trim()} className="grid h-9 w-9 place-items-center rounded-full transition-opacity disabled:opacity-40" style={{ background: "var(--accent)", color: "var(--page)" }} title="Search">
-              <MagnifyingGlass size={17} weight="bold" />
+              {mode === "4how" ? <ArrowUp size={17} weight="bold" /> : <MagnifyingGlass size={17} weight="bold" />}
             </button>
           </div>
         </form>
+        {/* the shortcuts as comet does them: a glass tile with the site's icon, its name under it */}
         {sites.length > 0 && (
-          <div className="welcome-rise mt-7 flex max-w-[760px] flex-wrap justify-center gap-2" style={{ animationDelay: "0.16s" }}>
-            {sites.map((s) => (
+          <div className="welcome-rise mt-9 flex max-w-[760px] flex-wrap justify-center gap-x-3 gap-y-4" style={{ animationDelay: "0.16s" }}>
+            {sites.slice(0, 8).map((s) => (
               <button
                 key={s.url}
                 title={s.url}
                 onClick={(e) => (e.ctrlKey ? invoke("tab_new", { url: s.url, background: true }) : invoke("go", { input: s.url }))}
-                className="tile flex h-9 items-center gap-2 rounded-full border px-3.5 text-[13px] backdrop-blur-md"
-                style={{ background: "color-mix(in srgb, var(--panel) 70%, transparent)", borderColor: "rgb(var(--fg) / 0.1)" }}
+                onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: s.url, background: true })}
+                className="nt-tile group flex w-[78px] flex-col items-center gap-2"
               >
-                <Favicon url={s.url} size={16} />
-                <span className="max-w-[120px] truncate">{s.title || hostOf(s.url)}</span>
+                <span className="nt-tile-ic grid h-[52px] w-[52px] place-items-center rounded-[16px]">
+                  <Favicon url={s.url} size={24} />
+                </span>
+                <span className="max-w-full truncate px-0.5 text-[12px] text-fg/70 group-hover:text-fg">{s.title || hostOf(s.url)}</span>
               </button>
             ))}
           </div>

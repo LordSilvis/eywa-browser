@@ -7942,3 +7942,211 @@ html:not([data-scheme="light"]) .lib-head {
     opacity: 0.35;
   }
 }
+
+/* comet's library pages: the lists stand free on the sky, no box around them. a row lights up softly on hover */
+.lib-page .card { background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+.lib-page .card .row { border-radius: 12px; transition: background .15s; }
+.lib-page .card .row:hover { background: rgb(var(--fg) / 0.05); }
+.lib-page h2 { letter-spacing: .01em; }
+/* the player on the sky: its own glow stays, the flat page colour goes */
+.player { background: radial-gradient(60% 50% at 70% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%), var(--strip) !important; }
+.player > :not(.comet-sky):not(.player-glow):not([class*="absolute"]):not([class*="fixed"]) { position: relative; }
+
+/* the new tab in comet's look: a search | 4how switch, plain words for what to search, glass icon tiles */
+.nt-seg { background: rgb(var(--fg) / 0.06); }
+.nt-seg-b { color: rgb(var(--fg) / 0.55); transition: background .15s, color .15s; }
+.nt-seg-b:hover { color: rgb(var(--fg) / 0.85); }
+.nt-seg-b.on { background: color-mix(in srgb, var(--panel) 70%, rgb(var(--fg) / 0.12)); color: rgb(var(--fg)); box-shadow: 0 1px 0 rgb(255 255 255 / .06) inset, 0 4px 12px -6px rgb(0 0 0 / .6); }
+.nt-kind { color: rgb(var(--fg) / 0.45); transition: color .15s; position: relative; }
+.nt-kind:hover { color: rgb(var(--fg) / 0.8); }
+.nt-kind.on { color: var(--accent); }
+.nt-tile-ic { background: color-mix(in srgb, var(--panel) 58%, transparent); border: 1px solid rgb(var(--fg) / 0.08); backdrop-filter: blur(14px); box-shadow: 0 10px 26px -14px rgb(0 0 0 / .8); transition: transform .2s cubic-bezier(.2,.8,.2,1), background .2s, border-color .2s; }
+.nt-tile:hover .nt-tile-ic { transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 40%, rgb(var(--fg) / 0.1)); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+html[data-lite] .nt-tile-ic { backdrop-filter: none; }
+
+/* comet's default-browser bar: dark, centred, one solid teal button */
+.default-bar { background: var(--strip) !important; border-bottom: 1px solid rgb(var(--fg) / 0.07); }
+.default-go { background: var(--accent); color: var(--page); transition: filter .15s, transform .15s; }
+.default-go:hover { filter: brightness(1.08); }
+.default-go:active { transform: scale(.97); }
+
+/* comet's address bar: no box of its own, it lies flat in the toolbar and only shows a soft field on hover,
+   and a clear one while you type. the eywa look and the comet look both do it */
+html:is([data-style="eywa"], [data-style="comet"]) .omni { background: transparent; border-color: transparent; border-radius: 10px; transition: background .18s, border-color .18s, box-shadow .18s; }
+html:is([data-style="eywa"], [data-style="comet"]) .omni:hover { background: rgb(var(--fg) / 0.045); border-color: transparent; }
+html:is([data-style="eywa"], [data-style="comet"]) .omni.focus { background: var(--field); border-color: rgb(var(--fg) / 0.12); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+/* toolbar buttons: comet's soft rounded squares, a quick press */
+html:is([data-style="eywa"], [data-style="comet"]) .ib { border-radius: 9px; transition: background .15s, transform .12s; }
+html:is([data-style="eywa"], [data-style="comet"]) .ib:active { transform: scale(.92); }
+html:not([data-skin]):is([data-style="eywa"], [data-style="comet"]) .omni:not(.focus) { border-color: transparent; }
+html:not([data-skin]):is([data-style="eywa"], [data-style="comet"]) .omni:not(.focus):hover { background: rgb(var(--fg) / 0.05); }
+
+/* the side panel's drag edge: invisible until you're on it, then a thin accent line */
+.panel-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background .15s; }
+.panel-edge:hover::after, .panel-edge.on::after { background: var(--accent); }
+
+/* settings like comet's: the column sits in the middle of the window (under the search), the title and its line
+   centred above it, the list on the left roomier with the chosen one in accent colour on a soft box, no side bar */
+@media (min-width: 1240px) {
+  .settings-nav + main { padding-right: calc(270px + 2.5rem); }
+}
+.settings-intro { text-align: center; margin-bottom: 26px; }
+.settings-intro p { max-width: 520px; margin-left: auto; margin-right: auto; }
+.settings-nav .nav-item { height: 42px !important; font-size: 15px !important; gap: 14px !important; border-radius: 10px !important; }
+.settings-nav .nav-item.sel { color: var(--accent) !important; background: rgb(var(--fg) / 0.06) !important; }
+.settings-nav .nav-item.sel svg { color: var(--accent) !important; }
+.settings-nav .nav-item.sel::before { display: none !important; }
+.settings-head { background: color-mix(in srgb, var(--strip) 70%, transparent); backdrop-filter: blur(12px); }
+html[data-lite] .settings-head { backdrop-filter: none; background: var(--strip); }
+
+/* comet's tooltip bubble */
+.pop[data-kind="tip"] { border-radius: 10px !important; background: color-mix(in srgb, var(--panel) 92%, white 4%) !important; box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.1), 0 10px 26px -10px rgb(0 0 0 / .7) !important; animation: tip-in .14s ease-out both !important; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(-3px); } }
+
+/* the media popup: comet's cards, a soft cover, one round play button in the accent colour */
+.media-card { background: rgb(var(--fg) / 0.045); box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.06); }
+.media-art { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 35%, #1a1d1f), #121416); box-shadow: 0 8px 20px -10px rgb(0 0 0 / .7); }
+.media-play { background: var(--accent); color: var(--page); transition: transform .12s, filter .15s; }
+.media-play:hover { filter: brightness(1.08); }
+.media-play:active { transform: scale(.93); }
+.media-bar { background: rgb(var(--fg) / 0.12); }
+.media-boost { accent-color: var(--accent); height: 4px; }
+/* the media button breathes softly in the accent colour while something plays */
+.ib.media-on { color: var(--accent); }
+
+/* chrome's page dialog + permission question, comet's glass: buttons on the right (dialog), three answers stacked
+   (permission). teal for the main answer like comet */
+.cdlg-go,
+.cdlg-no {
+  height: 34px;
+  min-width: 76px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.cdlg-go {
+  color: #04211f;
+  background: var(--accent);
+}
+.cdlg-go:hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.cdlg-go:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.cdlg-no {
+  color: var(--accent);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.cdlg-no:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.cperm-ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  flex-shrink: 0;
+}
+.cperm-btn {
+  height: 36px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.cperm-btn:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* ── comet's own pages: chromium's settings / extensions / history pages in comet's colours. flat dark grey, no
+   sky, cards a step lighter without borders, the open section in teal, a thin line under the top bar ── */
+html[data-engine="chromium"] :is(.settings-page, .lib-page) {
+  --cm-bg: #1f2020;
+  --cm-card: #282929;
+  --cm-line: rgba(255, 255, 255, 0.075);
+  background: var(--cm-bg) !important;
+}
+html[data-engine="chromium"] :is(.settings-page, .lib-page) :is(.comet-sky-faint, .settings-glow) {
+  display: none !important;
+}
+html[data-engine="chromium"] :is(.settings-head, .lib-head, .xp-head) {
+  background: var(--cm-bg) !important;
+  backdrop-filter: none !important;
+  border-bottom: 1px solid var(--cm-line) !important;
+  border-color: var(--cm-line) !important;
+}
+html[data-engine="chromium"] :is(.settings-head, .lib-head, .xp-head) label:has(> input:not([type="checkbox"])) {
+  background: #2a2b2b !important;
+  border-radius: 999px !important;
+  --tw-ring-color: transparent;
+  box-shadow: none !important;
+}
+html[data-engine="chromium"] .settings-page .card {
+  background: var(--cm-card) !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+html[data-engine="chromium"] .settings-page .card.divide-y > * + * {
+  border-color: var(--cm-line) !important;
+}
+html[data-engine="chromium"] .settings-page .card .row,
+html[data-engine="chromium"] .settings-page .card > .row {
+  border-radius: 0;
+}
+/* no big intro: the section's own headings are the titles, like chrome's */
+html[data-engine="chromium"] .settings-intro {
+  display: none;
+}
+html[data-engine="chromium"] .settings-intro h1 {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0;
+  background: none;
+  color: rgb(var(--fg));
+}
+html[data-engine="chromium"] .settings-intro p {
+  display: none;
+}
+/* the list on the left: chrome's rows, the open one teal on a soft grey */
+html[data-engine="chromium"] :is(.settings-nav .nav-item, .lib-page nav .row) {
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 400 !important;
+  color: rgb(var(--fg) / 0.82);
+}
+html[data-engine="chromium"] :is(.settings-nav .nav-item.sel, .lib-page nav .row.sel) {
+  color: var(--accent) !important;
+  background: rgba(255, 255, 255, 0.045) !important;
+}
+html[data-engine="chromium"] .settings-nav .nav-item.sel::before {
+  display: none;
+}
+html[data-engine="chromium"] :is(.settings-nav, .lib-page nav) {
+  border-right: 1px solid var(--cm-line);
+}
+html[data-engine="chromium"] :is(.settings-nav, .lib-page nav) .h-px {
+  background: var(--cm-line) !important;
+  margin-left: 0;
+  margin-right: 0;
+}
+html[data-engine="chromium"] .settings-body,
+html[data-engine="chromium"] .lib-page .page-in {
+  animation: none;
+}

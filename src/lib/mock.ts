@@ -307,6 +307,16 @@ export async function mock<T>(cmd: string, a: Record<string, unknown>): Promise<
         return { version: "0.10.39", os: "windows" };
       case "overlay_panel":
         return null;
+      case "media_list":
+        return [
+          { tab: 2, host: "youtube.com", tabTitle: "lofi beats to code to", favicon: null, muted: false, audible: true, boost: 1, info: { title: "lofi hip hop radio - beats to relax/study to", artist: "Lofi Girl", art: "", playing: true, t: 1834, d: 0, next: false, prev: false, video: true } },
+          { tab: 5, host: "soundcloud.com", tabTitle: "Kavkaz (Slowed)", favicon: null, muted: false, audible: false, boost: 1.6, info: { title: "Kavkaz (Slowed)", artist: "MC UN POCO ALTO", art: "", playing: false, t: 61, d: 187, next: true, prev: true, video: false } },
+        ];
+      case "media_act":
+      case "gpu_status":
+        return { state: "on", want: true, os: "windows" };
+      case "media_boost":
+        return null;
       case "overlay_open":
         fakeEmit("panel", { ...(a.panel as object), __rect: { x: a.x, y: a.y, w: a.w, h: a.h } });
         return null;

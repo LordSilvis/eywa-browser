@@ -1,22 +1,30 @@
 // what our right-click menu on a page shows (the frame uses it for the size, the popup layer draws it)
-export type PageTarget = { ui?: boolean; tab: number; x: number; y: number; kind: "page" | "image" | "video" | "audio" | "text"; link: string; src: string; selection: string; editable: boolean; page: string; translate?: string | null };
-export type MenuItem = { id: string; label: string; keys?: string } | "sep";
+export type PageTarget = { ui?: boolean; tab: number; x: number; y: number; kind: "page" | "image" | "video" | "audio" | "text"; link: string; src: string; selection: string; editable: boolean; page: string; translate?: string | null; misspelled?: string; suggestions?: string[]; px?: number; py?: number; canBack?: boolean; canForward?: boolean; chromium?: boolean };
+export type MenuItem = { id: string; label: string; keys?: string; off?: boolean } | "sep";
 
 export function pageMenu(t: PageTarget): MenuItem[] {
   const out: MenuItem[] = [];
   const sel = t.selection.trim();
+  // chromium's spell checker: its suggestions first, like chrome
+  if (t.editable && t.misspelled) {
+    for (const w of t.suggestions ?? []) out.push({ id: `spell:${w}`, label: w });
+    if (!(t.suggestions ?? []).length) out.push({ id: "spell-none", label: "No spelling suggestions" });
+    out.push({ id: "spell-add", label: "Add to dictionary" }, "sep");
+  }
   if (t.link) {
+    // chrome's order (open, save / copy), eywa's extras after
     out.push(
       { id: "link-tab", label: "Open link in new tab" },
-      { id: "link-glance", label: "Open link in Glance" },
-      { id: "link-private", label: "Open link in private tab" },
       { id: "link-private-window", label: "Open link in private window" },
+      { id: "link-private", label: "Open link in private tab" },
       { id: "link-tor", label: "Open link in private tab with Tor" },
+      { id: "link-glance", label: "Open link in Glance" },
       { id: "link-split", label: "Open link in split view" },
       "sep",
-      { id: "link-qr", label: "QR code for this link" },
       { id: "link-save", label: "Save link as…" },
       { id: "link-copy", label: "Copy link address" },
+      { id: "link-qr", label: "Create QR code for this link" },
+      "sep",
       { id: "ask-link", label: "Summarize link with 4how" },
       "sep",
     );
@@ -29,6 +37,7 @@ export function pageMenu(t: PageTarget): MenuItem[] {
     if (t.kind === "image") out.push({ id: "img-copy", label: "Copy image" });
     if (web) out.push({ id: "src-copy", label: `Copy ${what} address` });
     if (t.kind === "image" && web) out.push({ id: "img-lens", label: "Search image with Google Lens" });
+    if (t.kind === "video") out.push({ id: "pip", label: "Picture in picture" });
     out.push("sep");
   }
   if (t.editable) {
@@ -51,14 +60,34 @@ export function pageMenu(t: PageTarget): MenuItem[] {
     out.push({ id: "copy", label: "Copy", keys: "Ctrl+C" }, { id: "search", label: `Search for “${short}”` }, { id: "ask-sel", label: "Ask 4how about this" }, { id: "ask-explain", label: "Explain with 4how" }, "sep");
   }
   if (!t.link && !t.src && !sel && !t.editable) {
-    out.push({ id: "back", label: "Back", keys: "Alt+←" }, { id: "forward", label: "Forward", keys: "Alt+→" }, { id: "reload", label: "Reload", keys: "Ctrl+R" }, "sep", { id: "ask-page", label: "Summarize page with 4how" }, { id: "reader", label: "Reader mode" }, { id: "split", label: "Split view" }, { id: "page-qr", label: "QR code for this page" }, ...(t.translate && /^https?:/.test(t.page) ? [{ id: "translate", label: `Translate to ${langName(t.translate)}` }] : []), { id: "shot", label: "Screenshot of the page", keys: "Ctrl+Shift+S" }, { id: "print", label: "Print…", keys: "Ctrl+P" }, "sep");
+    // chromium's page menu: back / forward / reload, save / print, qr / translate, then eywa's: 4how, reader, split.
+    // eywa chromium: like chromium's (back / forward greyed out when they go nowhere, view page source)
+    out.push(
+      { id: "back", label: "Back", keys: "Alt+Left arrow", off: t.canBack === false },
+      { id: "forward", label: "Forward", keys: "Alt+Right arrow", off: t.canForward === false },
+      { id: "reload", label: "Reload", keys: "Ctrl+R" },
+      "sep",
+      { id: "page-save", label: "Save as…", keys: "Ctrl+S" },
+      { id: "print", label: "Print…", keys: "Ctrl+P" },
+      ...(t.chromium ? [] : [{ id: "shot", label: "Screenshot", keys: "Ctrl+Shift+S" }]),
+      { id: "page-qr", label: "Create QR code for this page" },
+      ...(t.translate && /^https?:/.test(t.page) ? [{ id: "translate", label: `Translate to ${langName(t.translate)}` }] : []),
+      "sep",
+      { id: "ask-page", label: "Summarize page with 4how" },
+      { id: "reader", label: "Reader mode" },
+      { id: "split", label: "Split view" },
+      "sep",
+    );
+    if (t.chromium && /^https?:/.test(t.page)) out.push({ id: "view-source", label: "View page source", keys: "Ctrl+U" });
   }
-  out.push({ id: "inspect", label: "Inspect", keys: "F12" });
+  out.push({ id: "inspect", label: "Inspect", keys: t.chromium ? "" : "F12" });
   return out;
 }
 
 export function menuHeight(items: MenuItem[]) {
-  return 12 + items.reduce((h, i) => h + (i === "sep" ? 9 : 32), 0);
+  // eywa chromium draws chromium's taller rows (chromium.css)
+  const cr = typeof document !== "undefined" && document.documentElement.dataset.engine === "chromium";
+  return (cr ? 18 : 12) + items.reduce((h, i) => h + (i === "sep" ? (cr ? 17 : 9) : cr ? 36 : 32), 0);
 }
 
 /** languages websites can be asked for / pages translated into (code, name in english, name in itself) */

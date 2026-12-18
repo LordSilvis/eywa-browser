@@ -4,10 +4,15 @@ import { CometSky } from "@/lib/space";
 import { IPuzzle } from "@/lib/icons";
 import { useEffect, useState } from "react";
 import * as L from "lucide-react";
-import { invoke, on, type Extension } from "@/lib/api";
+import { crLook, invoke, on, type Extension } from "@/lib/api";
+import { CrExtensionsPage } from "./CrExtensions";
 import { CometMark, Switch } from "@/lib/ui";
 
 export function ExtensionsPage() {
+  return crLook() ? <CrExtensionsPage /> : <EywaExtensions />;
+}
+
+function EywaExtensions() {
   const [list, setList] = useState<Extension[] | null>(null);
   const [q, setQ] = useState("");
   const [view, setView] = useState<"mine" | "add" | "dev">("mine");

@@ -2,7 +2,8 @@
 // one feature at a time with a real picture of it, cards along the bottom, plays through on its own
 import { useEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
-import { invoke } from "@/lib/api";
+import { crLook, invoke } from "@/lib/api";
+import { CrIcon } from "@/lib/crIcons";
 import { CometMark } from "@/lib/ui";
 import { CometSky } from "@/lib/space";
 import { AvatarArt } from "@/lib/avatars";
@@ -317,22 +318,9 @@ const ALL_FEATURES: Feature[] = [
     title: ["The comet", "in a santa hat"],
     text: "Two Christmas app icons for the window, the taskbar and your shortcuts: the comet with a santa hat and lights along its tail, alone or on the night badge. Eywa also got a lot lighter: tab icons are shrunk before they reach the tab bar, so pages full of blocked ads don't slow the window down anymore.",
     steps: ["Open Settings → Themes and new tab.", "Under “App icon”, pick one from “Christmas”.", "The taskbar and your shortcuts change right away."],
-    tip: "Pair it with a Christmas theme for snow on the new tab.",
     try: { label: "Pick an icon", run: go("eywa://settings/appearance") },
     tint: ["#3a1820", "#0a0c14"],
     shot: "/whatsnew/xmasicon.jpg",
-    focus: "50% 40%",
-  },
-  {
-    id: "christmas",
-    card: "Christmas themes",
-    title: ["Snow on", "your new tab"],
-    text: "Four Christmas themes: Christmas Eve, Frost, Gingerbread and Candy Cane. A string of little stars hangs over the new tab, a Christmas tree made of a constellation draws itself in, a frosted planet rises at the bottom, the comet flies by with a red-gold-green tail and wears a santa hat everywhere in Eywa. Alt+F4 closes Eywa again, and a tab a page opens just to download a song or video saves it and closes.",
-    steps: ["Open Settings → Themes and new tab.", "Pick a theme under “Christmas”.", "Open a new tab and watch the snow."],
-    tip: "On eywa.lol there's a Christmas 2026 badge for everyone who uses custom badges, until December 31st.",
-    try: { label: "Pick a theme", run: go("eywa://settings/appearance") },
-    tint: ["#1e4a32", "#0a1a12"],
-    shot: "/whatsnew/christmas.jpg",
     focus: "50% 40%",
   },
   {
@@ -553,6 +541,72 @@ const ALL_FEATURES: Feature[] = [
 const FEATURES = ALL_FEATURES.slice(0, 8);
 
 export function WhatsNew() {
+  return crLook() ? <CrWhatsNew /> : <EywaWhatsNew />;
+}
+
+/** eywa chromium: chromium's what's-new page (a title with the version, one big feature, then cards with a picture
+ * each and a link to try it), in comet's grey and teal */
+function CrWhatsNew() {
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    invoke<{ version: string }>("app_info")
+      .then((v) => setVersion(v.version))
+      .catch(() => {});
+  }, []);
+  const [hero, ...rest] = ALL_FEATURES.slice(0, 9);
+  const tryIt = (f: Feature) => (
+    <button className="cr-wn-try" onClick={() => f.try.run()}>
+      {f.try.label === "Got it" ? "Got it" : `Try it: ${f.try.label}`}
+      <CrIcon name="v:arrow_forward" size={16} />
+    </button>
+  );
+  return (
+    <div className="cr-wn min-h-screen">
+      <main className="mx-auto max-w-[1000px] px-8 pb-20 pt-14">
+        <div className="mb-10 flex items-center gap-4">
+          <CometMark size={44} />
+          <div>
+            <h1 className="text-[28px] font-medium leading-tight text-white">What's new in Eywa Chromium</h1>
+            <p className="mt-1 text-[14px] text-[#9b9e9d]">{version ? `Version ${version}` : "\u00a0"}</p>
+          </div>
+        </div>
+        <article className="cr-wn-hero">
+          <img src={hero.shot} alt="" draggable={false} />
+          <div className="cr-wn-hero-text">
+            <p className="cr-wn-eyebrow">{hero.card}</p>
+            <h2>
+              {hero.title[0]} {hero.title[1]}
+            </h2>
+            <p className="cr-wn-body">{hero.text}</p>
+            {tryIt(hero)}
+          </div>
+        </article>
+        <div className="cr-wn-grid">
+          {rest.map((f) => (
+            <article key={f.id} className="cr-wn-card">
+              <img src={f.shot} alt="" draggable={false} loading="lazy" />
+              <div className="p-5">
+                <p className="cr-wn-eyebrow">{f.card}</p>
+                <h3>
+                  {f.title[0]} {f.title[1]}
+                </h3>
+                <p className="cr-wn-body line-clamp-4">{f.text}</p>
+                {tryIt(f)}
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="mt-10 flex justify-center">
+          <button className="cr-btn" onClick={go("https://eywa.lol/browser/changelog")}>
+            See all updates
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function EywaWhatsNew() {
   const [i, setI] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [version, setVersion] = useState("");

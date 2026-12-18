@@ -2,7 +2,7 @@
 import { Settings2 } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Detective, MagnifyingGlass, Warning } from "@phosphor-icons/react";
-import { calc, invoke, on, SEARCH_ENGINES, type Suggestions, type Tab } from "@/lib/api";
+import { calc, crLook, invoke, on, SEARCH_ENGINES, type Suggestions, type Tab } from "@/lib/api";
 import { customOf } from "@/lib/custom";
 import { closePanel, openPanel } from "@/lib/panel";
 import { CometMark } from "@/lib/ui";
@@ -227,7 +227,7 @@ export const Omnibox = forwardRef<{ focus: () => void }, { tab: Tab | null; righ
           <img src="/tor.png" width={13} height={13} alt="" /> Tor
         </span>
       )}
-      {tab?.private && !tab?.tor && !focused && (
+      {tab?.private && !tab?.tor && !focused && !crLook() && (
         <span className="flex shrink-0 items-center gap-1 rounded-md bg-[#8b5cf6]/25 px-1.5 py-0.5 text-[11px] font-semibold text-[#d8b4ff]">
           <Detective size={12} weight="fill" /> Private
         </span>

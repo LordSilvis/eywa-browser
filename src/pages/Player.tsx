@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as L from "lucide-react";
 import { CometMark } from "@/lib/ui";
+import { CometSky } from "@/lib/space";
 import { Select } from "@/lib/Select";
 
 type Item = { name: string; url: string; video: boolean; size: number };
@@ -99,6 +100,7 @@ export function PlayerPage() {
         add(e.dataTransfer.files);
       }}
     >
+      <CometSky className="comet-sky-faint" />
       <span className="player-glow" />
       {/* playlist */}
       <aside className="relative z-10 flex w-[300px] shrink-0 flex-col border-r" style={{ borderColor: "var(--line)" }}>

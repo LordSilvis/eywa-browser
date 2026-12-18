@@ -1,0 +1,2314 @@
+/* chromium's settings, history, downloads and extensions pages, the way comet shows them: sizes, spacing and
+ * controls taken from chromium's own webui files (ui/webui/resources/cr_elements: cr_shared_vars, cr_toggle,
+ * cr_button, cr_link_row, cr_toolbar; chrome/browser/resources/settings: settings_section, settings_menu).
+ * Copyright The Chromium Authors, BSD-style license (see THIRD_PARTY_NOTICES.md). colours: comet's dark grey and
+ * eywa's teal. only in eywa chromium (html[data-engine="chromium"]); eywa keeps its own look */
+
+html[data-engine="chromium"] {
+  --cr-card-background-color: #282929;
+  --cr-page-background-color: #1f2020;
+  --cr-separator-color: rgba(255, 255, 255, 0.1);
+  --cr-primary-text-color: rgb(227, 227, 227);
+  --cr-secondary-text-color: rgb(199, 199, 199);
+  --cr-hover-background-color: rgba(253, 252, 251, 0.08);
+  --cr-section-min-height: 48px;
+  --cr-section-two-line-min-height: 64px;
+  --cr-section-padding: 20px;
+  --cr-section-vertical-padding: 12px;
+  --cr-card-border-radius: 8px;
+  --cr-button-height: 32px;
+  --cr-toolbar-height: 56px;
+  --cr-centered-card-max-width: 680px;
+}
+
+/* ── settings: a section = its title, then one card of rows ── */
+html[data-engine="chromium"] .settings-page {
+  font-size: 13px;
+  color: var(--cr-primary-text-color);
+}
+html[data-engine="chromium"] .settings-page .settings-body {
+  max-width: var(--cr-centered-card-max-width);
+}
+html[data-engine="chromium"] .settings-page main {
+  padding-top: 8px;
+}
+html[data-engine="chromium"] .settings-page .cr-title {
+  color: var(--cr-primary-text-color);
+  font-size: 108%;
+  font-weight: 400;
+  letter-spacing: 0.25px;
+  margin-bottom: 12px;
+  margin-top: 21px;
+  padding-bottom: 4px;
+  padding-top: 8px;
+}
+html[data-engine="chromium"] .settings-page .card {
+  background: var(--cr-card-background-color) !important;
+  border-radius: var(--cr-card-border-radius) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden;
+  padding: 0 !important;
+}
+html[data-engine="chromium"] .settings-page .card + .card {
+  margin-top: 12px;
+}
+/* rows: chromium's link rows / toggle rows, 48 px (64 with a second line), 20 px in from the sides, no icons */
+html[data-engine="chromium"] .settings-page .cr-row {
+  min-height: var(--cr-section-min-height);
+  padding: var(--cr-section-vertical-padding) var(--cr-section-padding);
+  gap: 16px;
+  border-radius: 0;
+}
+html[data-engine="chromium"] .settings-page .cr-row > .cr-row-ic {
+  display: none;
+}
+html[data-engine="chromium"] .settings-page .cr-label {
+  font-size: 13px;
+  line-height: 154%;
+  color: var(--cr-primary-text-color);
+}
+html[data-engine="chromium"] .settings-page .cr-sub {
+  font-size: 92.31%;
+  line-height: 154%;
+  margin-top: 0;
+  color: var(--cr-secondary-text-color);
+  opacity: 0.85;
+}
+html[data-engine="chromium"] .settings-page .card > * + *,
+html[data-engine="chromium"] .settings-page .card.divide-y > * + * {
+  border-top: 1px solid var(--cr-separator-color) !important;
+}
+html[data-engine="chromium"] .settings-page .card > .border-t,
+html[data-engine="chromium"] .settings-page .card .border-fg\/10 {
+  border-color: var(--cr-separator-color) !important;
+}
+
+/* chromium's toggle (cr-toggle): a 26 px bar with a 1 px edge, the knob grows when it's on */
+html[data-engine="chromium"] :is(.settings-page, .lib-page) .sw {
+  width: 26px;
+  height: 16px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(142, 145, 143);
+  transition: background 0.1s;
+}
+html[data-engine="chromium"] :is(.settings-page, .lib-page) .sw::after {
+  top: 4px;
+  left: 4px;
+  width: 8px;
+  height: 8px;
+  background: rgb(142, 145, 143);
+  transition:
+    transform 0.14s ease,
+    width 0.1s,
+    height 0.1s,
+    top 0.1s,
+    left 0.1s;
+}
+html[data-engine="chromium"] :is(.settings-page, .lib-page) .sw.on {
+  background: var(--accent);
+  box-shadow: none;
+}
+html[data-engine="chromium"] :is(.settings-page, .lib-page) .sw.on::after {
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  transform: translateX(10px);
+  background: #062e2c;
+}
+
+/* chromium's buttons (cr-button): round, a thin edge, teal text. the main one filled */
+/* comet's take: white text, 8 px corners, a thin edge (the main button stays teal) */
+html[data-engine="chromium"] :is(.settings-page, .lib-page) :is(.btn, .pill-outline) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: transparent;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+html[data-engine="chromium"] :is(.settings-page, .lib-page) :is(.btn, .pill-outline):hover {
+  background: var(--cr-hover-background-color);
+}
+html[data-engine="chromium"] :is(.settings-page, .lib-page) .btn.primary {
+  border: 0;
+  background: var(--accent);
+  color: #062e2c;
+}
+
+/* the list of sections (settings_menu, as comet shows it): 20 px icons 16 px from the text, the open one teal on a
+   soft grey with 8 px corners, lines across the whole list between the groups */
+html[data-engine="chromium"] :is(.settings-nav, .lib-page nav) {
+  width: 266px !important;
+  padding: 10px 0 8px !important;
+  border-right: 0 !important;
+}
+html[data-engine="chromium"] :is(.settings-nav .nav-item, .lib-page nav .row) {
+  min-height: 42px;
+  margin: 0 8px 1px !important;
+  width: calc(100% - 16px) !important;
+  padding: 0 14px !important;
+  gap: 14px;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  border-radius: 8px !important;
+  color: rgb(227, 227, 227) !important;
+  background: transparent;
+}
+html[data-engine="chromium"] :is(.settings-nav .nav-item, .lib-page nav .row):hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+html[data-engine="chromium"] :is(.settings-nav .nav-item, .lib-page nav .row) svg {
+  color: rgb(199, 199, 199);
+  flex-shrink: 0;
+}
+html[data-engine="chromium"] :is(.settings-nav .nav-item.sel, .lib-page nav .row.sel) {
+  color: var(--accent) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+html[data-engine="chromium"] :is(.settings-nav .nav-item.sel, .lib-page nav .row.sel) svg {
+  color: var(--accent);
+}
+html[data-engine="chromium"] .settings-nav .cr-ext-out {
+  color: rgb(199, 199, 199);
+  margin-left: -4px;
+}
+html[data-engine="chromium"] :is(.settings-nav, .lib-page nav) .h-px {
+  margin: 10px 0 !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+html[data-engine="chromium"] .settings-nav .nav-item span.text-fg\/40 {
+  display: none;
+}
+
+/* the bar on top (cr-toolbar): 56 px, the title next to our logo, the search field in the middle */
+html[data-engine="chromium"] :is(.settings-head, .lib-head) {
+  height: var(--cr-toolbar-height) !important;
+}
+html[data-engine="chromium"] :is(.settings-head, .lib-head) > p span {
+  font-size: 20px;
+  font-weight: 500;
+}
+html[data-engine="chromium"] :is(.settings-head, .lib-head, .xp-head) label:has(> input:not([type="checkbox"])) {
+  height: 36px !important;
+  max-width: 860px !important;
+  border-radius: 8px !important;
+  background: #2a2b2b !important;
+}
+html[data-engine="chromium"] .settings-nav,
+html[data-engine="chromium"] .lib-page nav {
+  top: var(--cr-toolbar-height) !important;
+  height: calc(100vh - var(--cr-toolbar-height)) !important;
+}
+
+/* ── history, bookmarks, downloads: chromium's cards, one per day / list, 680 px in the middle ── */
+html[data-engine="chromium"] .lib-page main > div {
+  max-width: 960px;
+}
+html[data-engine="chromium"] .lib-page .card {
+  background: var(--cr-card-background-color) !important;
+  border-radius: var(--cr-card-border-radius) !important;
+  padding: 8px 0 !important;
+}
+html[data-engine="chromium"] .lib-page .card .row {
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 0 !important;
+  font-size: 13px;
+}
+html[data-engine="chromium"] .lib-page .card .row:hover {
+  background: var(--cr-hover-background-color) !important;
+}
+html[data-engine="chromium"] .lib-page h2 {
+  color: var(--cr-primary-text-color);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 4px;
+}
+
+/* labels: comet shows them a little heavier than chrome */
+html[data-engine="chromium"] .settings-page .cr-label {
+  font-weight: 500;
+}
+
+/* "autofill and passwords": the big centred title with its line under it */
+html[data-engine="chromium"] .settings-page .cr-hero {
+  text-align: center;
+  margin: 4px auto 8px;
+  max-width: 520px;
+}
+.cr-hero h1 {
+  font-size: 22px;
+  font-weight: 500;
+}
+.cr-hero p {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgb(var(--fg) / 0.6);
+}
+html:not([data-engine="chromium"]) .cr-hero {
+  display: none;
+}
+/* the quick links under a row (passwords, passkeys) */
+.cr-subnav {
+  border-top: 1px solid var(--cr-separator-color, rgb(var(--fg) / 0.1));
+  margin: 0 16px;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.cr-subnav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 260px;
+  height: 44px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(var(--fg) / 0.9);
+}
+.cr-subnav button:hover {
+  color: var(--accent);
+}
+
+/* radio rows (on startup): chromium's 16 px radio, the label 16 px after it */
+.cr-radio .radio {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgb(var(--fg) / 0.55);
+  flex-shrink: 0;
+}
+.cr-radio.on .radio {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 5px var(--cr-card-background-color, #282929),
+    inset 0 0 0 9px var(--accent);
+}
+.cr-radio:hover {
+  background: rgb(var(--fg) / 0.03);
+}
+/* lists inside a card start under the label (languages, startup pages) */
+.cr-indent {
+  margin-left: 40px;
+}
+.cr-indent > * + * {
+  border-top: 1px solid var(--cr-separator-color, rgb(var(--fg) / 0.1));
+}
+/* the thin line before a row's button (downloads → location | change) */
+.cr-vsep {
+  width: 1px;
+  height: 32px;
+  background: var(--cr-separator-color, rgb(var(--fg) / 0.1));
+}
+/* chromium's small menus (the ⋮ next to a language) */
+.cr-menu {
+  background: #303131;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+.cr-menu button {
+  height: 36px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 13px;
+}
+.cr-menu button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+/* "cancel" in chromium's dialogs is a text button */
+html[data-engine="chromium"] :is(.settings-page, .lib-page) .btn.cr-text-btn {
+  border: 0;
+  color: rgb(var(--fg));
+}
+
+/* keyboard shortcuts like comet: a plain search field, the keys as one grey chip ("Ctrl + T") */
+html[data-engine="chromium"] .settings-page .kbd-search {
+  height: 36px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+html[data-engine="chromium"] .settings-page .kbd-search svg {
+  display: none;
+}
+html[data-engine="chromium"] .settings-page .kbd-row {
+  min-height: 52px;
+  padding: 0 20px;
+}
+html[data-engine="chromium"] .settings-page .kbd-row > span:first-child {
+  font-weight: 500;
+  font-size: 13px;
+}
+html[data-engine="chromium"] .settings-page .kbd-combo {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  min-width: 100px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: #343535;
+  gap: 0;
+}
+html[data-engine="chromium"] .settings-page .kbd-combo kbd {
+  all: unset;
+  font-size: 13px;
+  color: rgb(199, 199, 199);
+}
+html[data-engine="chromium"] .settings-page .kbd-combo kbd + kbd::before {
+  content: " + ";
+  white-space: pre;
+}
+html[data-engine="chromium"] .settings-page .kbd-or {
+  display: none;
+}
+html[data-engine="chromium"] .settings-page .card > .flex.uppercase,
+html[data-engine="chromium"] .settings-page .card > div:first-child.uppercase {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: rgb(199, 199, 199);
+  border-bottom: 1px solid var(--cr-separator-color);
+}
+html[data-engine="chromium"] .settings-page .kbd-row > span:last-child {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 9px 0;
+}
+
+/* ── downloads (chromium's downloads page: manager.css, item.css) ── */
+.cr-downloads {
+  --downloads-card-margin: 24px;
+  --downloads-card-width: clamp(550px, 80%, 680px);
+}
+.cr-downloads .cr-toolbar label {
+  background: rgb(var(--fg) / 0.07);
+}
+.cr-empty {
+  margin-top: 30vh;
+  text-align: center;
+  font-size: 123.1%;
+  font-weight: 500;
+  color: rgb(var(--fg) / 0.6);
+}
+.cr-dl-date {
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: 0.25px;
+  margin: 21px auto 6px;
+  padding: 8px 0 4px;
+  width: var(--downloads-card-width);
+}
+.cr-dl-card {
+  display: flex;
+  border-radius: 8px;
+  margin: 6px auto;
+  min-height: 75px;
+  width: var(--downloads-card-width);
+  max-width: calc(100% - 2 * var(--downloads-card-margin));
+  background: rgb(51, 53, 55);
+}
+.cr-dl-card.is-active {
+  background: var(--cr-card-background-color, rgb(var(--fg) / 0.05));
+}
+.cr-dl-icon {
+  align-self: start;
+  flex: none;
+  margin: 18px 24px;
+  width: 32px;
+  height: 32px;
+}
+.cr-dl-card:not(.is-active) .cr-dl-icon {
+  filter: grayscale(100%);
+  opacity: 0.5;
+}
+.cr-dl-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 16px 16px 0;
+}
+.cr-dl-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+.cr-dl-link {
+  color: var(--accent);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cr-dl-link:hover {
+  text-decoration: underline;
+}
+.cr-dl-card:not(.is-active) .cr-dl-name {
+  text-decoration: line-through;
+  color: rgb(var(--fg) / 0.5);
+}
+.cr-dl-origin {
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: rgb(var(--fg) / 0.6);
+}
+.cr-dl-desc {
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgb(var(--fg) / 0.85);
+}
+.cr-dl-desc.failed {
+  color: #f28b82;
+}
+.cr-progress {
+  display: block;
+  margin-top: 10px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgb(var(--fg) / 0.12);
+}
+.cr-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+  transition: width 0.25s;
+}
+.cr-progress > .indet {
+  width: 30%;
+  animation: cr-indet 1.2s ease-in-out infinite;
+}
+@keyframes cr-indet {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+.cr-dl-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 12px 0 0;
+  color: rgb(var(--fg) / 0.7);
+}
+
+/* the tab hover card's picture of the page */
+.tabcard-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: top;
+  border-bottom: 1px solid rgb(var(--fg) / 0.08);
+}
+
+/* ── task manager (chromium's webui task manager) ── */
+.cr-task-card {
+  max-width: 960px;
+  margin: 0 auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--cr-card-background-color, rgb(var(--fg) / 0.05));
+}
+.cr-task-head,
+.cr-task-row,
+.cr-task-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 20px;
+  font-size: 13px;
+  text-align: left;
+}
+.cr-task-head {
+  min-height: 44px;
+  font-weight: 500;
+  color: rgb(var(--fg) / 0.65);
+  border-bottom: 1px solid var(--cr-separator-color, rgb(var(--fg) / 0.1));
+}
+.cr-task-row:hover {
+  background: rgb(var(--fg) / 0.05);
+}
+.cr-task-row.sel {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.cr-task-foot {
+  min-height: 44px;
+  font-weight: 500;
+  border-top: 1px solid var(--cr-separator-color, rgb(var(--fg) / 0.1));
+}
+
+/* downloads like comet: the name a teal underlined link, a canceled one struck through with its state next to it */
+.cr-dl-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.cr-dl-tag {
+  margin-left: 12px;
+  font-weight: 500;
+  color: rgb(var(--fg) / 0.6);
+}
+.cr-dl-card:not(.is-active) .cr-dl-tag {
+  text-decoration: none;
+}
+
+/* ── history (chromium's history page): a card per day, the day's name as the first line ── */
+.cr-hist-card {
+  margin: 0 auto 16px;
+  border-radius: 8px;
+  padding: 0 0 8px;
+  background: var(--cr-card-background-color, rgb(var(--fg) / 0.05));
+}
+.cr-hist-day {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(var(--fg) / 0.9);
+}
+.cr-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 40px;
+  padding: 0 12px 0 20px;
+  font-size: 13px;
+}
+.cr-hist-row:hover {
+  background: rgb(var(--fg) / 0.05);
+}
+.cr-hist-row.sel {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.cr-check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.cr-hist-time {
+  width: 64px;
+  flex-shrink: 0;
+  color: rgb(var(--fg) / 0.6);
+  font-variant-numeric: tabular-nums;
+}
+.cr-hist-title {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+  text-align: left;
+  color: rgb(var(--fg) / 0.95);
+}
+.cr-hist-title:hover > span:first-child {
+  text-decoration: underline;
+}
+.cr-hist-site {
+  flex-shrink: 0;
+  color: rgb(var(--fg) / 0.55);
+}
+/* chromium's selection bar (n selected · cancel · delete), across the top */
+.cr-selbar {
+  position: sticky;
+  top: 56px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 960px;
+  margin: -8px auto 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 15px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--cr-page-background-color, #1f2020));
+}
+/* chromium's side list pages: the open entry as a soft pill */
+.cr-shell nav .row {
+  min-height: 42px;
+  gap: 14px;
+}
+
+/* password manager like chromium's: the hero line plain, the add button chromium's */
+.cr-pm .pw-hero {
+  background: transparent !important;
+  padding-left: 0;
+  padding-right: 0;
+}
+.cr-pm .pw-hero > span:first-child {
+  display: none;
+}
+
+/* privacy and security: chromium's rows with an icon in front */
+html[data-engine="chromium"] .settings-page .cr-icon-row {
+  gap: 20px;
+}
+/* chromium's time range chips (delete browsing data) */
+.cr-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px rgb(var(--fg) / 0.2);
+}
+.cr-chips button.on {
+  box-shadow: none;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.cr-title-plain {
+  margin: 21px 0 12px;
+  font-size: 108%;
+  font-weight: 400;
+}
+.cr-gpu-state {
+  font-size: 12.5px;
+}
+.cr-gpu-state.on {
+  color: #81c995;
+}
+.cr-gpu-state.soft {
+  color: #fdd663;
+}
+.cr-gpu-state.off {
+  color: #f28b82;
+}
+
+/* ══ eywa chromium: every menu and popup in chromium's look (its app menu, context menu, bubbles, dialogs) ══
+   a flat dark card with 8 px corners and chromium's shadow, 32 px rows with a soft grey hover, no glow, no stars,
+   no springy animations. colours: comet's grey, eywa's teal for the main button */
+html[data-engine="chromium"] {
+  --cr-menu-bg: #2b2c2c;
+  --cr-menu-hover: rgba(255, 255, 255, 0.08);
+  --cr-menu-line: rgba(255, 255, 255, 0.1);
+}
+html[data-engine="chromium"] .pop {
+  background: var(--cr-menu-bg) !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 8px !important;
+  /* the popup layer is exactly as big as the popup, so a shadow outside it gets cut off and leaves a blurry,
+     see-through fringe at the edges. instead: a crisp, solid edge inside (like comet's popups) */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09) !important;
+  backdrop-filter: none !important;
+  transform-origin: top center;
+  animation: cr-pop 0.12s cubic-bezier(0.2, 0, 0, 1) both !important;
+}
+/* chromium's / comet's bubbles and menus come in with a short fade and a slight glide (~120 ms, material's
+   standard easing). submenus glide in sideways */
+@keyframes cr-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+@keyframes cr-pop-side {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+}
+html[data-engine="chromium"] .pop.menu-fly {
+  animation: cr-pop-side 0.12s cubic-bezier(0.2, 0, 0, 1) both !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-engine="chromium"] :is(.pop, .pop.menu-fly) {
+    animation: none !important;
+  }
+}
+/* no comet sky in popups */
+html[data-engine="chromium"] :is(.pop-stars, .ai-star, .menu-me::after) {
+  display: none !important;
+}
+html[data-engine="chromium"] :is(.menu-root, .ext-launch, .cpanel, .look-space, .look-glass) {
+  background: transparent !important;
+  background-image: none !important;
+}
+/* the app menu / context menu rows: chromium's 32 px, the icon 20 px wide, shortcuts quiet on the right */
+html[data-engine="chromium"] .pop :is(.menu-row, .row) {
+  min-height: 32px;
+  height: auto;
+  border-radius: 0 !important;
+  padding: 0 16px !important;
+  gap: 14px;
+  font-size: 13px;
+  transition: none !important;
+}
+html[data-engine="chromium"] .pop :is(.menu-row, .row):hover:not(:disabled) {
+  background: var(--cr-menu-hover) !important;
+  padding-left: 16px !important;
+}
+html[data-engine="chromium"] .pop :is(.p-1\.5, .menu-main, .menu-fly) {
+  padding: 8px 0 !important;
+}
+html[data-engine="chromium"] .pop .menu-ic {
+  color: rgb(199, 199, 199);
+  transition: none;
+}
+html[data-engine="chromium"] .pop .menu-row:hover .menu-ic {
+  color: rgb(227, 227, 227);
+  transform: none;
+}
+html[data-engine="chromium"] .pop .menu-kbd {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: rgb(199, 199, 199);
+  font-size: 12px;
+  padding: 0;
+}
+html[data-engine="chromium"] .pop :is(.h-px, .my-1.h-px) {
+  margin: 8px 0 !important;
+  background: var(--cr-menu-line) !important;
+}
+/* the profile line at the top of the app menu: chromium's (avatar, name, a plain row) */
+html[data-engine="chromium"] .pop .menu-me {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  margin: -8px 0 0;
+  padding: 12px 16px !important;
+  border-bottom: 1px solid var(--cr-menu-line);
+}
+html[data-engine="chromium"] .pop .menu-me:hover {
+  background: var(--cr-menu-hover) !important;
+}
+html[data-engine="chromium"] .pop .menu-signin {
+  border-radius: 999px;
+  background: var(--accent);
+  color: #062e2c;
+}
+/* bubbles (permission, site info, downloads, extensions, dialogs): white-ish text, chromium's buttons */
+html[data-engine="chromium"] .ext-launch {
+  color: rgb(227, 227, 227) !important;
+}
+html[data-engine="chromium"] :is(.cdlg-no, .cperm-btn, .ext-launch-no) {
+  border-radius: 999px;
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+  color: var(--accent) !important;
+  transform: none !important;
+}
+html[data-engine="chromium"] :is(.cdlg-go, .ext-launch-go) {
+  border-radius: 999px;
+  background: var(--accent) !important;
+  color: #062e2c !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html[data-engine="chromium"] :is(.cdlg-no, .cperm-btn, .ext-launch-no, .cdlg-go, .ext-launch-go) {
+  height: 32px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+html[data-engine="chromium"] .cperm-btn:hover,
+html[data-engine="chromium"] .cdlg-no:hover {
+  background: var(--cr-menu-hover) !important;
+}
+html[data-engine="chromium"] .ext-launch-orb {
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+html[data-engine="chromium"] .ext-launch-orb::before,
+html[data-engine="chromium"] .ext-launch-orb::after {
+  display: none !important;
+}
+html[data-engine="chromium"] .ext-launch-tile {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* titles in bubbles: chromium's plain sans, never the serif */
+html[data-engine="chromium"] .pop :is(.serif, .font-serif) {
+  font-family: inherit !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+}
+/* the address bar list: chromium's omnibox popup (rows 32 px, the hovered one grey) */
+html[data-engine="chromium"] .pop .sg-row {
+  height: 36px !important;
+  border-radius: 0 !important;
+}
+html[data-engine="chromium"] .pop .sg-row.sel {
+  background: var(--cr-menu-hover) !important;
+  box-shadow: none !important;
+}
+/* the tab hover card: chromium's card */
+html[data-engine="chromium"] .tabcard {
+  font-size: 13px;
+}
+html[data-engine="chromium"] .panel-space {
+  display: none !important;
+}
+html[data-engine="chromium"] .pop :is(.cpanel-link) {
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding-left: 16px !important;
+}
+html[data-engine="chromium"] .pop .cpanel-link:hover {
+  background: var(--cr-menu-hover) !important;
+}
+
+/* chromium's context menus (page, link, tab): no icons, 12 px corners, rows a bit wider, the shortcut in plain grey */
+html[data-engine="chromium"] .pop[data-kind="pagemenu"],
+html[data-engine="chromium"] .pop[data-kind="tabmenu"] {
+  border-radius: 12px !important;
+  background: #292b2b !important;
+}
+html[data-engine="chromium"] .pop[data-kind="pagemenu"] .row > span:first-child,
+html[data-engine="chromium"] .pop[data-kind="tabmenu"] .row > span.text-fg\/55 {
+  display: none;
+}
+html[data-engine="chromium"] .pop[data-kind="pagemenu"] .row,
+html[data-engine="chromium"] .pop[data-kind="tabmenu"] .row {
+  min-height: 36px !important;
+  padding: 0 24px !important;
+  font-size: 13.5px !important;
+  color: rgb(227, 227, 227);
+}
+html[data-engine="chromium"] .pop[data-kind="pagemenu"] .row:hover:not(:disabled),
+html[data-engine="chromium"] .pop[data-kind="tabmenu"] .row:hover:not(:disabled) {
+  padding-left: 24px !important;
+}
+html[data-engine="chromium"] .pop[data-kind="pagemenu"] .row > span.text-\[11px\] {
+  font-size: 13px !important;
+  color: rgb(170, 174, 174) !important;
+}
+html[data-engine="chromium"] .pop[data-kind="pagemenu"] .row:disabled {
+  opacity: 1 !important;
+  color: rgb(125, 128, 128) !important;
+}
+html[data-engine="chromium"] .pop[data-kind="pagemenu"] .h-px,
+html[data-engine="chromium"] .pop[data-kind="tabmenu"] .h-px {
+  margin: 8px 24px !important;
+}
+
+/* chromium's bubbles (extensions menu, download bubble): 16/20 px padding, a big plain title with ✕, a line before the
+   last row */
+.cr-bubble {
+  padding: 16px 0 8px;
+  color: rgb(227, 227, 227);
+}
+.cr-bubble-head {
+  display: flex;
+  align-items: center;
+  padding: 0 14px 8px 24px;
+}
+.cr-bubble-head p {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 500;
+}
+.cr-bubble-text {
+  padding: 4px 24px 10px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgb(227, 227, 227);
+}
+.cr-bubble-text b {
+  font-weight: 400;
+}
+.cr-ext-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px 0 24px;
+  font-size: 14px;
+}
+.cr-ext-row:hover,
+.cr-dl-row:hover:not(:disabled),
+.cr-bubble-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.cr-bubble-sep {
+  height: 1px;
+  margin: 6px 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+.cr-bubble-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 22px 0 24px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.cr-dl-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 24px;
+  text-align: left;
+}
+.cr-dl-row:disabled {
+  cursor: default;
+}
+.cr-dl-ic {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  color: rgb(199, 199, 199);
+}
+html[data-engine="chromium"] .pop[data-kind="extensions"],
+html[data-engine="chromium"] .pop[data-kind="downloads"] {
+  border-radius: 12px !important;
+}
+
+/* the private tab (chromium's incognito page, comet's layout): picture left, text right */
+.cr-incog {
+  display: flex;
+  min-height: 100vh;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 56px;
+  padding: 10vh 40px 40px;
+  background: #1f2020;
+  color: rgb(227, 227, 227);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.cr-incog-art {
+  margin-top: 60px;
+  flex-shrink: 0;
+  opacity: 0.95;
+}
+.cr-incog-text {
+  max-width: 600px;
+}
+.cr-incog-text h1 {
+  font-size: 20px;
+  font-weight: 500;
+  margin-bottom: 12px;
+}
+.cr-incog-text p {
+  margin: 0 0 16px;
+}
+.cr-incog-text ul {
+  margin: 0 0 18px;
+  padding-left: 20px;
+  list-style: disc;
+}
+.cr-incog-text li {
+  margin-bottom: 6px;
+}
+.cr-incog-card {
+  margin-top: 8px;
+  padding: 18px 24px;
+  border-radius: 12px;
+  background: #2a2c2c;
+}
+.cr-incog-card p:first-child {
+  margin-bottom: 8px;
+}
+@media (max-width: 900px) {
+  .cr-incog-art {
+    display: none;
+  }
+}
+
+/* ── eywa://extensions in eywa chromium: chromium's extensions page (item.css, toolbar, sidebar), comet's colours ── */
+html[data-engine="chromium"] .cr-ext {
+  background: #1f2020 !important;
+}
+html[data-engine="chromium"] .cr-ext .cr-toolbar {
+  background: #1f2020;
+}
+.cr-ext-devbar {
+  position: sticky;
+  top: 56px;
+  z-index: 19;
+  background: #1f2020;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cr-ext-line {
+  margin: 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cr-ext-discover {
+  display: flex;
+  gap: 16px;
+  width: 100%;
+  padding: 8px 22px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+}
+.cr-ext-discover svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: rgb(199, 199, 199);
+}
+.cr-ext-link {
+  color: var(--accent);
+}
+.cr-ext-link:hover {
+  text-decoration: underline;
+}
+.cr-ext-empty {
+  padding-top: 64px;
+  text-align: center;
+  font-size: 13px;
+  color: rgb(199, 199, 199);
+}
+.cr-ext-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 400px);
+  gap: 12px;
+  justify-content: center;
+}
+.cr-ext-card {
+  display: flex;
+  flex-direction: column;
+  height: 160px;
+  border-radius: 8px;
+  background: #2a2c2c;
+  transition: height 0.3s cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+.cr-ext-card.dev {
+  height: 208px;
+}
+.cr-ext-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px;
+}
+.cr-ext-icon {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  width: 48px;
+  height: 48px;
+  padding: 6px;
+  color: rgb(199, 199, 199);
+}
+.cr-ext-icon img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.cr-ext-icon.off img {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.cr-ext-icon.small {
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+}
+.cr-ext-icon.small img {
+  width: 24px;
+  height: 24px;
+}
+.cr-ext-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin-left: 18px;
+  overflow: hidden;
+}
+.cr-ext-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(227, 227, 227);
+}
+.cr-ext-ver {
+  font-weight: 400;
+  color: rgb(155, 158, 157);
+}
+.cr-ext-desc {
+  flex: 1;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+}
+.cr-ext-id {
+  margin-top: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: rgb(155, 158, 157);
+}
+.cr-ext-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+/* an extension's own page and the shortcuts page: one card, 680 px like chromium's subpages */
+.cr-ext-details,
+.cr-ext-shortcuts {
+  max-width: 680px;
+  margin: 0 auto;
+}
+.cr-ext-dhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 4px;
+}
+.cr-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: rgb(199, 199, 199);
+}
+.cr-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cr-ext-dcard {
+  border-radius: 8px;
+  background: #2a2c2c;
+}
+.cr-ext-drow {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 20px;
+}
+.cr-ext-field {
+  padding: 12px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+.cr-ext-flabel {
+  color: rgb(227, 227, 227);
+}
+.cr-ext-fval {
+  margin-top: 4px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+  word-break: break-word;
+}
+.cr-ext-ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+.cr-ext-linkrow {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px 0 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  color: rgb(227, 227, 227);
+}
+.cr-ext-linkrow:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.cr-ext-dcard > :last-child {
+  border-radius: 0 0 8px 8px;
+}
+.cr-ext-shead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 16px;
+}
+.cr-ext-srow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cr-keyfield {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cr-keyfield-in {
+  display: flex;
+  align-items: center;
+  width: 180px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 4px;
+  background: #1f2020;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 13px;
+  outline: none;
+}
+.cr-keyfield.rec .cr-keyfield-in {
+  border-bottom: 2px solid var(--accent);
+}
+.cr-keyfield.err .cr-keyfield-in {
+  border-bottom: 2px solid rgb(242, 139, 130);
+}
+.cr-toast {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 50;
+  padding: 14px 24px;
+  border-radius: 8px;
+  background: rgb(227, 227, 227);
+  color: #1f2020;
+  font-size: 13px;
+}
+
+/* downloads in eywa chromium: chromium's empty page (a big icon, one line) */
+html[data-engine="chromium"] .lib-page main > div.cr-dl-empty {
+  max-width: none;
+}
+.cr-dl-empty {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding-top: 18vh;
+  color: rgb(110, 113, 112);
+}
+.cr-dl-empty p {
+  font-size: 16px;
+  color: rgb(155, 158, 157);
+}
+html[data-engine="chromium"] .cr-downloads .comet-sky-faint {
+  display: none;
+}
+
+/* ── comet's frame in eywa chromium (with eywa's own theme): one flat grey, tabs as soft rounded blocks in the
+   middle of the strip, no separators, the address field without a box until you click it ── */
+html[data-crframe] [data-tabstrip] {
+  align-items: center;
+  padding-top: 0;
+  gap: 2px;
+}
+html[data-crframe] .htab {
+  height: 34px;
+  border-radius: 8px;
+  padding: 0 6px 0 12px;
+  color: rgb(214, 216, 215);
+}
+html[data-crframe] .htab:hover {
+  background: rgba(255, 255, 255, 0.045);
+}
+html[data-crframe] .htab.on {
+  background: rgba(255, 255, 255, 0.085);
+  color: #fff;
+}
+html[data-crframe] .htab.on::before,
+html[data-crframe] .htab.on::after,
+html[data-crframe] .htab:not(.on):not(:hover) + .htab:not(.on):not(:hover)::before {
+  display: none;
+}
+html[data-crframe] .htab.private {
+  color: rgb(214, 216, 215);
+}
+html[data-crframe] .omni {
+  background: transparent;
+  border-radius: 10px;
+}
+html[data-crframe] .omni:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: transparent;
+}
+html[data-crframe] .omni.focus {
+  background: #1c1d1d;
+  border-color: var(--accent);
+}
+.cr-priv-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 6px 0 4px;
+  font-size: 13px;
+  color: rgb(199, 199, 199);
+}
+
+/* comet's buttons on its extensions / downloads pages: white text, 8 px corners, a thin edge */
+.cr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 500;
+  background: transparent;
+  transition: background 0.12s;
+}
+.cr-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.cr-btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.cr-btn.primary {
+  border: 0;
+  background: var(--accent);
+  color: #062e2c;
+}
+.cr-ext .cr-toolbar p span {
+  font-size: 22px !important;
+}
+.cr-ext-card,
+.cr-ext-dcard {
+  background: #242525 !important;
+}
+.cr-ext-name {
+  font-weight: 600;
+  color: #fff;
+}
+.cr-ext-wrap {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+.cr-ext-wrap .cr-ext-grid {
+  justify-content: start;
+}
+.cr-ext-h {
+  margin: 18px 0 16px;
+  font-size: 17px;
+  font-weight: 500;
+  color: #fff;
+}
+.cr-ext-devnote {
+  padding: 8px 22px;
+  font-size: 13.5px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+}
+.cr-dialog-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.cr-dialog {
+  width: 512px;
+  max-width: calc(100vw - 32px);
+  padding: 20px 20px 16px;
+  border-radius: 12px;
+  background: #2b2c2c;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.cr-dialog h2 {
+  margin-bottom: 16px;
+  font-size: 16px;
+  font-weight: 500;
+  color: #fff;
+}
+.cr-dialog-label {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: 12px;
+  color: rgb(199, 199, 199);
+}
+.cr-dialog-text {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(214, 216, 215);
+  word-break: break-all;
+}
+.cr-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+.cr-input {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: #1f2020;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+.cr-input:focus {
+  border-color: var(--accent);
+}
+html[data-engine="chromium"] .cr-downloads .cr-dl-card {
+  background: #242525;
+}
+html[data-engine="chromium"] .cr-downloads .cr-dl-card:hover {
+  background: #2c2d2d;
+}
+html[data-engine="chromium"] .cr-downloads .cr-dl-actions .ib {
+  color: rgb(214, 216, 215);
+}
+
+/* eywa://version: chromium's two columns */
+.cr-version-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.cr-version-table td {
+  padding: 8px 0;
+  vertical-align: top;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  word-break: break-all;
+}
+.cr-version-table td:first-child {
+  width: 170px;
+  padding-right: 16px;
+  color: rgb(155, 158, 157);
+  font-weight: 500;
+  word-break: normal;
+}
+.cr-urls li {
+  padding: 4px 0;
+  font-size: 13.5px;
+}
+/* comet's frame is one flat grey: no accent glow and no theme picture in the strip */
+html[data-crframe]:not([data-ambient]) .strip-bg {
+  background: var(--strip) !important;
+}
+/* "discover more" like comet: the store icon in a dark square on the left, bigger text beside it */
+.cr-ext-discover {
+  align-items: center;
+  gap: 16px !important;
+  padding: 12px 22px !important;
+  font-size: 14px !important;
+  line-height: 22px !important;
+  color: rgb(170, 173, 172) !important;
+}
+.cr-ext-discover .cr-ext-link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* comet: just the small store icon beside the text, no box round it */
+.cr-ext-discover .cr-ext-bag {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+/* eywa://flags: chromium's experiments page */
+.cr-flags-warn {
+  padding: 16px 20px;
+  border-radius: 8px;
+  background: #242525;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+}
+.cr-flag {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.cr-flag.hl {
+  background: rgba(34, 184, 207, 0.08);
+  border-radius: 8px;
+}
+.cr-flag-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #fff;
+}
+.cr-flag.set .cr-flag-name {
+  color: var(--accent);
+}
+.cr-flag-desc {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+}
+.cr-flag-id {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.cr-select {
+  height: 32px;
+  min-width: 150px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: #242525;
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+.cr-flags-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 24px;
+  background: #2b2c2c;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+.cr-ext-drop {
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(31, 32, 32, 0.92);
+  border: 2px dashed var(--accent);
+  color: var(--accent);
+  font-size: 16px;
+  pointer-events: none;
+}
+
+/* comet: toolbar, bookmarks bar and page are one card under the tabs (a thin edge, round top corners, a little
+   lighter than the tab strip) */
+html[data-crframe] .strip-bg > div > :not(.tabrow) {
+  margin-inline: 5px;
+  border-inline: 1px solid rgba(255, 255, 255, 0.075);
+  background: var(--toolbar);
+}
+html[data-crframe] .strip-bg > div > .toolbar-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 10px 10px 0 0;
+}
+html[data-crframe] .page-wrap {
+  margin: 0 5px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+}
+html[data-crframe] .htab.on {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* the about page's credits like comet's: one plain dark box, grey text, teal links, no rows and no lines */
+.cr-credits-box {
+  padding: 20px 24px;
+  border-radius: 8px;
+  background: #242525;
+  font-size: 13px;
+  line-height: 22px;
+  color: rgb(155, 158, 157);
+}
+.cr-credits-box > * {
+  border: 0 !important;
+  background: none !important;
+  padding: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  min-height: 0 !important;
+}
+.cr-credits-box > p.mt-2 {
+  margin-top: 12px !important;
+}
+
+/* everything else drawn in the popup layer (own cards, dialogs, the suggestions box): the same crisp edge, no
+   cut-off shadow */
+html[data-engine="chromium"] body.overlay-body :is(.pop, .bm-edit, .dlg, .perm-card, .sg-box, [data-own-card]) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09) !important;
+}
+/* the popup fills its layer exactly: a layer a pixel or two taller left a dark band under the popup */
+html[data-engine="chromium"] body.overlay-body .pop.pop-fit {
+  min-height: 100%;
+}
+
+/* the default-browser bar exactly like comet's: flat toolbar grey, centred, the logo, the sentence, a filled teal
+   button with dark text, the close button at the end */
+html[data-engine="chromium"] .default-bar.cr-infobar {
+  height: 46px;
+  gap: 14px;
+  background: var(--toolbar) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+}
+html[data-engine="chromium"] .default-bar.cr-infobar > span {
+  font-size: 14px;
+  color: rgb(227, 227, 227);
+}
+.cr-infobar-go {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #0a2328;
+  font-size: 14px;
+  font-weight: 600;
+  transition: filter 0.12s;
+}
+.cr-infobar-go:hover {
+  filter: brightness(1.08);
+}
+
+/* eywa://whats-new in eywa chromium: chromium's what's-new page in comet's grey and teal */
+.cr-wn {
+  background: #1f2020;
+  color: rgb(214, 216, 215);
+  overflow-y: auto;
+  height: 100vh;
+}
+.cr-wn img {
+  display: block;
+  width: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+.cr-wn-hero {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #242525;
+}
+.cr-wn-hero img {
+  height: 100%;
+  min-height: 300px;
+}
+.cr-wn-hero-text {
+  padding: 32px 32px 28px;
+}
+.cr-wn-hero h2 {
+  margin-bottom: 12px;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #fff;
+}
+.cr-wn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.cr-wn-card {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #242525;
+}
+.cr-wn-card img {
+  height: 200px;
+}
+.cr-wn-card h3 {
+  margin-bottom: 8px;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #fff;
+}
+.cr-wn-eyebrow {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.cr-wn-body {
+  font-size: 13.5px;
+  line-height: 21px;
+  color: rgb(170, 173, 172);
+}
+.cr-wn-try {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.cr-wn-try:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* chromium's dialogs and bubbles (sign in, save password …): 20 px padding, a 16 px title with close, outlined
+   fields with their label above, the buttons on the right. comet's grey, comet's teal */
+.cr-dlg {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 18px 20px 16px;
+  color: rgb(214, 216, 215);
+}
+.cr-dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cr-dlg-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: #fff;
+}
+.cr-dlg-head .cr-dlg-title:first-child {
+  flex: 1;
+}
+.cr-dlg-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px 0 0;
+  border-radius: 50%;
+  color: rgb(199, 199, 199);
+}
+.cr-dlg-x:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cr-dlg-sub {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: rgb(155, 158, 157);
+  overflow-wrap: anywhere;
+}
+.cr-field {
+  display: block;
+  margin-top: 14px;
+}
+.cr-field > span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: rgb(170, 173, 172);
+}
+.cr-field input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1f2020;
+  color: #fff;
+  font-size: 13.5px;
+  outline: none;
+}
+.cr-field input:focus {
+  border-color: var(--accent);
+}
+.cr-field input:disabled,
+.cr-field input[readonly] {
+  color: rgb(170, 173, 172);
+}
+.cr-dlg-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+/* the "space" / "glow" popup looks (make it yours → panels) don't apply in eywa chromium: chromium's flat grey */
+html[data-engine="chromium"][data-panellook] :is(.menu-main, .menu-fly, .pop[data-kind]) {
+  background: var(--cr-menu-bg) !important;
+  background-image: none !important;
+}
+html[data-engine="chromium"] :is(.ts-sky, .pop .pop-stars) {
+  display: none !important;
+}
+
+/* the address bar's list: chromium's omnibox popup in comet's colours. 42 px rows, the query white and its source
+   grey, matches bold, a teal action on the right, the picked row a lighter rounded block */
+.cr-sg {
+  padding: 6px;
+  background: var(--cr-menu-bg);
+}
+.cr-sg-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  height: 42px;
+  padding: 0 14px 0 12px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 14px;
+  color: rgb(227, 227, 227);
+}
+.cr-sg-row.sel {
+  background: rgba(255, 255, 255, 0.09);
+}
+.cr-sg-ic {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  flex-shrink: 0;
+  color: rgb(199, 199, 199);
+}
+.cr-sg-ic .sg-ic {
+  display: grid;
+  place-items: center;
+}
+.cr-sg-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cr-sg-title {
+  color: rgb(214, 216, 215);
+}
+.cr-sg-title b,
+.cr-sg-sub b {
+  font-weight: 600;
+  color: #fff;
+}
+.cr-sg-sub {
+  color: rgb(155, 158, 157);
+  font-size: 13.5px;
+}
+.cr-sg-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.cr-sg-arrow {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+/* tab search: chromium's bubble as comet draws it */
+.cr-ts {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--cr-menu-bg);
+  color: rgb(227, 227, 227);
+}
+.cr-ts-tabs {
+  display: flex;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cr-ts-tabs button {
+  flex: 1;
+  height: 48px;
+  font-size: 14px;
+  font-weight: 500;
+  color: rgb(199, 199, 199);
+  border-bottom: 2px solid transparent;
+}
+.cr-ts-tabs button.on {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.cr-ts-search {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 52px;
+  padding: 0 18px;
+  color: rgb(199, 199, 199);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.cr-ts-search input {
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  outline: none;
+  font-size: 14px;
+  color: #fff;
+}
+.cr-ts-search input::placeholder {
+  color: rgb(170, 173, 172);
+}
+.cr-ts-key {
+  font-size: 13px;
+  color: rgb(170, 173, 172);
+}
+.cr-ts-list {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+.cr-ts-head {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 14px 18px 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: rgb(199, 199, 199);
+}
+.cr-ts-fold:hover {
+  color: #fff;
+}
+.cr-ts-empty {
+  padding: 8px 18px;
+  font-size: 13px;
+  color: rgb(155, 158, 157);
+}
+.cr-ts-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 56px;
+  padding: 0 14px 0 18px;
+  cursor: pointer;
+}
+.cr-ts-row:hover,
+.cr-ts-row.sel {
+  background: rgba(255, 255, 255, 0.07);
+}
+.cr-ts-tile {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: #1f2020;
+}
+.cr-ts-title {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+}
+.cr-ts-sub {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: rgb(170, 173, 172);
+}
+.cr-ts-x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: rgb(199, 199, 199);
+  opacity: 0;
+}
+.cr-ts-row:hover .cr-ts-x,
+.cr-ts-row.sel .cr-ts-x {
+  opacity: 1;
+}
+.cr-ts-x:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* chromium's share menu, links, check boxes and radio buttons in popups */
+.cr-share {
+  padding: 6px 0;
+  background: var(--cr-menu-bg);
+}
+.cr-share-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 6px;
+}
+.cr-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+  width: 100%;
+  height: 36px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 13.5px;
+  color: rgb(227, 227, 227);
+}
+.cr-menu-row svg {
+  color: rgb(199, 199, 199);
+}
+.cr-menu-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cr-menu-row:disabled {
+  opacity: 0.4;
+}
+.cr-menu-sep {
+  height: 1px;
+  margin: 6px 0;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cr-link-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.cr-link-row:hover span {
+  text-decoration: underline;
+}
+.cr-radio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: rgb(214, 216, 215);
+}
+.cr-radio-dot {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgb(142, 145, 143);
+}
+.cr-radio-row.on .cr-radio-dot {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 4px var(--cr-menu-bg),
+    inset 0 0 0 8px var(--accent);
+}
+.cr-checkrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 19px;
+  color: rgb(214, 216, 215);
+  cursor: pointer;
+}
+.cr-checkrow input {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.cr-ul {
+  margin-top: 6px;
+  padding-left: 20px;
+  list-style: disc;
+  font-size: 13px;
+  line-height: 20px;
+  color: rgb(199, 199, 199);
+}
+/* the focus ring only when you move with the keyboard (like chromium), not on a button focused by itself */
+:is(.cr-btn, .cr-infobar-go):focus:not(:focus-visible) {
+  outline: none;
+}
+:is(.cr-btn, .cr-infobar-go):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* chromium's tab group editor */
+.cr-grp {
+  padding-bottom: 6px;
+  background: var(--cr-menu-bg);
+}
+.cr-grp-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--grp);
+}
+.cr-grp-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--cr-menu-bg),
+    0 0 0 4px var(--grp);
+}
+
+/* tab groups in the strip, chromium's way in comet's frame: the label filled with the group's colour, dark text,
+   6 px corners, centred like the tabs; a thin line in that colour under the group's tabs, no glow */
+html[data-crframe] .grp-chip:not(.vertical) {
+  align-self: center;
+  height: 24px;
+  margin: 0 4px 0 6px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--grp);
+  color: #121314;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+  animation: cr-pop 0.12s cubic-bezier(0.2, 0, 0, 1) both;
+}
+html[data-crframe] .grp-chip:not(.vertical):hover {
+  background: color-mix(in srgb, var(--grp) 85%, white);
+}
+html[data-crframe] .grp-chip::after {
+  display: none;
+}
+html[data-crframe] .grp-chip.folded {
+  box-shadow: none;
+}
+html[data-crframe] .grp-chip .grp-count {
+  color: #121314;
+  background: rgba(0, 0, 0, 0.18);
+}
+html[data-crframe] .htab .grp-line {
+  left: 6px;
+  right: 6px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  box-shadow: none;
+}
+html[data-crframe] .htab {
+  height: 32px;
+}
+html[data-crframe] .htab .truncate {
+  font-size: 13px !important;
+}
+.cr-menu-sub {
+  margin: 2px 0;
+  padding-left: 18px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+/* the performance bubble: four numbers in a grid, then switches */
+.cr-perf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.cr-perf-grid > div {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #1f2020;
+}
+.cr-perf-num {
+  font-size: 18px;
+  font-weight: 500;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.cr-perf-label {
+  margin-top: 2px;
+  font-size: 12px;
+  color: rgb(155, 158, 157);
+}
+.cr-perf-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+/* a saved tab group on the bookmarks bar: chromium's chip in the group's colour */
+.cr-saved-grp {
+  flex-shrink: 0;
+  max-width: 160px;
+  height: 24px;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: 6px;
+  background: var(--grp);
+  color: #121314;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cr-saved-grp:hover {
+  background: color-mix(in srgb, var(--grp) 85%, white);
+}
+
+/* the app icon picker in eywa chromium: no boxes. the icon, its name under it, the picked one gets a ring of the
+   accent round the icon itself (like comet's / chromium's colour pickers) */
+html[data-engine="chromium"] .appicon-tile {
+  width: 84px;
+  padding: 6px 4px;
+  background: none;
+  box-shadow: none;
+  border-radius: 12px;
+}
+html[data-engine="chromium"] .appicon-tile:hover {
+  transform: none;
+  background: rgba(255, 255, 255, 0.04);
+}
+html[data-engine="chromium"] .appicon-tile.on {
+  background: none;
+  box-shadow: none;
+}
+html[data-engine="chromium"] .appicon-tile img {
+  border-radius: 14px;
+  padding: 3px;
+  filter: none;
+}
+html[data-engine="chromium"] .appicon-tile.on img {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+html[data-engine="chromium"] .appicon-tile:hover img {
+  transform: none;
+}
+html[data-engine="chromium"] .appicon-tile.on .appicon-name {
+  color: var(--accent);
+}
+html[data-engine="chromium"] .appicon-check {
+  display: none;
+}
+/* a group's icon keeps the group's colour */
+.cr-menu-row span[style] > svg {
+  color: inherit;
+}

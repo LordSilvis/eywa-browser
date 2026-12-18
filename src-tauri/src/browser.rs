@@ -131,7 +131,7 @@ pub struct Browser {
 /// the last tab list sent to the frame (to skip sending the same one again) and when
 static LAST_SENT: once_cell::sync::Lazy<Mutex<(String, Option<std::time::Instant>)>> = once_cell::sync::Lazy::new(|| Mutex::new((String::new(), None)));
 
-pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf", "media"];
+pub const INTERNAL: &[&str] = &["newtab", "history", "bookmarks", "downloads", "settings", "extensions", "shields", "welcome", "tor", "player", "whats-new", "pdf", "media", "passwords", "taskmanager", "gpu", "reading", "version", "urls", "flags"];
 
 pub fn label(id: u32) -> String {
     format!("tab-{id}")
@@ -441,6 +441,7 @@ impl Browser {
 
     pub fn open_full(self: &Arc<Self>, app: &AppHandle, target: Url, activate: bool, private: bool, tor: bool) -> Result<u32, String> {
         let private = private || tor || crate::is_private_window();
+        crate::crumb(format!("open tab {}", if target.scheme() == "eywa" { target.as_str().to_string() } else { target.host_str().unwrap_or("?").to_string() }));
         let id = {
             let mut g = self.inner.lock();
             let id = g.next_id;
@@ -485,6 +486,10 @@ impl Browser {
         let window = app.get_window("main").ok_or("no window")?;
         let (pos, size) = self.content_rect();
         let wv = window.add_child(builder, pos, size).map_err(|e| e.to_string())?;
+        // a new page window lands on top of everything (windows puts the newest child on top): eywa's own layers
+        // (menus, popups, the link preview, the status bubble) go back over it, or a menu open while a tab opens
+        // (the welcome tab at the first start) ended up half under the page
+        crate::raise_layers(app);
         crate::win::hook_tab(app, &wv, self.clone());
         self.apply_layout(app);
         if activate {
@@ -521,7 +526,7 @@ impl Browser {
         {
             let s = self.store.settings.lock();
             let mut js = crate::page_init_js(&s);
-            // shields' early scriptlets + the youtube ad skipper (network blocking is windows only for now)
+            // shields' early scriptlets + the youtube ad skipper (network blocking: webkit content rules, gtk.rs)
             if s.shields {
                 if let Some(early) = crate::shields::early_script(&s.shields_off) {
                     js.push_str(&early);
@@ -631,6 +636,7 @@ impl Browser {
                 me_title.changed(&app_title);
             })
             .on_new_window(move |u, features| {
+                crate::crumb(format!("page asks for a new window: {}", u.host_str().unwrap_or(u.scheme())));
                 // sign-in popups (google, discord, apple …) keep their own little window so they can talk back to
                 // the page. everything else becomes a tab, also when the site asked for a sized window
                 // (trading sites' "send trade" & co open sized windows that otherwise never showed up)
@@ -641,6 +647,27 @@ impl Browser {
                 let opener = me_new.inner.lock().tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()).unwrap_or_default();
                 if u.as_str() == "about:blank" && features.size().is_none() {
                     return NewWindowResponse::Deny;
+                }
+                // an extension opening its own pages ("welcome", "thanks for installing", options): webview2 tells the
+                // extension its tab never opened, and some try again and again, so tabs kept piling up. one tab per
+                // extension page: if it's already open it comes to the front, and the same extension gets at most one
+                // new tab every 10 minutes
+                if u.scheme() == "chrome-extension" {
+                    static EXT_TABS: once_cell::sync::Lazy<parking_lot::Mutex<std::collections::HashMap<String, std::time::Instant>>> = once_cell::sync::Lazy::new(Default::default);
+                    let ext = u.host_str().unwrap_or("").to_string();
+                    let open = me_new.inner.lock().tabs.iter().find(|t| t.url.split('#').next() == u.as_str().split('#').next()).map(|t| t.id);
+                    if let Some(t) = open {
+                        let (me, app) = (me_new.clone(), app_new.clone());
+                        std::thread::spawn(move || {
+                            let _ = me.activate(&app, t);
+                        });
+                        return NewWindowResponse::Deny;
+                    }
+                    let mut seen = EXT_TABS.lock();
+                    if seen.get(&ext).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(600)) {
+                        return NewWindowResponse::Deny;
+                    }
+                    seen.insert(ext, std::time::Instant::now());
                 }
                 if features.size().is_some() && is_sign_in_popup(&u) {
                     // in its own small eywa window (windows' frame, dark, eywa's icon), not edge's popup with its address bar
@@ -816,6 +843,7 @@ impl Browser {
     }
 
     pub fn activate(&self, app: &AppHandle, id: u32) {
+        crate::crumb(format!("switch to tab {id}"));
         {
             let mut g = self.inner.lock();
             let Some(t) = g.tabs.iter_mut().find(|t| t.id == id) else { return };
@@ -833,6 +861,14 @@ impl Browser {
     }
 
     pub fn close(self: &Arc<Self>, app: &AppHandle, id: u32) {
+        // closing tabs fast (clicking x after x, ctrl+w held down): one close at a time. before, several ran at once,
+        // each closing a page window and laying out the others while the next one was already being taken apart
+        // the window's own thread never waits for this: closing a page window from another thread waits for the window
+        // thread, so a window thread waiting here would hang eywa for good
+        static CLOSING: once_cell::sync::Lazy<parking_lot::Mutex<()>> = once_cell::sync::Lazy::new(Default::default);
+        let main = std::thread::current().name() == Some("main");
+        let _one = if main { CLOSING.try_lock() } else { Some(CLOSING.lock()) };
+        crate::crumb(format!("close tab {id}"));
         let next = {
             let mut g = self.inner.lock();
             let Some(i) = g.tabs.iter().position(|t| t.id == id) else { return };
@@ -1150,6 +1186,9 @@ fn after_load(me: &Arc<Browser>, app: &AppHandle, wv: &Webview, id: u32, url: &U
                     t.can_forward = v["n"].as_bool().unwrap_or(false);
                 }
                 t.audible = v["a"].as_bool().unwrap_or(false);
+                if t.audible {
+                    crate::HEARD.lock().insert(id);
+                }
                 t.tint = v["t"].as_str().filter(|c| c.len() < 60 && c.chars().all(|ch| ch.is_ascii_alphanumeric() || " #(),.%".contains(ch))).map(|c| c.to_string());
             });
             me2.changed(&app2);

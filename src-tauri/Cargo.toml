@@ -1,6 +1,6 @@
 [package]
 name = "eywa-browser"
-version = "0.10.45"
+version = "0.10.70"
 description = "eywa browser"
 authors = ["eywa"]
 edition = "2021"
@@ -40,6 +40,13 @@ regex = "1"
 
 [target.'cfg(not(windows))'.dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "gzip"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# the engine on linux, for what tauri doesn't cover (see gtk.rs): the same versions tauri already uses
+webkit2gtk = { version = "3", features = ["v2_38"] }
+gtk = "0.19"
+javascriptcore-rs = "2"
+adblock = { version = "0.13", default-features = false, features = ["content-blocking"] }
 
 [target.'cfg(windows)'.dependencies]
 # windows' own tls (schannel)

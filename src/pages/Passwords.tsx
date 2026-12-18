@@ -4,7 +4,10 @@ import { tr } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import * as L from "lucide-react";
 import { invoke, on } from "@/lib/api";
-import { Favicon } from "@/lib/ui";
+import { Favicon, Switch } from "@/lib/ui";
+import { useSettings } from "@/lib/hooks";
+import { CrShell } from "./CrToolbar";
+import { CrIcon } from "../lib/crIcons";
 import { Modal } from "./Account";
 
 type Login = { id: number; site: string; url: string; user: string; created: number; used: number };
@@ -168,5 +171,47 @@ function EditLogin({ login, onClose, onDone }: { login: Login | null; onClose: (
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** eywa://passwords, like chromium's password manager: its toolbar, "passwords" and "settings" on the left */
+export function PasswordsPage() {
+  const [view, setView] = useState<"list" | "settings">(() => (location.hash.includes("settings") ? "settings" : "list"));
+  const [s, set] = useSettings();
+  return (
+    <CrShell
+      title="Password manager"
+      className="cr-pm"
+      nav={[
+        { id: "list", name: "Passwords", icon: <CrIcon name="password" size={20} />, on: view === "list", go: () => setView("list") },
+        { id: "settings", name: "Settings", icon: <CrIcon name="settings" size={20} />, on: view === "settings", go: () => setView("settings") },
+      ]}
+    >
+      <div className="mx-auto max-w-[680px]">
+        {view === "list" ? (
+          <PasswordManager />
+        ) : (
+          <div className="mt-6">
+            <h2 className="mb-3 text-[15px] font-medium">Settings</h2>
+            <div className="card divide-y divide-fg/10">
+              <label className="flex items-center gap-4 px-5 py-3.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium">Offer to save passwords</span>
+                  <span className="block text-[12px] text-fg/55">Eywa asks when you sign in and fills the password in next time.</span>
+                </span>
+                <Switch on={s?.save_passwords ?? true} onChange={(v) => set({ save_passwords: v })} />
+              </label>
+              <label className="flex items-center gap-4 px-5 py-3.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium">Sign in automatically</span>
+                  <span className="block text-[12px] text-fg/55">Fill in forms and logins you saved.</span>
+                </span>
+                <Switch on={s?.autofill ?? true} onChange={(v) => set({ autofill: v })} />
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+    </CrShell>
   );
 }

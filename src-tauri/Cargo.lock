@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "eywa-browser"
-version = "0.10.45"
+version = "0.10.70"
 dependencies = [
  "adblock",
  "arboard",
@@ -1212,7 +1212,9 @@ dependencies = [
  "chacha20poly1305",
  "dirs",
  "getrandom 0.2.17",
+ "gtk",
  "image",
+ "javascriptcore-rs",
  "once_cell",
  "parking_lot 0.13.0",
  "regex",
@@ -1230,6 +1232,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "url",
+ "webkit2gtk",
  "webview2-com",
  "windows",
  "windows-core",

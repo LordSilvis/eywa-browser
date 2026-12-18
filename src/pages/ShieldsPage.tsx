@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, ClockClockwise, X, CircleNotch } from "@phosphor-icons/react";
+import { ShieldCheck, ClockClockwise, X, CircleNotch, Check } from "@phosphor-icons/react";
 import { invoke, timeAgo, type ShieldsInfo } from "@/lib/api";
 import { useSettings } from "@/lib/hooks";
 import { Switch } from "@/lib/ui";
@@ -66,9 +66,10 @@ export function ShieldsPage() {
       </div>
 
       <h2 className="mb-2 px-1 text-[13px] font-medium text-fg/50">Filter lists</h2>
-      <div className="card flex flex-wrap gap-2 p-5">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 px-1 sm:grid-cols-3">
         {LISTS.map((l) => (
-          <span key={l} className="rounded-lg border border-fg/[0.07] bg-fg/[0.03] px-3 py-1.5 text-[12.5px] text-fg/65">
+          <span key={l} className="flex items-center gap-2 text-[13px] text-fg/70">
+            <Check size={14} className="shrink-0 text-[var(--accent)]" />
             {l}
           </span>
         ))}

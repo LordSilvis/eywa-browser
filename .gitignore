@@ -16,3 +16,7 @@ src-tauri/tor/
 # eywa's updater, built in ci
 installer/target-updater/
 src-tauri/updater/
+
+# eywa chromium: the native addon is built per machine (npm run native)
+electron/native/target/
+electron/native/*.node

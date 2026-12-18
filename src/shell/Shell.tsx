@@ -13,7 +13,9 @@ import {
   Square,
   X,
 } from "@phosphor-icons/react";
-import { hostOf, inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Settings, type Tab } from "@/lib/api";
+import { CrIcon } from "@/lib/crIcons";
+import { groupHex } from "./groups";
+import { crLook, hostOf, inElectron, inTauri, invoke, on, storeExtensionId, tabTitle, type Download, type Extension, type Settings, type Tab, type TabState } from "@/lib/api";
 import { useBookmarks, useSettings, useTabs } from "@/lib/hooks";
 import { closePanel, openPanel } from "@/lib/panel";
 import { DevTools, type Dock } from "./DevTools";
@@ -24,7 +26,7 @@ import * as L from "lucide-react";
 import { useTheme } from "@/lib/themes";
 import { CometMark, Favicon } from "@/lib/ui";
 import { Sky } from "@/pages/Welcome";
-import { IAmbient, IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate } from "@/lib/icons";
+import { IAmbient, IBack, IDownload, IForward, IHome, IMenu, IPlus, IPuzzle, IReader, IReload, IShield, IShieldOff, ISplit, IStar, IStop, IUpdate, IMedia, ITranslate } from "@/lib/icons";
 import { WsIcon } from "@/lib/workspace";
 import { cometLook, Omnibox } from "./Omnibox";
 import { TabList } from "./TabList";
@@ -76,6 +78,12 @@ export function Shell() {
   // pinned tabs show in every workspace (like zen's essentials)
   const tabs = allTabs.filter((t) => t.pinned || t.workspace === ws.id);
   const tab = allTabs.find((t) => t.id === active) ?? null;
+  // eywa chromium in a private tab: the toolbar the way comet has it in incognito
+  const crPriv = crLook() && !!tab?.private && !tab?.tor;
+  // tabs that played sound this session: the media button shows while one of them is open (like brave's)
+  const heardRef = useRef(new Set<number>());
+  for (const t of allTabs) if (t.audible) heardRef.current.add(t.id);
+  const heard = allTabs.filter((t) => heardRef.current.has(t.id) && !t.private);
   // for handlers set up once (the right-click "ask 4how"): the tab and assistant right now
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -92,7 +100,9 @@ export function Shell() {
   const compact = settings?.compact ?? false;
   const custom = customOf(settings);
   // brave / chrome / firefox frames: the page sits flush under the toolbar, square
-  const flush = !theme.skin && FLUSH.includes(custom.browser ?? "eywa");
+  // eywa chromium's comet frame: the page sits flush in one card with the toolbar (see chromium.css, data-crframe)
+  const crFrame = crLook() && !!document.documentElement.dataset.crframe;
+  const flush = !theme.skin && (FLUSH.includes(custom.browser ?? "eywa") || crFrame);
   const radius = theme.skin || flush ? 0 : CORNER_PX[custom.corners ?? "soft"];
   const content = useRef<HTMLDivElement>(null);
   const omniBox = useRef<HTMLDivElement>(null);
@@ -111,7 +121,16 @@ export function Shell() {
   // the web panel that's open on the right (a url) and the box rust puts it in
   const [openWeb, setOpenWeb] = useState<string | null>(null);
   // the assistant in the sidebar: a chatbot you pick, in its own panel
-  const [aiOpen, setAiOpen] = useState(false);
+  const [aiOpen, setAiOpenRaw] = useState(false);
+  // the assistant's width (drag its inner edge), kept for next time
+  const [aiW, setAiW] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem("eywa.ai-w"));
+      return v >= 300 && v <= 900 ? v : 380;
+    } catch {
+      return 380;
+    }
+  });
   // eywa's own devtools (f12): under the page or next to it
   const [devOpen, setDevOpen] = useState(false);
   const [devDock, setDevDock] = useState<Dock>(() => {
@@ -182,6 +201,17 @@ export function Shell() {
     if (aiOpen && aiUrl) setOpenWeb(aiUrl);
     else if (aiOpen && !ai) setOpenWeb(null);
   }, [aiOpen, aiUrl]);
+  // open / close in one step: the panel's address goes with it in the same render
+  const aiUrlRef = useRef<string | null>(null);
+  aiUrlRef.current = aiUrl;
+  const setAiOpen = useCallback((v: boolean | ((o: boolean) => boolean)) => {
+    setAiOpenRaw((o) => {
+      const next = typeof v === "function" ? v(o) : v;
+      if (next && aiUrlRef.current) setOpenWeb(aiUrlRef.current);
+      if (!next) setOpenWeb((w) => (w && w === aiUrlRef.current ? null : w));
+      return next;
+    });
+  }, []);
   const aiLeft = customOf(settings).aiPlace === "left";
   const aiCenter = false;
   const setAiPlace = (p: "left" | "right") => {
@@ -222,19 +252,8 @@ export function Shell() {
             pw
               ? undefined
               : invoke<boolean>("is_default").then(async (d) => {
-                  if (!d)
-                    toast({
-                      id: "default",
-                      title: "Open your links with Eywa",
-                      body: "Make Eywa your default browser in a click.",
-                      hero: "default",
-                      remember: "eywa.default-asked",
-                      ttl: 20000,
-                      actions: [
-                        { label: "Make default", cmd: "make_default", primary: true },
-                        { label: "Not now", cmd: "" },
-                      ],
-                    });
+                  // comet's bar across the top, not a toast: "default browser and pin it" in one line
+                  if (!d) setAskDefault(true);
                   // already the default: maybe offer the taskbar (once)
                   let asked = false;
                   try {
@@ -272,21 +291,31 @@ export function Shell() {
     };
   }, [side, collapsed, settings?.show_bookmarks_bar, finding, fullscreen, showBars, radius, askDefault, askPin, aiOpen, aiCenter, railShown, custom.sidebarAuto, openWeb]);
 
-  // the web panel follows its box
+  // the web panel follows its box. the calls to rust go out strictly one after the other: before, a "show" from one
+  // render and a "hide" from the next raced each other, and when the show won the panel stayed open after you
+  // closed it (or didn't open). while you drag the panel's edge, at most one move per frame
   useLayoutEffect(() => {
     const el = panelBox.current;
     if (!openWeb || !el) {
-      invoke("webpanel_hide").catch(() => {});
+      panelCall("webpanel_hide");
       return;
     }
     const r0 = el.getBoundingClientRect();
-    invoke("webpanel_show", { url: openWeb, x: r0.left, y: r0.top, w: r0.width, h: r0.height }).catch(() => {});
+    panelCall("webpanel_show", { url: openWeb, x: r0.left, y: r0.top, w: r0.width, h: r0.height });
+    let raf = 0;
     const ro = new ResizeObserver(() => {
-      const r = el.getBoundingClientRect();
-      invoke("webpanel_layout", { x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const r = el.getBoundingClientRect();
+        panelCall("webpanel_layout", { x: r.left, y: r.top, w: r.width, h: r.height });
+      });
     });
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+    };
   }, [openWeb, showBars, aiOpen]);
 
   // glance: the bar above the floating card
@@ -397,7 +426,7 @@ export function Shell() {
   useEffect(() => {
     const a = on<PageTarget>("page-menu", (t0) => {
       const t = { ...t0, translate: trRef.current };
-      const items = pageMenu(t);
+      const items = pageMenu({ ...t, chromium: inElectron });
       setPanel("pagemenu");
       openPanel({ kind: "pagemenu", target: t }, new DOMRect(t.x, t.y - 6, 0, 0), 290, menuHeight(items), "left");
     });
@@ -408,7 +437,7 @@ export function Shell() {
       const sel = el && typeof el.selectionStart === "number" ? el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0) : "";
       const t: PageTarget = { ui: true, tab: 0, x, y, kind: "page", link: "", src: "", selection: sel, editable: true, page: "" };
       setPanel("pagemenu");
-      openPanel({ kind: "pagemenu", target: t }, new DOMRect(x, y - 6, 0, 0), 290, menuHeight(pageMenu(t)), "left");
+      openPanel({ kind: "pagemenu", target: t }, new DOMRect(x, y - 6, 0, 0), 290, menuHeight(pageMenu({ ...t, chromium: inElectron })), "left");
     };
     window.addEventListener("eywa-edit-menu", edit);
     // the asking tab's real icon goes along, the popups show it
@@ -420,14 +449,14 @@ export function Shell() {
       const r = content.current?.getBoundingClientRect();
       if (!r) return;
       const lines = Math.min(10, Math.ceil(d.message.length / 48) + (d.message.match(/\n/g)?.length ?? 0));
-      const h = 168 + lines * 21 + (d.kind === "prompt" ? 56 : 0);
+      const h = 124 + lines * 21 + (d.kind === "prompt" ? 52 : 0);
       setPanel("dialog");
       openPanel({ kind: "dialog", dialog: withIcon(d) }, new DOMRect(r.left + r.width / 2 - 220, r.top + 10, 0, 0), 440, h, "left");
     });
     const c = on<{ id: number; tab?: number; kind: string; site: string }>("page-permission", (p) => {
       const r = omniBox.current?.getBoundingClientRect() ?? new DOMRect(200, 80, 0, 0);
       setPanel("permission");
-      openPanel({ kind: "permission", permission: withIcon(p) }, new DOMRect(r.left, r.bottom, 0, 0), 360, 196, "left");
+      openPanel({ kind: "permission", permission: withIcon(p) }, new DOMRect(r.left, r.bottom, 0, 0), 340, 236, "left");
     });
     const e = on<{ id: number; tab?: number; site: string }>("page-auth", (x) => {
       const r = content.current?.getBoundingClientRect();
@@ -600,6 +629,13 @@ export function Shell() {
           return split && split.includes(active ?? -1) ? invoke("tab_unsplit") : invoke("tab_split", {});
         case "reader":
           return invoke("reader", { id });
+        case "view-source":
+          return tab && /^https?:/.test(tab.url) ? invoke("tab_new", { url: `view-source:${tab.url}` }) : undefined;
+        case "task-manager":
+          return invoke("tab_new", { url: "eywa://taskmanager" });
+        case "perf":
+          // chrome's performance bubble, under the speedometer (or the menu button)
+          return openPanel({ kind: "perf" }, document.getElementById("perf-btn") ?? document.querySelector('[title="Menu"]') ?? new DOMRect(window.innerWidth - 60, 48, 0, 0), 340, 330);
         case "tab-search":
           return openPanel({ kind: "tabsearch" }, document.getElementById("tab-search-btn") ?? new DOMRect(window.innerWidth / 2 + 180, 40, 0, 0), 400, 560);
         case "palette": {
@@ -649,6 +685,7 @@ export function Shell() {
       else if (e.altKey && k === "arrowleft") n = "back";
       else if (e.altKey && k === "arrowright") n = "forward";
       else if (k === "f11") n = "fullscreen";
+      else if (e.shiftKey && !c && !e.altKey && k === "escape") n = "task-manager";
       else if (c && k === "b") n = "toggle-sidebar";
       if (n) {
         e.preventDefault();
@@ -807,12 +844,23 @@ export function Shell() {
           <L.SlidersHorizontal size={15} strokeWidth={1.75} />
         </button>
       )}
-      {cometBar && (
+      {crLook() && tab?.woke && (
+        // chromium's memory saver chip: this tab was asleep and freed memory for the others
+        <button
+          id="perf-btn"
+          className="ib !h-7 !w-7"
+          title={`Memory Saver freed up ${Math.round(tab.woke / 1024 / 1024)} MB for other tasks while this tab was inactive`}
+          onClick={() => run("perf")}
+        >
+          <CrIcon name="v:speedometer" size={17} className="text-[var(--accent)]" />
+        </button>
+      )}
+      {cometBar && !crPriv && (
         <button className={`ib !h-7 !w-7 ${darkSites ? "on-state" : ""}`} title={darkSites ? "Websites dark: on" : "Make websites dark"} onClick={() => setSettings({ site_theme: darkSites ? "auto" : "dark" })}>
           <L.Moon size={15} strokeWidth={1.75} fill={darkSites ? "currentColor" : "none"} />
         </button>
       )}
-      {cometBar && web && (
+      {cometBar && web && !crPriv && (
         <button
           className="ib !h-7 !w-7"
           title="Copy link"
@@ -821,7 +869,7 @@ export function Shell() {
             void navigator.clipboard.writeText(tab!.url).then(() => toastAt("Link copied", r.left + r.width / 2, r.top));
           }}
         >
-          <L.Link size={15} strokeWidth={1.75} />
+          {crLook() ? <CrIcon name="v:link" size={17} /> : <L.Link size={15} strokeWidth={1.75} />}
         </button>
       )}
       {braveBar ? shieldsBtn : starBtn}
@@ -841,7 +889,7 @@ export function Shell() {
       </button>
       {cometBar && canTalk && (
         <button className={`ib ${talking ? "on-state" : ""}`} title={talking ? "Listening…" : "Search by voice"} onClick={talk}>
-          <L.Mic size={17} strokeWidth={1.8} />
+          {crLook() ? <CrIcon name="v:mic" size={18} /> : <L.Mic size={17} strokeWidth={1.8} />}
         </button>
       )}
       {settings?.show_home && (
@@ -865,7 +913,7 @@ export function Shell() {
       {!braveBar && shieldsBtn}
       {cometBar && web && trRef.current && (
         <button className="ib" title="Translate this page" onClick={() => invoke("go", { input: translateUrl(tab!.url, trRef.current!) })}>
-          <L.Languages size={17} strokeWidth={1.8} />
+          <ITranslate size={18} />
         </button>
       )}
       {showTool(custom, "assistant") && !cometBar && (
@@ -883,7 +931,7 @@ export function Shell() {
           <ISplit filled={inSplit} />
         </button>
       )}
-      {pinned.map((e) => (
+      {!crPriv && pinned.map((e) => (
         <button key={e.id} data-ext={e.id} className="ib" title={e.name} onClick={(ev) => openExt(e, ev.currentTarget)}>
           {e.icon ? <img src={e.icon} alt="" className="h-[17px] w-[17px]" /> : <IPuzzle />}
         </button>
@@ -893,9 +941,17 @@ export function Shell() {
           <L.AudioLines size={17} strokeWidth={1.8} />
         </button>
       )}
-      <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
-        <IPuzzle />
-      </button>
+      {heard.length > 0 && (
+        <button className={`ib relative ${heard.some((t) => t.audible) ? "media-on" : ""}`} title="What's playing" onClick={toggle("media", 420, Math.min(560, 16 + Math.min(3, heard.length) * 176))}>
+          <IMedia size={18} />
+        </button>
+      )}
+      {crFrame && !crPriv && <span className="mx-1 h-5 w-px bg-fg/15" />}
+      {!crPriv && (
+        <button id="ext-btn" className="ib" title="Extensions" onClick={toggle("extensions", 340, Math.min(500, 190 + exts.length * 46))}>
+          <IPuzzle />
+        </button>
+      )}
       {downloads.length > 0 && showTool(custom, "downloads") && (
         <button className="ib relative" title="Downloads" onClick={toggle("downloads", 340, Math.min(430, 118 + Math.max(1, Math.min(6, downloads.length)) * 56))}>
           <IDownload size={running > 0 ? 15 : 18} />
@@ -907,12 +963,27 @@ export function Shell() {
           <IUpdate size={15} /> Update
         </button>
       )}
-      {cometBar && showTool(custom, "assistant") && (
+      {crPriv && (
+        // comet / chromium in incognito: the icon and the word at the end of the toolbar, no assistant, no extensions
+        <span className="cr-priv-label" title="Private tab: nothing from it is saved">
+          <CrIcon name="v:incognito" size={18} /> Private
+        </span>
+      )}
+      {cometBar && showTool(custom, "assistant") && !crPriv && (
         <>
           <span className="mx-1 h-5 w-px bg-fg/15" />
           <button className={`assist-btn ${aiOpen ? "on" : ""}`} title="Assistant (Ctrl+Shift+A)" onClick={() => setAiOpen(!aiOpen)}>
             {aiOpen ? <L.X size={16} strokeWidth={2} /> : <L.MessageCircle size={16} strokeWidth={1.9} />}
             Assistant
+          </button>
+        </>
+      )}
+      {crFrame && (
+        // comet: the tab search sits at the end of the toolbar, after a thin line
+        <>
+          <span className="mx-1 h-5 w-px bg-fg/15" />
+          <button id="tab-search-btn" className="ib" title="Search tabs (Ctrl+Shift+A)" onClick={() => run("tab-search")}>
+            <CrIcon name="arrowDown" size={20} />
           </button>
         </>
       )}
@@ -926,7 +997,7 @@ export function Shell() {
   const extras = (
     <>
       {showBar && (
-        <BookmarksBar bookmarks={bookmarks} groups={st.groups?.length ?? 0} />
+        <BookmarksBar bookmarks={bookmarks} groups={st.groups?.length ?? 0} st={st} />
       )}
       {finding && <FindBar onClose={() => setFinding(false)} />}
       {missing && missing.tab === active && tab?.url === missing.url && (
@@ -973,18 +1044,26 @@ export function Shell() {
         </div>
       )}
       {askDefault && (
-        <div className="default-bar flex h-[42px] shrink-0 items-center justify-center gap-3 px-4 text-[13px]" data-nodrag>
+        <div className={`default-bar flex h-[42px] shrink-0 items-center gap-3 px-4 text-[13px] justify-center ${crLook() ? "cr-infobar" : ""}`} data-nodrag>
           <CometMark size={17} />
-          <span className="text-fg/85">Eywa works best as your default browser</span>
+          <span className="text-fg/85">{crLook() ? "Make Eywa Chromium your default browser and pin it to the taskbar" : "Make Eywa your default browser and pin it to the taskbar"}</span>
           <button
-            className="h-[28px] rounded-full px-4 text-[12.5px] font-semibold"
-            style={{ background: "var(--accent)", color: "var(--page)" }}
+            className={crLook() ? "cr-infobar-go" : "default-go h-[28px] rounded-[8px] px-3.5 text-[12.5px] font-semibold"}
             onClick={() => {
               invoke("make_default").catch(() => {});
               setAskDefault(false);
+              // then the taskbar, if it isn't pinned yet
+              invoke<boolean>("is_pinned")
+                .then((p) => !p && (setPinHow(true), setAskPin(true)))
+                .catch(() => {});
+              try {
+                localStorage.setItem("eywa.default-asked", String(Date.now()));
+              } catch {
+                /* fine */
+              }
             }}
           >
-            Make Eywa my default
+            {crLook() ? "Make Eywa Chromium default" : "Make Eywa default"}
           </button>
           <button
             className="ib absolute right-3 !h-7 !w-7"
@@ -1024,7 +1103,8 @@ export function Shell() {
         {devOpen && tab && <DevTools tab={tab.id} url={tab.url} dock={devDock} setDock={dockDev} onClose={() => setDevOpen(false)} />}
       </div>
       {aiOpen && (
-        <div className={`ai-panel page-frame relative flex h-full w-[360px] shrink-0 flex-col overflow-hidden ${aiLeft ? "-order-1" : ""}`} style={{ background: "var(--page)", borderRadius: radius }}>
+        <div className={`ai-panel page-frame relative flex h-full shrink-0 flex-col overflow-hidden ${aiLeft ? "-order-1" : ""}`} style={{ background: "var(--page)", borderRadius: radius, width: aiW }}>
+          <PanelEdge side={aiLeft ? "right" : "left"} width={aiW} setWidth={setAiW} store="eywa.ai-w" />
           <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3" style={{ borderColor: "var(--line)" }}>
             {ai ? <AiIcon a={ai} size={15} /> : <CometMark size={16} />}
             <span className="flex-1 truncate text-[13px] font-semibold">{ai ? ai.name : "Assistant"}</span>
@@ -1041,7 +1121,7 @@ export function Shell() {
             </button>
           </div>
           {ai ? (
-            <div ref={panelBox} className="relative min-h-0 flex-1">
+            <div ref={panelBox} className={`relative min-h-0 flex-1 ${aiLeft ? "mr-[6px]" : "ml-[6px]"}`}>
               {!inTauri && <div className="grid h-full place-items-center text-fg/40">{ai.url}</div>}
             </div>
           ) : (
@@ -1227,9 +1307,11 @@ export function Shell() {
           <div className="tabrow flex h-[46px] shrink-0 items-stretch" onMouseDown={drag}>
             {workspaces.length > 1 && wsButton}
             <TabStrip tabs={tabs} active={active} onDrag={drag} split={split} workspaces={workspaces.length} groups={st.groups ?? []} groupsBtn={!showBar} />
-            <button id="tab-search-btn" className="ib mx-1 shrink-0 self-center" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
-              <CaretDown size={14} weight="bold" />
-            </button>
+            {!crFrame && (
+              <button id="tab-search-btn" className="ib mx-1 shrink-0 self-center" title="Search tabs (Ctrl+Shift+A)" data-nodrag onClick={() => run("tab-search")}>
+                <CaretDown size={14} weight="bold" />
+              </button>
+            )}
             {windowButtons}
           </div>
           {toolbar}
@@ -1391,8 +1473,53 @@ function DevPreview({ tab, split, all }: { tab: Tab | null; split: [number, numb
 
 
 /** the bookmarks bar: as many as fit, the rest behind » at the end (like chrome) */
-function BookmarksBar({ bookmarks, groups }: { bookmarks: { id: number; url: string; title: string }[]; groups: number }) {
+/** a tab group kept on the bookmarks bar (chromium's saved tab groups). gid: the open group it belongs to */
+export type SavedGroup = { key: string; gid?: number | null; name: string; color: string; urls: { url: string; title: string }[] };
+const savedOf = (s: unknown): SavedGroup[] => ((s as { custom?: { savedGroups?: SavedGroup[] } })?.custom?.savedGroups ?? []) as SavedGroup[];
+
+/** open a saved group: jump to it when it's open, else bring its tabs back as that group */
+async function openSaved(g: SavedGroup, st: TabState, save: (next: SavedGroup) => void) {
+  const open = (st.groups ?? []).find((x) => x.id === g.gid) ?? (st.groups ?? []).find((x) => x.name === g.name && x.color === g.color && g.name);
+  if (open) {
+    const first = st.tabs.find((t) => t.group === open.id);
+    if (open.collapsed) await invoke("group_set", { id: open.id, collapsed: false });
+    if (first) invoke("tab_activate", { id: first.id });
+    return;
+  }
+  const ids: number[] = [];
+  for (const [i, u] of g.urls.entries()) ids.push(await invoke<number>("tab_new", { url: u.url, background: i > 0 }));
+  if (!ids.length) return;
+  const gid = await invoke<number>("group_new", { tabs: ids });
+  await invoke("group_set", { id: gid, name: g.name, color: g.color });
+  save({ ...g, gid });
+}
+
+function BookmarksBar({ bookmarks, groups, st }: { bookmarks: { id: number; url: string; title: string }[]; groups: number; st: TabState }) {
   const box = useRef<HTMLDivElement>(null);
+  const [settings, setSettings] = useSettings();
+  const saved = crLook() ? savedOf(settings) : [];
+  const putSaved = (next: SavedGroup) => {
+    const c = customOf(settings);
+    const list = savedOf(settings).map((x) => (x.key === next.key ? next : x));
+    setSettings({ custom: { ...c, savedGroups: list } } as unknown as Partial<Settings>);
+  };
+  // an open saved group keeps its tabs, name and colour up to date (like chromium's saved groups)
+  useEffect(() => {
+    if (!saved.length) return;
+    const t = setTimeout(() => {
+      let changed = false;
+      const list = saved.map((g) => {
+        const open = (st.groups ?? []).find((x) => x.id === g.gid);
+        if (!open) return g;
+        const urls = st.tabs.filter((t) => t.group === open.id && /^https?:/.test(t.url)).map((t) => ({ url: t.url, title: t.title }));
+        const next = { ...g, name: open.name, color: open.color, urls: urls.length ? urls : g.urls };
+        if (JSON.stringify(next) !== JSON.stringify(g)) changed = true;
+        return next;
+      });
+      if (changed) setSettings({ custom: { ...customOf(settings), savedGroups: list } } as unknown as Partial<Settings>);
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [st, JSON.stringify(saved)]);
   const [fit, setFit] = useState(bookmarks.length);
   useLayoutEffect(() => {
     const el = box.current;
@@ -1422,9 +1549,25 @@ function BookmarksBar({ bookmarks, groups }: { bookmarks: { id: number; url: str
         title="Tab groups"
         onClick={(e) => openPanel({ kind: "groups" }, e.currentTarget, 300, 120 + groups * 44, "left")}
       >
-        <L.LayoutGrid size={15} />
+        {crLook() ? <CrIcon name="v:tab_groups" size={17} /> : <L.LayoutGrid size={15} />}
       </button>
       <span className="mr-1 h-4 w-px shrink-0 bg-fg/10" />
+      {saved.map((g) => (
+        <button
+          key={g.key}
+          className="cr-saved-grp"
+          style={{ ["--grp" as string]: groupHex(g.color) }}
+          title={`${g.name || "Saved group"} · ${g.urls.length} tab${g.urls.length === 1 ? "" : "s"}`}
+          onClick={() => void openSaved(g, st, putSaved)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            openPanel({ kind: "sgmenu", saved: g }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 260, 120, "left");
+          }}
+        >
+          {g.name || `${g.urls.length} tabs`}
+        </button>
+      ))}
+      {saved.length > 0 && <span className="mx-1 h-4 w-px shrink-0 bg-fg/10" />}
       {bookmarks.map((b, i) => (
         <button
           key={b.id}
@@ -1434,6 +1577,11 @@ function BookmarksBar({ bookmarks, groups }: { bookmarks: { id: number; url: str
           title={`${b.title || b.url}\n${b.url}`}
           onClick={(e) => open(b, e)}
           onAuxClick={(e) => e.button === 1 && invoke("tab_new", { url: b.url, background: true })}
+          onContextMenu={(e) => {
+            if (!crLook()) return;
+            e.preventDefault();
+            openPanel({ kind: "bmmenu", bm: b }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 280, 300, "left");
+          }}
         >
           <Favicon url={b.url} size={16} />
           <span className="truncate">{b.title || b.url}</span>
@@ -1494,5 +1642,47 @@ function AssistantPicker({ onPick, onClose }: { onPick: (id: string) => void; on
         Not now
       </button>
     </div>
+  );
+}
+
+/** the side panel's calls to rust, one after the other (see "the web panel follows its box") */
+let panelQ: Promise<unknown> = Promise.resolve();
+function panelCall(cmd: string, args?: Record<string, unknown>) {
+  panelQ = panelQ.then(() => invoke(cmd, args).catch(() => {}));
+}
+
+/** the inner edge of a side panel: drag it to make the panel wider or narrower (300px up to half the window) */
+function PanelEdge({ side, width, setWidth, store }: { side: "left" | "right"; width: number; setWidth: (w: number) => void; store: string }) {
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const [drag, setDrag] = useState(false);
+  return (
+    <div
+      className={`panel-edge absolute inset-y-0 z-20 w-[7px] cursor-col-resize ${side === "left" ? "left-0" : "right-0"} ${drag ? "on" : ""}`}
+      data-nodrag
+      title="Drag to resize"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, w: width };
+        setDrag(true);
+      }}
+      onPointerMove={(e) => {
+        const s = start.current;
+        if (!s) return;
+        const d = side === "left" ? s.x - e.clientX : e.clientX - s.x;
+        setWidth(Math.round(Math.max(300, Math.min(window.innerWidth * 0.5, 900, s.w + d))));
+      }}
+      onPointerUp={(e) => {
+        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+        start.current = null;
+        setDrag(false);
+        try {
+          localStorage.setItem(store, String(width));
+        } catch {
+          /* fine */
+        }
+      }}
+      onDoubleClick={() => setWidth(380)}
+    />
   );
 }

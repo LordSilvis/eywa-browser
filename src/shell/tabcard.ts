@@ -8,7 +8,7 @@ let showing = false;
 /** another popup (a menu …) is open: no card then */
 let busy = false;
 on<{ kind?: string } | null>("panel", (p) => {
-  busy = !!p && p.kind !== "tabcard" && p.kind !== "toast";
+  busy = !!p && p.kind !== "tabcard" && p.kind !== "toast" && p.kind !== "tip";
   if (p?.kind !== "tabcard") showing = false;
 });
 on("overlay-closed", () => {

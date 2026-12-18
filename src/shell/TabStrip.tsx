@@ -1,8 +1,9 @@
+import { CrIcon } from "@/lib/crIcons";
 // tabs in a row above the toolbar (the default layout)
 import { useReorder } from "./reorder";
 import { useTabMotion } from "./motion";
 import { Detective } from "@phosphor-icons/react";
-import { invoke, tabTitle, type Tab, type TabGroup } from "@/lib/api";
+import { invoke, tabTitle, type Tab, type TabGroup, crLook } from "@/lib/api";
 import { groupHex } from "./groups";
 import { openPanel } from "@/lib/panel";
 import { cardEnter, cardHide, cardLeave } from "./tabcard";
@@ -42,7 +43,7 @@ function AudioIcon({ muted }: { muted: boolean }) {
 /** right-click on a tab (the menu lives in the popup layer so it can reach over the page) */
 export function tabMenu(e: React.MouseEvent, t: Tab, workspaces = 1) {
   e.preventDefault();
-  openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 230, 386 + Math.max(0, workspaces - 1) * 34, "left");
+  openPanel({ kind: "tabmenu", tab: t }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), crLook() ? 290 : 230, 386 + Math.max(0, workspaces - 1) * 34, "left");
 }
 
 /** the coloured label in front of a group's tabs: click folds / unfolds, right-click edits */
@@ -88,7 +89,17 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
   );
 
   return (
-    <div data-tabstrip className="flex min-w-0 flex-1 items-end gap-px self-stretch pl-2 pt-1.5" onMouseDown={onDrag}>
+    <div
+      data-tabstrip
+      className="flex min-w-0 flex-1 items-end gap-px self-stretch pl-2 pt-1.5"
+      onMouseDown={onDrag}
+      // eywa chromium: right-click on the free part of the tab bar opens chromium's tab strip menu
+      onContextMenu={(e) => {
+        if (!crLook() || (e.target as HTMLElement).closest("[data-tab]")) return;
+        e.preventDefault();
+        openPanel({ kind: "stripmenu" }, new DOMRect(e.clientX, e.clientY - 6, 0, 0), 300, 190, "left");
+      }}
+    >
       {pw && (
         <span className="pw-chip mb-[7px] mr-1.5 flex h-7 shrink-0 items-center gap-1.5 self-end rounded-full pl-2 pr-3 text-[12px] font-medium" title="Private window: nothing from this window is saved">
           <VenetianMask size={14} /> Private
@@ -102,7 +113,7 @@ export function TabStrip({ tabs, active, onDrag, split, workspaces, groups = [],
           data-nodrag
           onClick={(e) => openPanel({ kind: "groups" }, e.currentTarget, 300, 120 + groups.length * 44, "left")}
         >
-          <LayoutGrid size={16} />
+          {crLook() ? <CrIcon name="v:tab_groups" size={18} /> : <LayoutGrid size={16} />}
         </button>
       )}
       {shown.map((t, i) => {
